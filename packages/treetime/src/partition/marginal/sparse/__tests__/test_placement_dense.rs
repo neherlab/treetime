@@ -696,12 +696,8 @@ mod tests {
   #[test]
   fn test_rounds_never_lose_and_match_a_rebuild() -> Result<(), Report> {
     let settings = RoundSettings {
-      radius: usize::MAX,
-      slack: usize::MAX,
-      shortlist: 3,
-      min_gain: 1e-6,
-      margin: 0,
       tolerance: 1e-9,
+      ..RoundSettings::search(usize::MAX, usize::MAX, 1e-6)
     };
     let (mut batches, mut fallbacks, mut rejected) = (0, 0, 0);
     for seed in 0..N_REFINED_SEEDS {

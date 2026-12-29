@@ -13,8 +13,8 @@ use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::optimize::dispatch::optimal_branch_length;
 use crate::partition::marginal::sparse::forward::DIVISION_FROM;
-use crate::partition::marginal::sparse::message::SiteRows;
 use crate::partition::marginal::sparse::message::{ProfileSpace, propagate_raw};
+use crate::partition::marginal::sparse::message::{SiteRow, SiteRows};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::marginal::sparse::path_states::PathSeq;
@@ -451,9 +451,152 @@ fn rows_at(frame: &Frame<'_>, factors: &[VertexFactor<'_>]) -> Result<SiteRows, 
   vertex_site_rows(&vertex, &ReferenceSeq(frame.states.node(frame.key)), factors)
 }
 
-/// The most rounds of the fit; a round that gains less than `FIT_TOLERANCE` ends it earlier.
-const FIT_ROUNDS: usize = 20;
-const FIT_TOLERANCE: f64 = 1e-9;
+/// How far a fit of lengths goes, and which shortlisted places a search fits at all.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FitSettings {
+  /// The most rounds of a fit; a round that gains less than `tolerance` ends it earlier.
+  pub(crate) rounds: usize,
+  pub(crate) tolerance: f64,
+  /// The tolerance on the split of two arms in a ridge step.
+  pub(crate) ridge_tolerance: f64,
+  /// Where the parsimony split puts no change on one arm, attach at that end: keep the arm at zero, fit the pendant
+  /// alone, and fit all three lengths only if sliding the attachment into the edge gains (`fn slide_slope()`).
+  /// Places that attach at the same node this way give one tree, and only the best of them is fitted.
+  pub(crate) zero_arms: bool,
+  /// Only shortlisted places whose score at the starting lengths reaches this are fitted.
+  pub(crate) fit_above: f64,
+}
+
+/// What the zero-arm shortcut did, gathered by `fn Placements::fitted_with` while an audit is on; test-only.
+#[cfg(test)]
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ZeroArmAudit {
+  /// Shortlisted places that reach `fit_above`.
+  pub(crate) shortlisted: usize,
+  /// Of those, places dropped because a better one attaches at the same node.
+  pub(crate) merged: usize,
+  /// Places fitted at a node, and of those the ones whose slope into their edge is positive, which get a full fit.
+  pub(crate) shortcut: usize,
+  pub(crate) opened: usize,
+  /// Places fitted with all three arms from the start.
+  pub(crate) full: usize,
+  /// For every place kept at its node: the full fit's score minus the shortcut's, both summed over
+  /// partitions at the fit's settings, the precise full fit's score minus the shortcut's, and the precise full
+  /// fit's score.
+  pub(crate) shortfalls: Vec<(f64, f64, f64)>,
+  /// For every place attached at a node: the slope of sliding into its edge, and a difference quotient of it.
+  pub(crate) slopes: Vec<(f64, f64)>,
+  /// For every place kept at its node: its shortfall against the precise full fit, the slope, the zero arm, other arm and
+  /// pendant at the node, and the same three of the precise full fit.
+  pub(crate) shut: Vec<(f64, f64, [f64; 3], [f64; 3])>,
+  /// Time in the shortcut fits and in the full fits of the same places.
+  pub(crate) shortcut_time: std::time::Duration,
+  pub(crate) full_time: std::time::Duration,
+}
+
+#[cfg(test)]
+thread_local! {
+  static ZERO_ARM_AUDIT: std::cell::RefCell<Option<ZeroArmAudit>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `run` with the zero-arm audit on and returns what it gathered.
+#[cfg(test)]
+pub(crate) fn audit_zero_arms<T>(run: impl FnOnce() -> T) -> (T, ZeroArmAudit) {
+  ZERO_ARM_AUDIT.with(|audit| *audit.borrow_mut() = Some(ZeroArmAudit::default()));
+  let result = run();
+  let audit = ZERO_ARM_AUDIT
+    .with(|audit| audit.borrow_mut().take())
+    .unwrap_or_default();
+  (result, audit)
+}
+
+#[cfg(test)]
+fn with_audit(record: impl FnOnce(&mut ZeroArmAudit)) {
+  ZERO_ARM_AUDIT.with(|audit| {
+    if let Some(audit) = audit.borrow_mut().as_mut() {
+      record(audit);
+    }
+  });
+}
+
+#[cfg(test)]
+fn auditing() -> bool {
+  ZERO_ARM_AUDIT.with(|audit| audit.borrow().is_some())
+}
+
+/// The derivative of the summed log-likelihood of the rows as the attachment slides along the edge, arm `grow`
+/// lengthening and arm `shrink` shortening by the same amount: the derivative by the length of `grow` minus that by
+/// the length of `shrink`. Each comes from the coefficients of the arm in the rate eigenbasis, as in the per-arm fit.
+fn slide_slope(parts: &[FitPart<'_>], lengths: &[Option<f64>; 3], grow: usize, shrink: usize) -> f64 {
+  let total_length = parts.first().map_or(0, |part| part.partition.total_length);
+  parts
+    .iter()
+    .map(|part| {
+      let rates = part.gtr.rate_eigvals();
+      let transitions = lengths
+        .iter()
+        .map(|length| length.map(|length| part.gtr.expQt(fix_branch_length(total_length, length)).t().to_owned()))
+        .collect::<Vec<_>>();
+      // The derivative of the log-likelihood of the row by the length of `arm`.
+      let derivative = |row: &SiteRow, arm: usize| {
+        let mut outside = part.gtr.pi().clone();
+        for (other, (profile, transition)) in izip!(&row.profiles, &transitions).enumerate() {
+          if other != arm {
+            outside *= &propagated(transition.as_ref(), profile);
+          }
+        }
+        let coefficients = aview1(&row.profiles[arm]).dot(part.gtr.v()) * outside.dot(&part.gtr.v_inv().t());
+        // At the length the transitions use, which keeps a zero length at the shortest one.
+        let length = fix_branch_length(total_length, lengths[arm].unwrap_or(0.0));
+        let (value, slope) = izip!(&coefficients, &rates).fold((0.0, 0.0), |(value, slope), (&c, &rate)| {
+          let term = c * (rate * length).exp();
+          (value + term, slope + rate * term)
+        });
+        slope / value
+      };
+      part
+        .rows
+        .rows
+        .iter()
+        .map(|row| row.count * (derivative(row, grow) - derivative(row, shrink)))
+        .sum::<f64>()
+    })
+    .sum()
+}
+
+/// The summed log-likelihood of the rows of every partition at `lengths`; test-only, for the audit.
+#[cfg(test)]
+fn fit_score(parts: &[FitPart<'_>], lengths: &[Option<f64>]) -> f64 {
+  parts
+    .iter()
+    .map(|part| {
+      let transitions = lengths
+        .iter()
+        .map(|length| {
+          length.map(|length| {
+            part
+              .gtr
+              .expQt(fix_branch_length(part.partition.total_length, length))
+              .t()
+              .to_owned()
+          })
+        })
+        .collect::<Vec<_>>();
+      rows_log_lh(part.gtr, part.rows, &transitions, &[])
+    })
+    .sum()
+}
+
+impl FitSettings {
+  /// Fits to convergence, every shortlisted place, all three lengths.
+  pub(crate) const PRECISE: Self = Self {
+    rounds: 20,
+    tolerance: 1e-9,
+    ridge_tolerance: 1e-6,
+    zero_arms: false,
+    fit_above: f64::NEG_INFINITY,
+  };
+}
 
 /// The rows of one partition at a place or a stay, with the model that propagates them.
 struct FitPart<'a> {
@@ -481,6 +624,7 @@ fn fit_lengths(
   start: &[Option<f64>],
   free: &[usize],
   minimum: &[f64],
+  settings: &FitSettings,
 ) -> Result<Vec<Option<f64>>, Report> {
   let Some(first) = parts.first() else {
     return Ok(start.to_vec());
@@ -515,7 +659,7 @@ fn fit_lengths(
   let mut transitions = transitions_at(&lengths);
   let mut score = score_of(&transitions, &unchanged);
   let mut best = (score, lengths.clone());
-  for _ in 0..FIT_ROUNDS {
+  for _ in 0..settings.rounds {
     for &arm in free {
       let contributions = izip!(parts, &transitions)
         .map(|(part, transitions)| {
@@ -564,7 +708,7 @@ fn fit_lengths(
         lower: minimum[a] / sum,
         upper: 1.0 - minimum[b] / sum,
         step: RIDGE_STEP,
-        abs_tol: RIDGE_TOLERANCE,
+        abs_tol: settings.ridge_tolerance,
       };
       let found = minimize_with_expanding_bracket(&range, length_a / sum, |fraction| {
         Ok(-score_of(&transitions, &split(fraction)))
@@ -585,7 +729,7 @@ fn fit_lengths(
     }
     let gain = next - score;
     score = next;
-    if gain < FIT_TOLERANCE {
+    if gain < settings.tolerance {
       break;
     }
   }
@@ -594,7 +738,6 @@ fn fit_lengths(
 
 /// The first step and the tolerance of the position of the vertex along a split edge, as fractions of its length.
 const RIDGE_STEP: f64 = 0.05;
-const RIDGE_TOLERANCE: f64 = 1e-6;
 
 /// A row propagated along its arm, or the row itself for an arm at the vertex.
 fn propagated(transition: Option<&Array2<f64>>, profile: &[f64]) -> Array1<f64> {
@@ -854,6 +997,18 @@ impl<'a> Placements<'a> {
   /// partition at the shortlisted places, the fit takes them together, and the walks then score the fitted lengths with
   /// their products. The fitted places come back best first.
   pub(crate) fn fitted(&self, radius: usize, slack: usize, shortlist: usize) -> Result<Vec<Placement>, Report> {
+    self.fitted_with(radius, slack, shortlist, &FitSettings::PRECISE)
+  }
+
+  /// The same, with the fit as `settings` asks: places below `fit_above` at their starting lengths are not fitted,
+  /// and with `zero_arms` a place that attaches at a node is fitted by its pendant, once per node.
+  pub(crate) fn fitted_with(
+    &self,
+    radius: usize,
+    slack: usize,
+    shortlist: usize,
+    settings: &FitSettings,
+  ) -> Result<Vec<Placement>, Report> {
     let costs = self.costs(radius)?;
     let Some(candidates) = self.within_slack(&costs, slack)? else {
       return Ok(vec![]);
@@ -861,7 +1016,39 @@ impl<'a> Placements<'a> {
     let at = self.starting_lengths(&costs);
     let mut places = self.scored(radius, &candidates, DIVISION_FROM, &at)?;
     places.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
-    let score = places.iter().take(shortlist).map(|place| place.target).collect();
+    let graph = self.walks[0].graph;
+    // The node a place attaches at when its parsimony split puts no change on one arm.
+    let mut node_of = BTreeMap::new();
+    let mut nodes = BTreeSet::new();
+    let mut score = BTreeSet::new();
+    for place in places.iter().take(shortlist) {
+      if place.log_lh.value() < settings.fit_above {
+        break;
+      }
+      #[cfg(test)]
+      with_audit(|audit| audit.shortlisted += 1);
+      if settings.zero_arms {
+        let (upper, lower) = graph.edge_endpoints(place.target)?;
+        let node = match at.get(&place.target) {
+          Some(lengths) if lengths.above <= 0.0 => Some(upper),
+          Some(lengths) if lengths.below <= 0.0 => Some(lower),
+          _ => None,
+        };
+        if let Some(node) = node {
+          // Places that attach at the same node give one tree: the best of them stands for it.
+          if !nodes.insert(node) {
+            #[cfg(test)]
+            with_audit(|audit| audit.merged += 1);
+            continue;
+          }
+          node_of.insert(place.target, node);
+        }
+      }
+      score.insert(place.target);
+    }
+    if score.is_empty() {
+      return Ok(vec![]);
+    }
     let candidates = reaching(&costs, score);
     // The rows only: the scores at the starting lengths are those above.
     let gathered = self
@@ -903,12 +1090,85 @@ impl<'a> Placements<'a> {
         .ok_or_else(|| make_internal_report!("A shortlisted place has no starting lengths"))?;
       let (near, far) = if near_is_above { (above, below) } else { (below, above) };
       let start = [Some(near), Some(far), Some(pendant)];
-      let [Some(near), Some(far), Some(pendant)] = fit_lengths(&parts, &start, &[0, 1, 2], &[0.0; 3])?[..] else {
+      let zero_arm = match node_of.get(&target) {
+        Some(_) if near <= 0.0 => Some((0, 1)),
+        Some(_) if far <= 0.0 => Some((1, 0)),
+        _ => None,
+      };
+      let fit = if let Some((zero, other)) = zero_arm {
+        // Attached at a node: the pendant once per node, then all three lengths only where sliding the attachment
+        // from the node into this edge gains.
+        #[cfg(test)]
+        let started = std::time::Instant::now();
+        let mut at_node = start;
+        at_node[2] = fit_lengths(&parts, &start, &[2], &[0.0; 3], settings)?[2];
+        let slope = slide_slope(&parts, &at_node, zero, other);
+        let opened = slope > 0.0;
+        // A shut place keeps the attachment at the node with the edge as it is; the fit of branch lengths after the
+        // round adjusts the edge to the subtree joined next to it.
+        let fit = if opened {
+          fit_lengths(&parts, &at_node, &[0, 1, 2], &[0.0; 3], settings)?
+        } else {
+          at_node.to_vec()
+        };
+        #[cfg(test)]
+        if auditing() {
+          let shortcut_time = started.elapsed();
+          let started = std::time::Instant::now();
+          let full = fit_lengths(&parts, &start, &[0, 1, 2], &[0.0; 3], settings)?;
+          let full_time = started.elapsed();
+          let precise = fit_lengths(&parts, &start, &[0, 1, 2], &[0.0; 3], &FitSettings::PRECISE)?;
+          let shortcut_score = fit_score(&parts, &fit);
+          let precise_score = fit_score(&parts, &precise);
+          let shortfall = (
+            fit_score(&parts, &full) - shortcut_score,
+            precise_score - shortcut_score,
+            precise_score,
+          );
+          // The slope against a difference quotient of the score along the slide.
+          let step = 1e-6;
+          let mut slid = at_node;
+          slid[zero] = slid[zero].map(|length| length + step);
+          slid[other] = slid[other].map(|length| length - step);
+          // Only where the edge leaves room to slide past the shortest length.
+          let quotient = if at_node[other].is_some_and(|length| length > 100.0 * step) {
+            (fit_score(&parts, &slid) - fit_score(&parts, &at_node)) / step
+          } else {
+            slope
+          };
+          with_audit(|audit| {
+            audit.shortcut += 1;
+            audit.shortcut_time += shortcut_time;
+            audit.full_time += full_time;
+            audit.slopes.push((slope, quotient));
+            if opened {
+              audit.opened += 1;
+            } else {
+              let three = |lengths: &[Option<f64>]| {
+                [
+                  lengths[zero].unwrap_or(f64::NAN),
+                  lengths[other].unwrap_or(f64::NAN),
+                  lengths[2].unwrap_or(f64::NAN),
+                ]
+              };
+              audit.shut.push((shortfall.1, slope, three(&at_node), three(&precise)));
+              audit.shortfalls.push(shortfall);
+            }
+          });
+        }
+        fit
+      } else {
+        #[cfg(test)]
+        with_audit(|audit| audit.full += 1);
+        fit_lengths(&parts, &start, &[0, 1, 2], &[0.0; 3], settings)?
+      };
+      let [Some(near), Some(far), Some(pendant)] = fit[..] else {
         return Err(make_internal_report!("The fit of an attachment lost an arm"));
       };
       let (above, below) = if near_is_above { (near, far) } else { (far, near) };
       fitted_at.insert(target, Lengths { above, below, pendant });
     }
+    let candidates = reaching(&costs, fitted_at.keys().copied().collect());
     let mut fitted = self.scored(radius, &candidates, DIVISION_FROM, &fitted_at)?;
     fitted.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
     Ok(fitted)
@@ -963,7 +1223,13 @@ impl<'a> Placements<'a> {
         rows,
       })
       .collect::<Vec<_>>();
-    let fitted = fit_lengths(&parts, &start, &(0..free.len()).collect::<Vec<_>>(), &minimum)?;
+    let fitted = fit_lengths(
+      &parts,
+      &start,
+      &(0..free.len()).collect::<Vec<_>>(),
+      &minimum,
+      &FitSettings::PRECISE,
+    )?;
     let mut lengths = start_lengths;
     for (&index, length) in izip!(&free, fitted) {
       lengths[index] = length.ok_or_else(|| make_internal_report!("The fit of a stay lost an arm"))?;

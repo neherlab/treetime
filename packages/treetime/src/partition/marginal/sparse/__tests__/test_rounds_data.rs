@@ -7,6 +7,7 @@ mod tests {
   use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::partition::marginal::sparse::partition::FoldTolerance;
+  use crate::partition::marginal::sparse::placement::{FitSettings, Placements, audit_zero_arms};
   use crate::partition::marginal::sparse::rounds::{Candidate, Footprint, Refined, RoundSettings, select};
   use crate::test_utils::{nuc_records, run_sparse_marginal_with_total_length};
   use eyre::Report;
@@ -71,14 +72,39 @@ mod tests {
     Ok((refined, names))
   }
 
+  /// The search settings, changed by the environment. `SPR_PRECISE=1` fits every shortlisted place to convergence, as
+  /// before the search settings existed.
   pub(crate) fn settings() -> RoundSettings {
+    let search = RoundSettings::search(
+      setting("SPR_RADIUS", 10),
+      setting("SPR_SLACK", 0),
+      setting("SPR_MIN_GAIN", 0.001),
+    );
+    let fit = if setting("SPR_PRECISE", 0) == 1 {
+      FitSettings::PRECISE
+    } else {
+      FitSettings {
+        rounds: setting("SPR_FIT_ROUNDS", search.fit.rounds),
+        tolerance: setting("SPR_FIT_TOLERANCE", search.fit.tolerance),
+        ridge_tolerance: setting("SPR_RIDGE_TOLERANCE", search.fit.ridge_tolerance),
+        zero_arms: setting("SPR_ZERO_ARMS", 1) == 1,
+        ..search.fit
+      }
+    };
     RoundSettings {
-      radius: setting("SPR_RADIUS", 10),
-      slack: setting("SPR_SLACK", 0),
-      shortlist: setting("SPR_SHORTLIST", 3),
-      min_gain: setting("SPR_MIN_GAIN", 0.1),
-      margin: setting("SPR_MARGIN", 0),
-      tolerance: setting("SPR_TOLERANCE", 1e-3),
+      shortlist: setting("SPR_SHORTLIST", search.shortlist),
+      margin: setting("SPR_MARGIN", search.margin),
+      tolerance: setting("SPR_TOLERANCE", search.tolerance),
+      fit_margin: setting(
+        "SPR_FIT_MARGIN",
+        if setting("SPR_PRECISE", 0) == 1 {
+          f64::INFINITY
+        } else {
+          search.fit_margin
+        },
+      ),
+      fit,
+      ..search
     }
   }
 
@@ -263,6 +289,135 @@ mod tests {
       fit_gain,
       refined.log_lh
     );
+    Ok(())
+  }
+
+  /// How much fitting the three lengths lifts the score of a shortlisted place above its score at the parsimony
+  /// split, for every subtree. Prints, after `lift\t`, the subtree's edge index, the place's gain at the starting
+  /// lengths and after the fit, both over the tree.
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_fit_lift_on_data() -> Result<(), Report> {
+    let Some(refined) = load()? else {
+      return Ok(());
+    };
+    let settings = settings();
+    let started = std::time::Instant::now();
+    let lifts = refined.with_messages(|parts| {
+      let mut lifts = vec![];
+      for (index, edge) in refined.graph.get_edges().enumerate() {
+        let placements = Placements::new(&refined.graph, &refined.lengths, edge.key(), parts)?;
+        let start: BTreeMap<GraphEdgeKey, f64> = placements
+          .scores_within_slack(settings.radius, settings.slack)?
+          .into_iter()
+          .map(|place| (place.target, place.log_lh.value()))
+          .collect();
+        for place in placements.fitted(settings.radius, settings.slack, settings.shortlist)? {
+          let before = start.get(&place.target).copied().unwrap_or(f64::NAN);
+          lifts.push((index, before - refined.log_lh, place.log_lh.value() - refined.log_lh));
+        }
+      }
+      Ok(lifts)
+    })?;
+    eprintln!("{} fitted places in {:.1?}", lifts.len(), started.elapsed());
+    for (index, before, after) in &lifts {
+      eprintln!("lift\t{index}\t{before:.6}\t{after:.6}");
+    }
+    Ok(())
+  }
+
+  /// What the zero-arm shortcut does in the candidate search of one round: how many places it merges at a node, how
+  /// often the slope opens the zero arm, whether the slope agrees with a difference quotient, and how far a place
+  /// kept at its node falls short of a full fit and whether a full fit would lift it past `min_gain`.
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_zero_arms_on_data() -> Result<(), Report> {
+    let Some(refined) = load()? else {
+      return Ok(());
+    };
+    let settings = settings();
+    let (candidates, audit) = audit_zero_arms(|| refined.candidates(&settings));
+    let candidates = candidates?;
+    eprintln!("{} candidates above min_gain {}", candidates.len(), settings.min_gain);
+    eprintln!(
+      "shortlisted {}, merged at a node {}, shortcut {} (zero arm opened {}), full {}",
+      audit.shortlisted, audit.merged, audit.shortcut, audit.opened, audit.full
+    );
+    eprintln!(
+      "shortcut fits {:.2?}, full fits of the same places {:.2?}",
+      audit.shortcut_time, audit.full_time
+    );
+    let slope_error = audit
+      .slopes
+      .iter()
+      .map(|&(slope, quotient)| (slope - quotient).abs() / slope.abs().max(1.0))
+      .fold(0.0, f64::max);
+    let sign_flips = audit
+      .slopes
+      .iter()
+      .filter(|&&(slope, quotient)| (slope > 0.0) != (quotient > 0.0) && quotient.abs() > 1e-3)
+      .count();
+    eprintln!(
+      "slopes against difference quotients: largest relative error {slope_error:.2e}, signs that differ {sign_flips}"
+    );
+    let mut worst_slopes = audit.slopes.clone();
+    worst_slopes.sort_by(|a, b| (b.0 - b.1).abs().total_cmp(&(a.0 - a.1).abs()));
+    for (slope, quotient) in worst_slopes.iter().take(5) {
+      eprintln!("  slope {slope:.4e}, quotient {quotient:.4e}");
+    }
+    // The full fit can also change the length of the edge, which the shortcut leaves to the fit of branch lengths.
+    let mut shut: Vec<_> = audit.shut.iter().collect();
+    shut.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let short = |t: f64| shut.iter().filter(|entry| entry.0 > t).count();
+    eprintln!(
+      "places kept at their node: {}, short of the precise fit by more than 1e-3: {}, 1e-2: {}, 0.1: {}, max {:.3}",
+      shut.len(),
+      short(1e-3),
+      short(1e-2),
+      short(0.1),
+      shut.first().map_or(0.0, |entry| entry.0)
+    );
+    let show = |lengths: &[f64; 3]| lengths.map(|length| format!("{length:.2e}")).join(", ");
+    eprintln!("  shortfall, slope, [zero, other, pendant] at the node -> precise fit");
+    for (shortfall, slope, node, precise) in shut.iter().take(4) {
+      eprintln!("  {shortfall:.3} {slope:.3e} [{}] -> [{}]", show(node), show(precise));
+    }
+    let mut loose: Vec<f64> = audit.shortfalls.iter().map(|&(loose, ..)| loose).collect();
+    let mut precise: Vec<f64> = audit.shortfalls.iter().map(|&(_, precise, _)| precise).collect();
+    // Places the shortcut keeps below min_gain that a full fit lifts above it.
+    let threshold = refined.log_lh + settings.min_gain;
+    let lost: Vec<(f64, f64)> = audit
+      .shortfalls
+      .iter()
+      .filter(|&&(_, shortfall, full)| full > threshold && full - shortfall <= threshold)
+      .map(|&(_, shortfall, full)| (full - refined.log_lh, full - shortfall - refined.log_lh))
+      .collect();
+    eprintln!("shut arms a full fit lifts past min_gain: {}", lost.len());
+    for (full, shortcut) in &lost {
+      eprintln!("  lost: full fit gains {full:.4}, shortcut {shortcut:.4}");
+    }
+    for (name, values) in [("loose full fit", &mut loose), ("precise full fit", &mut precise)] {
+      values.sort_by(f64::total_cmp);
+      // The value with `percent` percent of the values at or below it.
+      let quantile = |percent: usize| {
+        values
+          .get((values.len().saturating_sub(1) * percent).div_ceil(100))
+          .copied()
+          .unwrap_or(f64::NAN)
+      };
+      let above = |t: f64| values.iter().filter(|&&v| v > t).count();
+      eprintln!(
+        "{name} minus shortcut, over {} shut arms: min {:.2e}, median {:.2e}, 99% {:.2e}, max {:.2e}; above 1e-3: {}, above 1e-2: {}, above 0.1: {}",
+        values.len(),
+        quantile(0),
+        quantile(50),
+        quantile(99),
+        quantile(100),
+        above(1e-3),
+        above(1e-2),
+        above(0.1)
+      );
+    }
     Ok(())
   }
 

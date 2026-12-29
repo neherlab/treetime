@@ -4,7 +4,7 @@
 use crate::cancel::Cancel;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::path_states::PathStates;
-use crate::partition::marginal::sparse::placement::{PartitionMessages, Placements};
+use crate::partition::marginal::sparse::placement::{FitSettings, PartitionMessages, Placements};
 use crate::partition::marginal::sparse::regraft::{Move, MoveBatch};
 use eyre::Report;
 use itertools::{Itertools, izip};
@@ -31,6 +31,34 @@ pub(crate) struct RoundSettings {
   pub(crate) margin: usize,
   /// How far a batch may fall short of the best single gain and still be accepted, for the error of folding.
   pub(crate) tolerance: f64,
+  /// How the shortlisted places are fitted; `fit_above` is set per round from `fit_margin`.
+  pub(crate) fit: FitSettings,
+  /// How far below the least gain a place may score at its starting lengths and still be fitted.
+  pub(crate) fit_margin: f64,
+}
+
+impl RoundSettings {
+  /// A search that fits loosely and attaches at nodes by the pendant.
+  pub(crate) fn search(radius: usize, slack: usize, min_gain: f64) -> Self {
+    Self {
+      radius,
+      slack,
+      shortlist: 3,
+      min_gain,
+      margin: 0,
+      tolerance: 1e-3,
+      fit: FitSettings {
+        rounds: 4,
+        tolerance: 1e-4,
+        ridge_tolerance: 1e-3,
+        zero_arms: true,
+        fit_above: f64::NEG_INFINITY,
+      },
+      // Fitting can lift a place by tens of log units above its score at the parsimony split, so no place is skipped
+      // by default.
+      fit_margin: f64::INFINITY,
+    }
+  }
 }
 
 /// A move with its gain over the tree, from one pass: its fitted log-likelihood minus that of the tree.
@@ -53,7 +81,11 @@ pub(crate) fn candidates(
   for edge in graph.get_edges() {
     let pruned = edge.key();
     let placements = Placements::new(graph, lengths, pruned, parts)?;
-    for place in placements.fitted(settings.radius, settings.slack, settings.shortlist)? {
+    let fit = FitSettings {
+      fit_above: log_lh + settings.min_gain - settings.fit_margin,
+      ..settings.fit
+    };
+    for place in placements.fitted_with(settings.radius, settings.slack, settings.shortlist, &fit)? {
       let gain = place.log_lh.value() - log_lh;
       if gain > settings.min_gain {
         found.push(Candidate {
@@ -337,7 +369,11 @@ impl Refined {
     })
   }
 
-  fn with_messages<T>(&self, run: impl FnOnce(&[PartitionMessages<'_>]) -> Result<T, Report>) -> Result<T, Report> {
+  /// Runs `run` on the messages of the last pass, with the path states it needs.
+  pub(crate) fn with_messages<T>(
+    &self,
+    run: impl FnOnce(&[PartitionMessages<'_>]) -> Result<T, Report>,
+  ) -> Result<T, Report> {
     let schedule = GraphSchedule::new(&self.graph)?;
     let states = self
       .partitions
