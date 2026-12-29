@@ -549,6 +549,33 @@ fn rescoring() -> bool {
   RESCORE.with(std::cell::Cell::get)
 }
 
+#[cfg(test)]
+thread_local! {
+  static NO_INTERNING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+  static INTERNED_AWAY: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_interned_away() -> usize {
+  INTERNED_AWAY.with(|count| count.replace(0))
+}
+
+#[cfg(test)]
+pub(crate) fn without_interning<T>(run: impl FnOnce() -> T) -> T {
+  NO_INTERNING.with(|flag| flag.set(true));
+  let result = run();
+  NO_INTERNING.with(|flag| flag.set(false));
+  result
+}
+
+fn intern_full_products() -> bool {
+  #[cfg(test)]
+  if NO_INTERNING.with(std::cell::Cell::get) {
+    return false;
+  }
+  true
+}
+
 /// The derivative of the summed log-likelihood of the rows as the attachment slides along the edge, arm `grow`
 /// lengthening and arm `shrink` shortening by the same amount: the derivative by the length of `grow` minus that by
 /// the length of `shrink`. Each comes from the coefficients of the arm in the rate eigenbasis, as in the per-arm fit.
@@ -1643,7 +1670,15 @@ impl Walk<'_> {
     let full = if n_targets > 1 && arms.len() >= context.division_from {
       let factors = arms.iter().map(|(_, arm)| arm.factor()).collect::<Vec<_>>();
       // In log space, no state underflows, so that dividing out any one side is exact.
-      Some(product(&frame, &factors, None, ProfileSpace::LogProbability)?)
+      let mut full = product(&frame, &factors, None, ProfileSpace::LogProbability)?;
+      if intern_full_products() {
+        #[cfg(test)]
+        let before = full.shared.ranged.tables().len();
+        full.shared.ranged = std::mem::take(&mut full.shared.ranged).interned();
+        #[cfg(test)]
+        INTERNED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.tables().len()));
+      }
+      Some(full)
     } else {
       None
     };

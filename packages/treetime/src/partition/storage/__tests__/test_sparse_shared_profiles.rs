@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-  use crate::partition::storage::sparse::SharedProfiles;
+  use crate::partition::storage::sparse::{RangedTables, SharedProfiles, SharedTable};
   use itertools::Itertools;
   use pretty_assertions::assert_eq;
   use proptest::prelude::*;
@@ -21,6 +21,66 @@ mod tests {
       (helpers::char(b'T'), 1, vec![0.0, 0.0, 0.0, 1.0]),
     ];
     assert_eq!(expected, helpers::entries(&fixed));
+  }
+
+  #[test]
+  fn test_sparse_interned_tables_merge_identical_rows_and_keep_the_rest() {
+    let profiles = |rows: [(u8, usize, [f64; 4]); 2]| {
+      let mut profiles = SharedProfiles::default();
+      for (state, count, row) in rows {
+        profiles.insert(helpers::char(state), count, smallvec![row[0], row[1], row[2], row[3]]);
+      }
+      profiles
+    };
+    let a = [0.7, 0.1, 0.1, 0.1];
+    let c = [0.1, 0.7, 0.1, 0.1];
+    let other = [0.6, 0.2, 0.1, 0.1];
+    let tables: RangedTables = [
+      SharedTable {
+        ranges: vec![(0, 2), (10, 12)].into(),
+        profiles: profiles([(b'A', 3, a), (b'C', 1, c)]),
+      },
+      SharedTable {
+        ranges: vec![(5, 6)].into(),
+        profiles: profiles([(b'A', 1, other), (b'C', 0, c)]),
+      },
+      SharedTable {
+        ranges: vec![(2, 4), (20, 21)].into(),
+        profiles: profiles([(b'A', 2, a), (b'C', 1, c)]),
+      },
+    ]
+    .into_iter()
+    .collect();
+
+    let interned = tables.interned();
+
+    let summary = interned
+      .tables()
+      .iter()
+      .map(|table| (table.ranges.to_vec(), helpers::entries(&table.profiles)))
+      .collect_vec();
+    assert_eq!(
+      summary,
+      vec![
+        (
+          vec![(0, 4), (10, 12), (20, 21)],
+          vec![
+            (helpers::char(b'A'), 5, a.to_vec()),
+            (helpers::char(b'C'), 2, c.to_vec())
+          ]
+        ),
+        (
+          vec![(5, 6)],
+          vec![
+            (helpers::char(b'A'), 1, other.to_vec()),
+            (helpers::char(b'C'), 0, c.to_vec())
+          ]
+        ),
+      ]
+    );
+    assert_eq!(interned.index_at(3), Some(0));
+    assert_eq!(interned.index_at(5), Some(1));
+    assert_eq!(interned.index_at(7), None);
   }
 
   proptest! {

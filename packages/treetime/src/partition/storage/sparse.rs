@@ -7,6 +7,8 @@ use crate::seq::composition::Composition;
 use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
 use eyre::Report;
+use indexmap::IndexMap;
+use indexmap::map::Entry;
 use itertools::Itertools;
 use ndarray::aview1;
 use smallvec::SmallVec;
@@ -449,6 +451,49 @@ impl RangedTables {
       .entries
       .iter_mut()
       .find(|profile| profile.state == state)
+  }
+
+  pub(crate) fn interned(self) -> Self {
+    let mut merged: IndexMap<Vec<(AsciiChar, Vec<u64>)>, (Vec<(usize, usize)>, SharedProfiles)> = IndexMap::new();
+    for table in &self.tables {
+      let key = table
+        .profiles
+        .iter()
+        .map(|profile| (profile.state, profile.dis.iter().map(|v| v.to_bits()).collect()))
+        .collect_vec();
+      match merged.entry(key) {
+        Entry::Occupied(mut entry) => {
+          let (ranges, profiles) = entry.get_mut();
+          ranges.extend(table.ranges.iter().copied());
+          for (into, from) in profiles.entries.iter_mut().zip(table.profiles.iter()) {
+            into.count += from.count;
+          }
+        },
+        Entry::Vacant(entry) => {
+          entry.insert((table.ranges.to_vec(), table.profiles.clone()));
+        },
+      }
+    }
+    if merged.len() == self.tables.len() {
+      return self;
+    }
+    merged
+      .into_values()
+      .map(|(mut ranges, profiles)| {
+        ranges.sort_unstable();
+        let mut coalesced: Vec<(usize, usize)> = Vec::with_capacity(ranges.len());
+        for (start, end) in ranges {
+          match coalesced.last_mut() {
+            Some(last) if last.1 == start => last.1 = end,
+            _ => coalesced.push((start, end)),
+          }
+        }
+        SharedTable {
+          ranges: coalesced.into(),
+          profiles,
+        }
+      })
+      .collect()
   }
 
   pub(crate) fn map_dis(&self, transform: impl Fn(&SiteProfile) -> SiteProfile) -> Self {

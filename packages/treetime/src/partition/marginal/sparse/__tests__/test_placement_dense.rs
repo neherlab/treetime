@@ -8,7 +8,7 @@ mod tests {
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::placement::{
-    Lengths, PartitionMessages, Placement, Placements, Walk, rescoring_fitted,
+    Lengths, PartitionMessages, Placement, Placements, Walk, rescoring_fitted, take_interned_away, without_interning,
   };
   use crate::partition::marginal::sparse::regraft::{Move, MoveBatch};
   use crate::partition::marginal::sparse::rounds::{Candidate, Refined, RoundSettings, select};
@@ -278,6 +278,43 @@ mod tests {
       ]),
       epsilon = 1e-8
     );
+    Ok(())
+  }
+
+  #[test]
+  fn test_interning_the_full_product_changes_no_score() -> Result<(), Report> {
+    let mut compared = 0;
+    let mut interned_away = 0;
+    for seed in 0..N_PARTITIONED_SEEDS {
+      let case = Case::random(seed)?;
+      let run = Partitioned::new(&case, &cuts(seed), &mixed_gtrs()?)?;
+      let states = run.states()?;
+      let messages = run.messages(&states);
+      for edge in run.graph.get_edges() {
+        let placements = run.placements(&messages, edge.key())?;
+        take_interned_away();
+        let interned = placements.scores(usize::MAX)?;
+        interned_away += take_interned_away();
+        let plain = without_interning(|| placements.scores(usize::MAX))?;
+        assert_eq!(
+          interned.iter().map(|place| (place.target, place.cost)).collect_vec(),
+          plain.iter().map(|place| (place.target, place.cost)).collect_vec(),
+          "seed {seed}"
+        );
+        for (a, b) in izip!(&interned, &plain) {
+          assert!(
+            (a.log_lh.value() - b.log_lh.value()).abs() < 1e-10,
+            "seed {seed}, edge {}: interned {} against {}",
+            edge.key(),
+            a.log_lh.value(),
+            b.log_lh.value()
+          );
+          compared += 1;
+        }
+      }
+    }
+    assert!(compared > 100, "{compared}");
+    assert!(interned_away > 0, "no full product had a duplicate table");
     Ok(())
   }
 
