@@ -238,7 +238,6 @@ pub(crate) fn ancestral_input(
   })
 }
 
-/// The optimize input of a simulated tree with one alignment per map of sequences, files `1.fasta`, `2.fasta`, ...
 pub(crate) fn optimize_input_alignments(
   tree: &SimulatedTree,
   alignments: &[NodeMap<Seq>],

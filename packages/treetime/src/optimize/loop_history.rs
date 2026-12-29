@@ -59,9 +59,6 @@ impl TopologyHistory {
     self.after_topology_change = true;
   }
 
-  /// The best iteration so far, and a history that starts afresh without excluding the next evaluation: for a
-  /// topology that comes with fitted lengths and has been evaluated, such as one an SPR round accepted, unlike
-  /// `fn topology_changed_after_fit()`.
   pub(crate) fn restart(&mut self) -> Option<BestIteration> {
     self.log_lhs.clear();
     self.after_topology_change = false;

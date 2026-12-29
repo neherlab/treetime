@@ -9,11 +9,8 @@ mod tests {
   use itertools::Itertools;
   use pretty_assertions::assert_eq;
 
-  /// Pairs of leaves, by their order among the leaves, whose sequences change places: each swap moves two tips away
-  /// from where their sequences evolved.
   const SWAPS: [(usize, usize); 3] = [(0, 17), (5, 30), (11, 24)];
 
-  /// The loop stops within its tolerance of a fixed point, so two runs to the same tree agree to about that much.
   const TOLERANCE: f64 = 0.1;
 
   #[test]
@@ -164,11 +161,9 @@ mod tests {
     const CONSTANT_TC: f64 = 5.0;
     const MU: f64 = 0.02;
     const SITES: usize = 2000;
-    /// Leaves, by their order among the leaves, that lose the columns `GAP` to one deletion each.
     const GAPPED: [usize; 4] = [2, 9, 21, 33];
     const GAP: std::ops::Range<usize> = 100..112;
 
-    /// A simulated tree with one alignment per relative rate.
     pub(super) struct Case {
       pub(super) tree: SimulatedTree,
       pub(super) alignments: Vec<NodeMap<Seq>>,
@@ -234,7 +229,6 @@ mod tests {
         self.tree.graph.get_leaves().map(|leaf| leaf.key()).sorted().collect()
       }
 
-      /// The alignments with the sequences of each pair of leaves exchanged.
       pub(super) fn swapped(&self, pairs: &[(usize, usize)]) -> Vec<NodeMap<Seq>> {
         let leaves = self.leaves();
         let mut alignments = self.alignments.clone();
@@ -249,7 +243,6 @@ mod tests {
         alignments
       }
 
-      /// The alignments with the columns `GAP` deleted in the leaves `GAPPED`.
       pub(super) fn with_gaps(&self, alignments: &[NodeMap<Seq>]) -> Result<Vec<NodeMap<Seq>>, Report> {
         let leaves = self.leaves();
         let mut alignments = alignments.to_vec();
@@ -298,7 +291,6 @@ mod tests {
       }
     }
 
-    /// The log-likelihood of the last evaluation of the loop.
     pub(super) fn final_log_lh(output: &OptimizeOutput) -> Result<f64, Report> {
       output
         .trace
@@ -307,7 +299,6 @@ mod tests {
         .ok_or_else(|| make_report!("The loop evaluated nothing"))
     }
 
-    /// The clades of two trees, each as the set of its clades of tip ids that both trees share.
     pub(super) fn clades(
       (graph_a, names_a): (&Graph, &NodeNames),
       (graph_b, names_b): (&Graph, &NodeNames),

@@ -93,14 +93,8 @@ pub(crate) fn run_optimize_loop(
   })
 }
 
-/// The most SPR rounds of one cycle; a cycle ends earlier at the first round that accepts nothing.
 const SPR_ROUNDS_PER_CYCLE: usize = 10;
 
-/// Cycles of SPR rounds, each followed by the branch-length and rate optimisation of the loop, on the sequence
-/// likelihood alone and without other topology operations, until a cycle accepts no move or after
-/// `SprSettings::max_cycles`. Leaves the best evaluated lengths and rates of the final topology, a fresh history,
-/// and the indels of the requested policy counted on the final topology, with a positive length on every edge whose
-/// indels need one. See `kb/proposals/spr-in-optimize.md`.
 fn spr_refinement(
   graph: &mut Graph,
   partitions: PartitionSet,
@@ -184,8 +178,6 @@ fn spr_refinement(
   state.indels = settings
     .indel_policy
     .edge_indels(graph, &partitions, &state.branch_lengths)?;
-  // A move can leave an edge that carries an indel at length zero, where the indel log-likelihood is -inf: such
-  // edges get the initial guess, as an input tree's would.
   guess_initial_branch_lengths(
     graph,
     &state.indels,
@@ -196,7 +188,6 @@ fn spr_refinement(
   Ok(partitions)
 }
 
-/// SPR moves need the sparse representation and one tree that every partition shares.
 fn check_spr_supported(graph: &Graph, partitions: &PartitionSet) -> Result<(), Report> {
   if matches!(partitions, PartitionSet::Dense(_)) {
     return make_error!("SPR refinement requires the sparse sequence representation");
@@ -208,8 +199,6 @@ fn check_spr_supported(graph: &Graph, partitions: &PartitionSet) -> Result<(), R
   Ok(())
 }
 
-/// The best evaluated lengths and rates of the current topology, or the current ones if none was evaluated since the
-/// history last started, with one pass: the state a search starts from. The history starts afresh.
 fn settle(graph: &Graph, partitions: PartitionSet, state: &mut LoopState<'_>) -> Result<(PartitionSet, LogLh), Report> {
   match state.history.restart() {
     Some(best) => best.restore(
@@ -223,7 +212,6 @@ fn settle(graph: &Graph, partitions: PartitionSet, state: &mut LoopState<'_>) ->
   }
 }
 
-/// The topology, lengths and partitions of an SPR cycle that accepted moves, with names for the nodes it added.
 fn adopt(graph: &mut Graph, refined: Refined, state: &mut LoopState<'_>) -> PartitionSet {
   let before: BTreeSet<GraphNodeKey> = graph.get_nodes().map(|node| node.key()).collect();
   *graph = refined.graph;
