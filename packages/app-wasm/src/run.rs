@@ -14,6 +14,7 @@ use schemars::{JsonSchema, Schema};
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
+use treetime_utils::io::fs::is_file;
 use treetime_utils::make_error;
 
 pub const RUN_FOLDER: &str = "/run";
@@ -88,7 +89,10 @@ fn check_input_files(schema: &Schema, settings: &Value, inputs: &Path) -> Result
   };
   match input_paths(schema.as_value(), settings)?
     .into_iter()
-    .find(|InputPath { place, path }| place.role == PathRole::Input && !inputs.join(path).is_file())
+    .filter(|InputPath { place, .. }| place.role == PathRole::Input)
+    .map(|input| is_file(inputs.join(&input.path)).map(|exists| (!exists).then_some(input)))
+    .find_map(Result::transpose)
+    .transpose()?
   {
     Some(InputPath { place, path }) => Err(Report::new(MissingInput {
       setting: place.setting,
