@@ -5,7 +5,8 @@ mod tests {
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::placement::{
-    Arm, Frame, Lengths, ParsimonySplit, Placement, Walk, cross_key, down_changes, outgoing, up_changes, vertex_log_lh,
+    Arm, FittedStay, Frame, Lengths, ParsimonySplit, Placement, Walk, cross_key, down_changes, outgoing, up_changes,
+    vertex_log_lh,
   };
   use crate::partition::marginal::sparse::vertex::FactorSide;
   use crate::test_utils::{make_nonuniform_gtr, nuc_records, run_sparse_marginal_with_fold};
@@ -793,7 +794,8 @@ mod tests {
 
   /// The fitted stay is read on the unrooted tree, so it does not depend on where the root sits on its edge: the same
   /// tree rooted at two other points of that edge gives every subtree the same fitted stay, below the root, through it,
-  /// and away from it.
+  /// and away from it. No arm across the root is shorter than its two edges can be. A root at the end of its edge is
+  /// another tree, whose zero-length edge propagates at the shortest length.
   #[rstest]
   fn test_the_fitted_stay_does_not_depend_on_where_the_root_sits(
     #[values("A", "B", "AB", "C", "D", "E", "DE", "CDE")] pruned_name: &str,
@@ -825,7 +827,9 @@ mod tests {
           forward: &fx.recon.edges.forward,
           pruned: edge_into(&fx, pruned_name)?,
         };
-        stays.push(walk.fitted_stay()?.log_lh.value());
+        let stay = walk.fitted_stay()?;
+        assert_feasible(&walk, &stay, case);
+        stays.push(stay.log_lh.value());
       }
       for (index, &stay) in stays.iter().enumerate().skip(1) {
         expected.insert(format!("{case}, rooted {index}"), stays[0]);
@@ -833,6 +837,76 @@ mod tests {
       }
     }
     pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-7);
+    Ok(())
+  }
+
+  /// Every arm of the stay across the root spans its two edges at no less than the shortest length each.
+  fn assert_feasible(walk: &Walk<'_>, stay: &FittedStay, case: &str) {
+    for arm in stay.arms.iter().filter(|arm| arm.edges.len() == 2) {
+      assert!(
+        arm.length >= 2.0 * walk.shortest_length() * (1.0 - 1e-12),
+        "{case}: an arm across the root at {}",
+        arm.length
+      );
+    }
+  }
+
+  /// Below a binary root whose edges are shorter than a propagation allows, each propagates at the shortest length, so
+  /// root edges of zero, of less than the shortest length, and of exactly the shortest length give the same tree and
+  /// the same fitted stay. Below the polytomy the arm across the root is fixed, so it enters the stay at its length as
+  /// the tree has it; below the binary node it is fitted from there.
+  #[rstest]
+  fn test_the_fitted_stay_reads_short_root_edges_as_the_tree_propagates_them(
+    #[values("A", "B", "C", "D", "E")] pruned_name: &str,
+  ) -> Result<(), Report> {
+    let names = &["A", "B", "C", "D", "E"];
+    let rooted =
+      |above_p: &str, above_q: &str| format!("((A:0.3,B:0.4,C:0.1)P:{above_p},(D:0.25,E:0.3)Q:{above_q})root;");
+    let mut expected = BTreeMap::new();
+    let mut actual = BTreeMap::new();
+    for &(case, tree, seqs) in CASES {
+      if tree != TREE {
+        continue;
+      }
+      let mut stays = vec![];
+      let mut shortest = None;
+      for (above_p, above_q) in [("0.0", "0.0"), ("1e-12", "0.0"), ("SHORTEST", "SHORTEST")] {
+        let length = |text: &str| match (text, shortest) {
+          ("SHORTEST", Some(shortest)) => format!("{shortest}"),
+          _ => text.to_owned(),
+        };
+        let fx = fixture_folded(
+          &rooted(&length(above_p), &length(above_q)),
+          names,
+          seqs,
+          true,
+          FoldTolerance::EXACT,
+        )?;
+        let schedule = GraphSchedule::new(&fx.graph)?;
+        let states = PathStates::new(&fx.recon.partition, &schedule)?;
+        let walk = Walk {
+          graph: &fx.graph,
+          partition: &fx.recon.partition,
+          states: &states,
+          gtr: &fx.recon.gtr,
+          lengths: &fx.lengths,
+          backward: &fx.recon.edges.backward,
+          forward: &fx.recon.edges.forward,
+          pruned: edge_into(&fx, pruned_name)?,
+        };
+        shortest = Some(walk.shortest_length());
+        let stay = walk.fitted_stay()?;
+        assert_feasible(&walk, &stay, case);
+        expected.insert(format!("{case}, P:{above_p} Q:{above_q}, tree"), fx.log_lh);
+        actual.insert(format!("{case}, P:{above_p} Q:{above_q}, tree"), walk.stay()?.value());
+        stays.push((format!("{case}, P:{above_p} Q:{above_q}"), stay.log_lh.value()));
+      }
+      for (key, stay) in stays.iter().skip(1) {
+        expected.insert(key.clone(), stays[0].1);
+        actual.insert(key.clone(), *stay);
+      }
+    }
+    pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-9);
     Ok(())
   }
 

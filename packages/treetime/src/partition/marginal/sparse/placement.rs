@@ -1273,7 +1273,11 @@ impl Walk<'_> {
           no_data: &self.backward[edge].child_no_data,
           gaps: &self.partition.obs_nodes[remote].ranges.gaps,
         },
-        length: edges.iter().map(|edge| self.lengths[edge]).sum(),
+        // Each of the two edges propagates at no less than the shortest length, so the arm spans the sum of those.
+        length: edges
+          .iter()
+          .map(|edge| fix_branch_length(self.partition.total_length, self.lengths[edge]))
+          .sum(),
       },
     }
   }
