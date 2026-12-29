@@ -93,7 +93,7 @@ uncached_env := "RUSTC_WRAPPER= CARGO_INCREMENTAL=0"
 # driver and lint libraries, so a failed build shows its error.
 pub_unused_env := "CUSTOM_LINTS_PUB_UNUSED_DIR=" + quote(dylint_target_dir / "pub-unused")
 dylint_cmd := uncached_env + " CARGO_TARGET_DIR=" + quote(dylint_target_dir) + " " + pub_unused_env + " cargo dylint --all"
-dylint_cargo_args := "--quiet --locked --workspace --all-targets"
+dylint_cargo_args := "--quiet --locked --workspace --all-targets --features=app-wasm/codegen"
 
 # Lint levels of the driver: lints that only one library declares are unknown
 # to the others. Every lint of the custom library is on, the comment lint
