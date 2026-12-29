@@ -5,7 +5,7 @@ mod tests {
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::placement::{
-    Arm, Frame, Walk, cross_key, outgoing, up_changes, vertex_log_lh,
+    Arm, Frame, Walk, cross_key, down_changes, outgoing, up_changes, vertex_log_lh,
   };
   use crate::partition::marginal::sparse::vertex::FactorSide;
   use crate::test_utils::{make_nonuniform_gtr, nuc_records, run_sparse_marginal_with_fold};
@@ -18,6 +18,7 @@ mod tests {
   use treetime_graph::node_names::NodeNames;
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::{NwkParse, nwk_read};
+  use treetime_utils::interval::range::range_contains;
   use treetime_utils::pretty_assert_map_abs_diff_eq;
 
   const TREE: &str = "((A:0.3,B:0.4)AB:0.2,(C:0.35,(D:0.25,E:0.3)DE:0.2)CDE:0.25)root;";
@@ -362,6 +363,83 @@ mod tests {
         BTreeMap::from([(case.to_owned(), place.log_lh.value())]),
         epsilon = 1e-9
       );
+    }
+    Ok(())
+  }
+
+  /// The parsimony cost the walk reports for a place must be the substitutions that attaching the subtree there
+  /// costs, counted from the states of the two ends of the edge and of the pruned subtree.
+  #[rstest]
+  fn test_the_walk_counts_the_substitutions_an_attachment_costs(
+    #[values("A", "B", "C", "D", "E", "F")] pruned_name: &str,
+  ) -> Result<(), Report> {
+    for &(case, tree, seqs) in CASES {
+      if tree != POLYTOMY {
+        continue;
+      }
+      let fx = fixture(tree, seqs, false)?;
+      let schedule = GraphSchedule::new(&fx.graph)?;
+      let states = PathStates::new(&fx.recon.partition, &schedule)?;
+      let node_of = |name: &str| {
+        fx.graph
+          .get_nodes()
+          .find(|node| &fx.names[node.key()] == name)
+          .map(|node| node.key())
+          .ok_or_else(|| eyre::eyre!("no node {name}"))
+      };
+      let pruned = fx.graph.node_parent(node_of(pruned_name)?)?.unwrap().1;
+      let walk = Walk {
+        graph: &fx.graph,
+        partition: &fx.recon.partition,
+        states: &states,
+        gtr: &fx.recon.gtr,
+        lengths: &fx.lengths,
+        backward: &fx.recon.edges.backward,
+        forward: &fx.recon.edges.forward,
+        pruned,
+      };
+      // The reference states of every node: the root sequence with the changes of every edge down to it applied.
+      // A node inherits the state of its parent where it has none of its own.
+      let length = fx.recon.partition.length;
+      let mut reference = BTreeMap::new();
+      let root = fx.graph.root_key()?;
+      reference.insert(
+        root,
+        fx.recon.partition.root_sequence.iter().copied().collect::<Vec<_>>(),
+      );
+      for key in schedule.preorder() {
+        for (child, edge) in fx.graph.children_keys_of(fx.graph.get_node(*key).unwrap()) {
+          let mut seq = reference[key].clone();
+          for (pos, parent, state) in down_changes(&fx.recon.partition, edge) {
+            assert_eq!(
+              seq[pos], parent,
+              "the edge into {} disagrees at {pos}",
+              &fx.names[child]
+            );
+            seq[pos] = state;
+          }
+          reference.insert(child, seq);
+        }
+      }
+      let states_of = |key| reference[&key].clone();
+      let (_, subtree) = fx.graph.edge_endpoints(pruned)?;
+      let pruned_seq = states_of(subtree);
+      let no_data = &fx.recon.edges.backward[&pruned].child_no_data;
+
+      let mut expected = BTreeMap::new();
+      let mut actual = BTreeMap::new();
+      for place in walk.scores(4)? {
+        let (near, far) = fx.graph.edge_endpoints(place.target)?;
+        let (near, far) = (states_of(near), states_of(far));
+        let cost = (0..length)
+          .filter(|&pos| !range_contains(no_data, pos))
+          .filter(|&pos| pruned_seq[pos] != near[pos] && pruned_seq[pos] != far[pos])
+          .count();
+        let name = format!("{case} {pruned_name} -> {:?}", place.target);
+        expected.insert(name.clone(), cost);
+        actual.insert(name, place.cost);
+      }
+      assert_eq!(expected, actual);
     }
     Ok(())
   }

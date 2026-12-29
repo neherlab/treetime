@@ -23,11 +23,13 @@ use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward};
 use eyre::Report;
 use ndarray::Array1;
 use smallvec::SmallVec;
+use std::cmp::Ordering;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, LogLh};
+use treetime_utils::interval::range::range_contains;
 use treetime_utils::make_internal_report;
 
 /// A message arriving at the vertex of an attachment, with its side and the length that separates it from the vertex.
@@ -259,11 +261,39 @@ pub(crate) struct Walk<'a> {
   pub(crate) pruned: GraphEdgeKey,
 }
 
-/// A place the walk scored: the edge it splits and the log-likelihood of the tree it gives.
+/// A place the walk scored: the edge it splits, the log-likelihood of the tree it gives, and the substitutions that
+/// attaching the subtree there costs under parsimony.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Placement {
   pub(crate) target: GraphEdgeKey,
   pub(crate) log_lh: LogLh,
+  pub(crate) cost: usize,
+}
+
+/// The parsimony cost of attaching the subtree on an edge: the positions where it differs from both ends of the edge,
+/// each of which costs one substitution wherever the attachment splits the edge. The keys of the two ends list the
+/// positions where the subtree differs from that end, so the cost is the positions both of them list. Positions the
+/// subtree has no data at cost nothing.
+fn attachment_cost(
+  near: &[(usize, AsciiChar, AsciiChar)],
+  far: &[(usize, AsciiChar, AsciiChar)],
+  no_data: &[(usize, usize)],
+) -> usize {
+  let (mut i, mut j, mut cost) = (0, 0, 0);
+  while i < near.len() && j < far.len() {
+    match near[i].0.cmp(&far[j].0) {
+      Ordering::Less => i += 1,
+      Ordering::Greater => j += 1,
+      Ordering::Equal => {
+        if !range_contains(no_data, near[i].0) {
+          cost += 1;
+        }
+        i += 1;
+        j += 1;
+      },
+    }
+  }
+  cost
 }
 
 /// A neighbour of a node, and the edge that leads to it.
@@ -340,6 +370,7 @@ impl Walk<'_> {
         outgoing(&self.frame(node), &arms)?
       };
       let pruned_back = &self.backward[&self.pruned];
+      let arms_key = key;
       let arms = vec![
         Arm {
           message: &outside,
@@ -361,11 +392,8 @@ impl Walk<'_> {
           length: pendant,
         },
       ];
-      places.push(Placement {
-        target: target.edge(),
-        log_lh: vertex_log_lh(&self.frame(node), &arms)?,
-      });
-
+      let log_lh = vertex_log_lh(&self.frame(node), &arms)?;
+      drop(arms);
       let (next, back) = match target {
         Step::Up(edge) => (self.graph.get_source_node_key(edge)?, Step::Down(node, edge)),
         Step::Down(child, edge) => (child, Step::Up(edge)),
@@ -382,6 +410,11 @@ impl Walk<'_> {
         key: cross_key(&[], crossed.iter().copied()),
       };
       let key = cross_key(key, crossed);
+      places.push(Placement {
+        target: target.edge(),
+        log_lh,
+        cost: attachment_cost(arms_key, &key, &self.backward[&self.pruned].child_no_data),
+      });
       self.visit(
         next,
         Some(back),
