@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-  use crate::command::prepare_text;
+  use crate::__tests__::test_support::tests::prepare_text;
   use crate::web_command::WebCommand;
   use app_commands::config::source::{ConfigProblem, InvalidConfig};
   use pretty_assertions::assert_eq;

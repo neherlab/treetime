@@ -14,7 +14,7 @@ mod tests {
 
   #[test]
   fn test_max_grid_points_default_is_one_million() {
-    assert_eq!(1_000_000, MaxGridPoints::default().get());
+    assert_eq!(1_000_000, usize::from(MaxGridPoints::default()));
   }
 
   #[rustfmt::skip]
@@ -25,7 +25,7 @@ mod tests {
   #[case::maximum(       "9007199254740991", (1 << 53) - 1)]
   #[trace]
   fn test_max_grid_points_from_str_accepts(#[case] text: &str, #[case] expected: usize) {
-    assert_eq!(expected, MaxGridPoints::from_str(text).unwrap().get());
+    assert_eq!(expected, usize::from(MaxGridPoints::from_str(text).unwrap()));
   }
 
   #[rustfmt::skip]
@@ -46,7 +46,7 @@ mod tests {
   #[case::maximum((1 << 53) - 1, (1 << 53) - 1)]
   #[trace]
   fn test_max_grid_points_new_accepts(#[case] points: usize, #[case] expected: usize) -> Result<(), Report> {
-    assert_eq!(expected, MaxGridPoints::new(points)?.get());
+    assert_eq!(expected, usize::from(MaxGridPoints::new(points)?));
     Ok(())
   }
 

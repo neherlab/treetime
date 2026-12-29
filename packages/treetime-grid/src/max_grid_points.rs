@@ -36,10 +36,6 @@ impl MaxGridPoints {
     Ok(Self(points))
   }
 
-  pub fn get(self) -> usize {
-    self.0
-  }
-
   pub fn point_count(self, required: f64, range: (f64, f64), dx: f64) -> Result<usize, Report> {
     if required.is_nan() {
       return make_error!(

@@ -17,10 +17,6 @@ use treetime_schema::skip_serializing_optionals;
 use treetime_utils::make_internal_error;
 use util_augur_node_data_json::AugurNodeDataJsonRefine;
 
-pub fn run_results(run: &FinishedRun) -> Result<RunResults, Report> {
-  read_run(run).map(|read| read.results)
-}
-
 pub fn run_view(run: &FinishedRun) -> Result<RunView, Report> {
   let ReadRun { results, auspice } = read_run(run)?;
   Ok(RunView {

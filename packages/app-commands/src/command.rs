@@ -141,19 +141,6 @@ pub enum CommandArgs {
 }
 
 impl CommandArgs {
-  pub const fn command(&self) -> AppCommand {
-    match self {
-      Self::Timetree(_) => AppCommand::Timetree,
-      Self::Optimize(_) => AppCommand::Optimize,
-      Self::Prune(_) => AppCommand::Prune,
-      Self::Ancestral(_) => AppCommand::Ancestral,
-      Self::Homoplasy(_) => AppCommand::Homoplasy,
-      Self::Clock(_) => AppCommand::Clock,
-      Self::Mugration(_) => AppCommand::Mugration,
-      Self::Build(_) => AppCommand::Build,
-    }
-  }
-
   pub fn execute(&self, stages: &dyn StageSink, log: &dyn LogSink) -> Result<(), Report> {
     match self {
       Self::Timetree(args) => run_timetree_estimation(args, stages, log),

@@ -26,8 +26,6 @@ use treetime_graph::pair_by_name::pair_by_name;
 use treetime_io::fasta::FastaRecord;
 use treetime_primitives::Seq;
 use treetime_schema::{schema_defaults, skip_serializing_optionals};
-pub const ALIGNMENT_ITEM_PATH_KEY: &str = "path";
-
 const ALIGNMENT_NAME_MAX_LENGTH: usize = 64;
 
 const ITEM_FORMS: &str = "an alignment item is a path, or a map with the keys path, name, annotation or \

@@ -3,7 +3,7 @@ mod tests {
   use crate::results::auspice::display_auspice;
   use crate::results::clock::{ClockLine, RootToTip};
   use crate::results::models::RunModel;
-  use crate::results::run_results::{CommandResults, RunResults, read_run, run_results};
+  use crate::results::run_results::{CommandResults, RunResults, read_run};
   use crate::web_command::WebCommand;
   use app_output::output_plan::OutputSelection;
   use eyre::Report;
@@ -20,7 +20,7 @@ mod tests {
   fn test_run_results_of_a_timetree_run_hold_estimates_and_regression() -> Result<(), Report> {
     let finished = finished_run(WebCommand::Timetree, &timetree_config(None));
 
-    let results = run_results(&finished.run)?;
+    let results = read_run(&finished.run)?.results;
 
     let model = clock_model(&finished)?;
     let RunResults {
@@ -67,7 +67,7 @@ mod tests {
       &json!({ "tree": zika("tree.nwk"), "metadata": zika("metadata.tsv") }),
     );
 
-    let CommandResults::Clock(clock) = run_results(&finished.run)?.results else {
+    let CommandResults::Clock(clock) = read_run(&finished.run)?.results.results else {
       panic!("a clock run has clock results");
     };
 
@@ -89,7 +89,7 @@ mod tests {
       &json!({ "tree": zika("tree.nwk"), "alignment": [zika("aln.fasta.xz")] }),
     );
 
-    let results = run_results(&finished.run)?;
+    let results = read_run(&finished.run)?.results;
     let CommandResults::Ancestral(ancestral) = &results.results else {
       panic!("an ancestral run has ancestral results");
     };
@@ -158,7 +158,7 @@ mod tests {
       .to_string(),
     )?;
 
-    let results = run_results(&finished.run)?;
+    let results = read_run(&finished.run)?.results;
 
     let summary = |partition: usize, name: &str, alignment: usize, path: &str, mu: f64| {
       json!({
@@ -202,7 +202,7 @@ mod tests {
   ) -> Result<(), Report> {
     let finished = finished_run(command, &config);
 
-    let models = run_results(&finished.run)?.models.models;
+    let models = read_run(&finished.run)?.results.models.models;
 
     let [RunModel::Sequence(model)] = models.as_slice() else {
       panic!("the run lists one sequence model, got {models:?}");
@@ -255,7 +255,8 @@ mod tests {
   }
 
   mod helpers {
-    use crate::command::{RUN_OUTPUT_DIR, config_from_settings, prepare_text, run_command};
+    use crate::__tests__::test_support::tests::prepare_text;
+    use crate::command::{RUN_OUTPUT_DIR, config_from_settings, run_command};
     use crate::results::outputs::{FinishedRun, RunFiles, run_files};
     use crate::web_command::WebCommand;
     use app_commands::json_value::SparseConfig;

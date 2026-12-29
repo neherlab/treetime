@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
-  use crate::command::{OutputAlignment, OutputFile, prepare_text, written_files};
+  use crate::__tests__::test_support::tests::prepare_text;
+  use crate::command::{OutputAlignment, OutputFile, written_files};
   use crate::web_command::WebCommand;
   use app_output::output_plan::OutputSelection;
   use eyre::Report;

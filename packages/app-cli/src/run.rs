@@ -50,6 +50,13 @@ pub fn run_cli() -> ExitCode {
   }
 }
 
+#[cfg_attr(
+  dylint_lib = "custom",
+  allow(
+    pub_unused_in_workspace,
+    reason = "used only by tests of other workspace crates, which a cfg(test) item cannot reach"
+  )
+)]
 pub fn run_cli_args<I, T>(argv: I, stages: &dyn StageSink, log: &dyn LogSink) -> Result<(), Report>
 where
   I: IntoIterator<Item = T>,

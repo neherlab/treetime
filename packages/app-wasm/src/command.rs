@@ -17,7 +17,7 @@ use app_commands::config::load::{
 };
 use app_commands::config::properties::PathRole;
 use app_commands::config::schema::command_schema;
-use app_commands::config::source::{ConfigSource, RawDiagnostic, parse_config_document, render_and_bail};
+use app_commands::config::source::{ConfigSource, RawDiagnostic, render_and_bail};
 use app_output::command_outputs::CommandKind;
 use app_output::output_conditions::OutputSettings;
 use app_output::output_format::FileFormat;
@@ -48,12 +48,6 @@ pub fn config_from_settings(command: WebCommand, settings: &Value) -> Result<Com
   AppCommand::from(command)
     .command_config(&settings)
     .wrap_err_with(|| format!("When reading the configuration of a `{command}` run"))
-}
-
-pub fn prepare_text(command: WebCommand, source_name: &str, text: &str) -> Result<PreparedCommand, Report> {
-  let source = ConfigSource::new(source_name, text);
-  let document = parse_config_document(&source, text)?;
-  prepare_document(command, &source, document)
 }
 
 pub fn prepare_document(
