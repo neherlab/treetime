@@ -283,7 +283,9 @@ build-wasm-mt mode="dev": (_compile-wasm-mt mode)
     profile={{ if mode == "dev" { "debug" } else if mode == "prod" { "dist" } else { quote(mode) } }}
     link="$(dev/wasm-link-dir {{ quote(wasm_mt_target_dir / "wasm32-unknown-emscripten") }}/"${profile}")"
     st_link="$(dev/wasm-link-dir {{ quote(CARGO_TARGET_DIR / "wasm32-unknown-emscripten") }}/"${profile}")"
-    if ! cmp -s <(dev/wasm-declarations "${link}/app-wasm.d.ts") <(dev/wasm-declarations "${st_link}/app-wasm.d.ts"); then
+    # The raw wasm exports (interface WasmModule) differ by build: the allocator of the threaded build, mimalloc, exports its C functions. The page calls none of them, so only the module API counts.
+    api() { dev/wasm-declarations "$1" | awk '/^interface WasmModule \{/ { raw = 1 } !raw { print } raw && /^\}/ { raw = 0 }'; }
+    if ! cmp -s <(api "${link}/app-wasm.d.ts") <(api "${st_link}/app-wasm.d.ts"); then
       printf 'The threaded module declares other exports than the single-threaded module of the %s build. Run `just build-wasm %s` after a change of the exports.\n' {{ quote(mode) }} {{ quote(mode) }} >&2
       exit 1
     fi
