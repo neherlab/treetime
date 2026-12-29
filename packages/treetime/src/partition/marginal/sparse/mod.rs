@@ -17,6 +17,9 @@ pub(crate) mod reconstruct;
 #[cfg(test)]
 pub(crate) mod regraft;
 pub(crate) mod reroot;
+// Rounds of moves: candidates, selection, acceptance; used by tests until the walk lands.
+#[cfg(test)]
+pub(crate) mod rounds;
 pub(crate) mod sequences;
 pub(crate) mod transition_counts;
 pub(crate) mod vertex;

@@ -9,6 +9,7 @@ mod tests {
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::placement::{Lengths, PartitionMessages, Placement, Placements, Walk};
   use crate::partition::marginal::sparse::regraft::{Move, MoveBatch};
+  use crate::partition::marginal::sparse::rounds::{Refined, RoundSettings};
   use crate::partition::marginal::sparse::sequences::fitch_sequence;
   use crate::partition::resolve::{PartitionLayout, PartitionOrigin};
   use crate::seq::composition::Composition;
@@ -687,6 +688,124 @@ mod tests {
 
   const N_ROUND_SEEDS: u64 = 12;
   const N_ROUNDS: usize = 4;
+
+  /// Rounds as a refinement runs them, on random trees: every move a round chooses applies after the moves before it,
+  /// an accepted batch gains at least the best move less the tolerance and gives the log-likelihood of partitions
+  /// rebuilt from the leaves on the moved tree, the chosen moves in the opposite order give the same log-likelihood,
+  /// and a rejected round leaves the tree as it was.
+  #[test]
+  fn test_rounds_never_lose_and_match_a_rebuild() -> Result<(), Report> {
+    let settings = RoundSettings {
+      radius: usize::MAX,
+      slack: usize::MAX,
+      shortlist: 3,
+      min_gain: 1e-6,
+      margin: 0,
+      tolerance: 1e-9,
+    };
+    let (mut batches, mut fallbacks, mut rejected) = (0, 0, 0);
+    for seed in 0..N_REFINED_SEEDS {
+      let case = Case::random(seed)?;
+      let mut run = Partitioned::new(&case, &cuts(seed), &mixed_gtrs()?)?;
+      let mut refined = Refined::new(run.graph.clone(), run.lengths.clone(), run.recons.clone(), &NoopCancel)?;
+      for round_number in 0..N_ROUNDS {
+        let key = format!("seed {seed}, round {round_number}");
+        let before = refined.clone();
+        let round = refined
+          .round(&settings, &NoopCancel)
+          .map_err(|error| eyre::eyre!("{key}: {error}"))?;
+        let Some(best) = round.selection.chosen.first() else {
+          break;
+        };
+        let Some(count) = round.accepted else {
+          rejected += 1;
+          assert_eq!(
+            refined.log_lh.to_bits(),
+            before.log_lh.to_bits(),
+            "{key}: a rejected round changed the tree"
+          );
+          assert_eq!(
+            edges_of(&refined),
+            edges_of(&before),
+            "{key}: a rejected round changed the tree"
+          );
+          break;
+        };
+        if round.attempts.len() > 1 {
+          fallbacks += 1;
+        }
+        let gain = refined.log_lh - before.log_lh;
+        assert!(
+          gain >= best.gain - settings.tolerance,
+          "{key}: gained {gain}, less than the best move's {}",
+          best.gain
+        );
+        let chosen = &round.selection.chosen[..count];
+        let last = round
+          .attempts
+          .last()
+          .ok_or_else(|| eyre::eyre!("{key}: accepted without an attempt"))?;
+        assert_eq!(last.moves, count, "{key}");
+        assert!(
+          (last.realised - gain).abs() < 1e-12,
+          "{key}: realised {} against {gain}",
+          last.realised
+        );
+        assert!(
+          (last.predicted - chosen.iter().map(|candidate| candidate.gain).sum::<f64>()).abs() < 1e-12,
+          "{key}"
+        );
+        assert!(round.candidates >= round.selection.chosen.len(), "{key}");
+        let moves = chosen.iter().map(|candidate| candidate.mv).collect_vec();
+        let moved = run
+          .moved(&moves)
+          .map_err(|error| eyre::eyre!("{key}: {error}"))?
+          .ok_or_else(|| eyre::eyre!("{key}: the accepted batch does not apply"))?;
+        for (label, log_lh) in [("in place", moved.in_place_log_lh), ("rebuilt", moved.rebuilt_log_lh)] {
+          assert!(
+            (log_lh - refined.log_lh).abs() < 1e-9,
+            "{key}: {label} {log_lh} against the round's {}",
+            refined.log_lh
+          );
+        }
+        if count > 1 {
+          batches += 1;
+          let reversed = chosen.iter().rev().copied().collect_vec();
+          let other_order = before
+            .applied(&reversed, &NoopCancel)
+            .map_err(|error| eyre::eyre!("{key}, reversed: {error}"))?;
+          assert!(
+            (other_order.log_lh - refined.log_lh).abs() < 1e-9,
+            "{key}: reversed {} against {}",
+            other_order.log_lh,
+            refined.log_lh
+          );
+        }
+        run.advance(moved);
+      }
+    }
+    eprintln!("batches of several moves {batches}, fallbacks {fallbacks}, rejected rounds {rejected}");
+    assert!(batches > 0, "no round accepted a batch of several moves");
+    Ok(())
+  }
+
+  const N_REFINED_SEEDS: u64 = 24;
+
+  /// The edges of the tree with their ends and lengths.
+  fn edges_of(refined: &Refined) -> Vec<(GraphEdgeKey, String, u64)> {
+    refined
+      .graph
+      .get_edges()
+      .map(|edge| {
+        let ends = format!("{:?}", refined.graph.edge_endpoints(edge.key()).ok());
+        (
+          edge.key(),
+          ends,
+          refined.lengths.get(edge.key()).map_or(0, |length| length.to_bits()),
+        )
+      })
+      .collect()
+  }
 
   /// The best fitted place of every subtree that has one, best first, with its predicted log-likelihood.
   fn best_moves(run: &Partitioned) -> Result<Vec<(f64, Move)>, Report> {
