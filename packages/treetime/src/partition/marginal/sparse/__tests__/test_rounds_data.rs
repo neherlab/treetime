@@ -9,6 +9,8 @@ mod tests {
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::placement::{FitSettings, Placements, audit_zero_arms};
   use crate::partition::marginal::sparse::rounds::{Candidate, Footprint, Refined, RoundSettings, select};
+  use crate::partition::storage::sparse::{SharedProfiles, SharedTable};
+  use crate::seq::mutation::Sub;
   use crate::test_utils::{nuc_records, run_sparse_marginal_with_total_length};
   use eyre::Report;
   use itertools::{Itertools, izip};
@@ -524,5 +526,271 @@ mod tests {
       }
     }
     Err(eyre::eyre!("The footprints are not connected"))
+  }
+
+  #[derive(Default)]
+  struct TableCensus {
+    messages: usize,
+    rows: usize,
+    tables: usize,
+    profiles: usize,
+    ranges: usize,
+    merged_tables: usize,
+    merged_profiles: usize,
+    merged_ranges: usize,
+    max_tables: usize,
+  }
+
+  impl TableCensus {
+    fn print(&self, label: &str) {
+      eprintln!(
+        "{label}: {} messages, {} rows, {} tables ({} profiles, {} ranges, at most {} in one message) -> merged {} tables \
+         ({} profiles, {} ranges)",
+        self.messages,
+        self.rows,
+        self.tables,
+        self.profiles,
+        self.ranges,
+        self.max_tables,
+        self.merged_tables,
+        self.merged_profiles,
+        self.merged_ranges
+      );
+    }
+  }
+
+  fn contained(ranges: &[(usize, usize)], within: &[(usize, usize)]) -> bool {
+    ranges
+      .iter()
+      .all(|&(start, end)| within.iter().any(|&(a, b)| a <= start && end <= b))
+  }
+
+  fn compatible(fold: FoldTolerance, a: &SharedProfiles, b: &SharedProfiles) -> bool {
+    a.iter().all(|profile| {
+      b.get(profile.state)
+        .is_none_or(|other| fold.is_close(&profile.dis, &other.dis))
+    })
+  }
+
+  fn merge_tables(
+    census: &mut TableCensus,
+    tables: &[&SharedTable],
+    fold: FoldTolerance,
+    canonical: &[treetime_primitives::AsciiChar],
+  ) {
+    census.tables += tables.len();
+    census.max_tables = census.max_tables.max(tables.len());
+    census.profiles += tables.iter().map(|table| table.profiles.len()).sum::<usize>();
+    census.ranges += tables.iter().map(|table| table.ranges.len()).sum::<usize>();
+    let key_state = canonical.iter().copied().max_by_key(|&state| {
+      tables
+        .iter()
+        .filter(|table| table.profiles.get(state).is_some())
+        .count()
+    });
+    let key_of = |table: &SharedTable| {
+      key_state.and_then(|state| {
+        let index = canonical.iter().position(|&c| c == state)?;
+        table.profiles.get(state).map(|profile| profile.dis[index].ln())
+      })
+    };
+    let (mut keyed, unkeyed): (Vec<_>, Vec<_>) = tables
+      .iter()
+      .map(|&table| (key_of(table), table))
+      .partition(|(key, _)| key.is_some());
+    keyed.sort_by(|a, b| a.0.unwrap_or(0.0).total_cmp(&b.0.unwrap_or(0.0)));
+    let mut sets: Vec<(f64, SharedProfiles, Vec<(usize, usize)>)> = vec![];
+    for (key, table) in keyed.into_iter().chain(unkeyed) {
+      let key = key.unwrap_or(f64::NAN);
+      let found = sets.iter_mut().rev().find(|(rep_key, rep, _)| {
+        (key.is_nan()
+          || rep_key.is_nan()
+          || key - *rep_key <= fold.relative
+          || (key.is_infinite() && rep_key.is_infinite()))
+          && compatible(fold, rep, &table.profiles)
+      });
+      match found {
+        Some((_, rep, ranges)) => {
+          for profile in table.profiles.iter() {
+            if rep.get(profile.state).is_none() {
+              rep.insert(profile.state, profile.count, profile.dis.clone());
+            }
+          }
+          ranges.extend(table.ranges.iter().copied());
+        },
+        None => sets.push((key, table.profiles.clone(), table.ranges.to_vec())),
+      }
+    }
+    census.merged_tables += sets.len();
+    census.merged_profiles += sets.iter().map(|(_, rep, _)| rep.len()).sum::<usize>();
+    census.merged_ranges += sets
+      .iter_mut()
+      .map(|(_, _, ranges)| {
+        ranges.sort_unstable();
+        ranges
+          .iter()
+          .fold((0, None), |(count, last): (usize, Option<usize>), &(start, end)| {
+            if last == Some(start) {
+              (count, Some(end))
+            } else {
+              (count + 1, Some(end))
+            }
+          })
+          .0
+      })
+      .sum::<usize>();
+  }
+
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_table_merging_on_data() -> Result<(), Report> {
+    let Some(refined) = load()? else {
+      return Ok(());
+    };
+    for part in &refined.partitions {
+      let fold = part.partition.fold;
+      let canonical = part.partition.alphabet.canonical().collect_vec();
+      let mut backward = TableCensus::default();
+      let mut forward_kept = TableCensus::default();
+      let mut forward_other = TableCensus::default();
+      for edge in refined.graph.get_edges() {
+        let up = &part.edges.backward[&edge.key()];
+        let message = &up.msg_to_parent;
+        backward.messages += 1;
+        backward.rows += message.variable.len();
+        merge_tables(
+          &mut backward,
+          &message.shared.ranged.tables().iter().collect_vec(),
+          fold,
+          &canonical,
+        );
+        let down = &part.edges.forward[&edge.key()].msg_to_child;
+        let (kept, other): (Vec<_>, Vec<_>) = down
+          .shared
+          .ranged
+          .tables()
+          .iter()
+          .partition(|table| contained(&table.ranges, &up.child_no_data));
+        forward_kept.messages += 1;
+        forward_other.messages += 1;
+        forward_other.rows += down.variable.len();
+        merge_tables(&mut forward_kept, &kept, fold, &canonical);
+        merge_tables(&mut forward_other, &other, fold, &canonical);
+      }
+      backward.print("towards parents");
+      forward_kept.print("towards children, kept (inside the child's no-data ranges)");
+      forward_other.print("towards children, other");
+    }
+    Ok(())
+  }
+
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_rows_towards_children_on_data() -> Result<(), Report> {
+    let Some(refined) = load()? else {
+      return Ok(());
+    };
+    let graph = &refined.graph;
+    let bucket = |value: f64, edges: &[f64]| edges.iter().take_while(|&&edge| value > edge).count();
+    let ratio_edges = [1e-3, 1e-2, 1e-1, 1.0, 10.0];
+    let abs_edges = [1e-9, 1e-6, 1e-3, 1e-1];
+    for part in &refined.partitions {
+      let subs = |edge: GraphEdgeKey| -> BTreeSet<usize> {
+        part.partition.obs_edges[&edge]
+          .fitch_subs()
+          .iter()
+          .map(Sub::pos)
+          .collect()
+      };
+      let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+      let mut ratios: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+      let mut diffs: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+      let mut by_depth: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
+      for edge in graph.get_edges() {
+        let (parent, child) = graph.edge_endpoints(edge.key())?;
+        let forced: BTreeSet<usize> = part.edges.backward[&edge.key()]
+          .msg_to_parent
+          .variable
+          .keys()
+          .copied()
+          .chain(subs(edge.key()))
+          .collect();
+        let mut siblings = BTreeSet::new();
+        if let Some(node) = graph.get_node(parent) {
+          for (sibling, sibling_edge) in graph.children_of(node) {
+            if sibling.key() == child {
+              continue;
+            }
+            let sibling_edge = sibling_edge.key();
+            siblings.extend(
+              part.edges.backward[&sibling_edge]
+                .msg_to_parent
+                .variable
+                .keys()
+                .copied(),
+            );
+            siblings.extend(subs(sibling_edge));
+          }
+        }
+        let parent_edge = graph
+          .node_parent(parent)?
+          .map(|(_, edge)| subs(edge))
+          .unwrap_or_default();
+        let message = &part.edges.forward[&edge.key()].msg_to_child;
+        let depth = {
+          let mut depth = 0;
+          let mut at = parent;
+          while let Some((up, _)) = graph.node_parent(at)? {
+            depth += 1;
+            at = up;
+          }
+          depth
+        };
+        let entry = by_depth.entry(depth).or_default();
+        entry.0 += 1;
+        entry.1 += message.variable.len();
+        for (&pos, row) in &message.variable {
+          let class = if forced.contains(&pos) {
+            "forced"
+          } else if siblings.contains(&pos) {
+            "siblings"
+          } else if parent_edge.contains(&pos) {
+            "parent edge"
+          } else {
+            "inherited"
+          };
+          *counts.entry(class).or_default() += 1;
+          if class == "forced" {
+            continue;
+          }
+          let Some(shared) = message.shared_at(pos, row.state) else {
+            *counts.entry("no shared row").or_default() += 1;
+            continue;
+          };
+          let (mut ratio, mut diff) = (0.0_f64, 0.0_f64);
+          for (&a, &b) in izip!(row.dis, &shared.dis) {
+            diff = diff.max((a - b).abs());
+            if a > 0.0 && b > 0.0 {
+              ratio = ratio.max((a / b).ln().abs());
+            } else if (a > 0.0) != (b > 0.0) {
+              ratio = f64::INFINITY;
+            }
+          }
+          ratios.entry(class).or_insert_with(|| vec![0; ratio_edges.len() + 1])[bucket(ratio, &ratio_edges)] += 1;
+          diffs.entry(class).or_insert_with(|| vec![0; abs_edges.len() + 1])[bucket(diff, &abs_edges)] += 1;
+        }
+      }
+      eprintln!("rows towards children by origin: {counts:?}");
+      eprintln!("largest log ratio against the shared row, bins split at {ratio_edges:?}: {ratios:?}");
+      eprintln!("largest absolute difference, bins split at {abs_edges:?}: {diffs:?}");
+      eprintln!(
+        "rows per message by depth of the parent: {:?}",
+        by_depth
+          .iter()
+          .map(|(depth, (messages, rows))| (depth, messages, rows / messages.max(&1)))
+          .collect_vec()
+      );
+    }
+    Ok(())
   }
 }
