@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-  use crate::cancel::NoopCancel;
+  use crate::cancel::{Cancel, CancelledError, NoopCancel};
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::gtr::GTR;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
@@ -9,7 +9,7 @@ mod tests {
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::placement::{Lengths, PartitionMessages, Placement, Placements, Walk};
   use crate::partition::marginal::sparse::regraft::{Move, MoveBatch};
-  use crate::partition::marginal::sparse::rounds::{Refined, RoundSettings};
+  use crate::partition::marginal::sparse::rounds::{Candidate, Refined, RoundSettings, select};
   use crate::partition::marginal::sparse::sequences::fitch_sequence;
   use crate::partition::resolve::{PartitionLayout, PartitionOrigin};
   use crate::seq::composition::Composition;
@@ -23,6 +23,7 @@ mod tests {
   use rstest::rstest;
   use std::collections::{BTreeMap, BTreeSet};
   use std::fmt::Write as _;
+  use std::sync::atomic::{AtomicUsize, Ordering};
   use treetime_graph::edge::GraphEdgeKey;
   use treetime_graph::graph::Graph;
   use treetime_graph::key_map::EdgeMap;
@@ -786,6 +787,99 @@ mod tests {
   }
 
   const N_REFINED_SEEDS: u64 = 24;
+
+  struct CancelAfter {
+    checks: AtomicUsize,
+    limit: usize,
+  }
+
+  impl CancelAfter {
+    fn new(limit: usize) -> Self {
+      Self {
+        checks: AtomicUsize::new(0),
+        limit,
+      }
+    }
+
+    fn checks(&self) -> usize {
+      self.checks.load(Ordering::Relaxed)
+    }
+  }
+
+  impl Cancel for CancelAfter {
+    fn is_cancelled(&self) -> bool {
+      self.checks.fetch_add(1, Ordering::Relaxed) >= self.limit
+    }
+  }
+
+  fn refined_with_a_batch() -> Result<(Refined, RoundSettings), Report> {
+    let settings = RoundSettings {
+      tolerance: 1e-9,
+      ..RoundSettings::search(usize::MAX, usize::MAX, 1e-6)
+    };
+    for seed in 0..N_REFINED_SEEDS {
+      let case = Case::random(seed)?;
+      let run = Partitioned::new(&case, &cuts(seed), &mixed_gtrs()?)?;
+      let refined = Refined::new(run.graph.clone(), run.lengths.clone(), run.recons.clone(), &NoopCancel)?;
+      if select(&refined.graph, &refined.candidates(&settings)?, settings.margin)?
+        .chosen
+        .len()
+        > 1
+      {
+        return Ok((refined, settings));
+      }
+    }
+    Err(eyre::eyre!("no seed gives a batch of several moves"))
+  }
+
+  #[test]
+  fn test_rounds_stop_at_every_cancellation_and_leave_the_tree_as_it_was() -> Result<(), Report> {
+    let (refined, settings) = refined_with_a_batch()?;
+    let counting = CancelAfter::new(usize::MAX);
+    let mut finished = refined.clone();
+    finished.round(&settings, &counting)?;
+    let total = counting.checks();
+    let searched = refined.graph.get_edges().count();
+    assert!(total > searched, "{total} checks for {searched} prunes");
+
+    for limit in [0, searched.div_ceil(2), searched, total - 1] {
+      let mut cancelled = refined.clone();
+      let cancel = CancelAfter::new(limit);
+      let error = cancelled
+        .round(&settings, &cancel)
+        .expect_err(&format!("a round cancelled after {limit} checks finished"));
+      assert!(error.downcast_ref::<CancelledError>().is_some(), "{limit}: {error}");
+      assert_eq!(cancel.checks(), limit + 1, "checks after the cancellation at {limit}");
+      assert_eq!(cancelled.log_lh.to_bits(), refined.log_lh.to_bits(), "{limit}");
+      assert_eq!(edges_of(&cancelled), edges_of(&refined), "{limit}");
+    }
+    Ok(())
+  }
+
+  #[test]
+  fn test_search_reports_progress_before_every_prune_and_finds_the_same_candidates() -> Result<(), Report> {
+    let (refined, settings) = refined_with_a_batch()?;
+    let mut seen = vec![];
+    let found = refined.search(&settings, &NoopCancel, &mut |at| seen.push(*at))?;
+
+    let edges = refined.graph.get_edges().map(|edge| edge.key()).collect_vec();
+    assert_eq!(seen.iter().map(|at| at.pruned).collect_vec(), edges);
+    assert_eq!(
+      seen.iter().map(|at| at.done).collect_vec(),
+      (0..edges.len()).collect_vec()
+    );
+    assert!(seen.iter().all(|at| at.total == edges.len()));
+    assert!(seen.iter().tuple_windows().all(|(a, b)| a.candidates <= b.candidates));
+    assert!(seen.last().is_some_and(|at| at.candidates <= found.len()));
+    let moves = |candidates: &[Candidate]| {
+      candidates
+        .iter()
+        .map(|c| (c.mv.pruned, c.mv.target, c.gain.to_bits()))
+        .collect_vec()
+    };
+    assert_eq!(moves(&found), moves(&refined.candidates(&settings)?));
+    Ok(())
+  }
 
   /// The edges of the tree with their ends and lengths.
   fn edges_of(refined: &Refined) -> Vec<(GraphEdgeKey, String, u64)> {

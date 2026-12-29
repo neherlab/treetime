@@ -2,14 +2,17 @@
 //! against the best single move, halved until it is, or rolled back. See `kb/proposals/spr-move-selection.md`.
 
 use crate::cancel::Cancel;
+#[cfg(test)]
+use crate::cancel::NoopCancel;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::path_states::PathStates;
 use crate::partition::marginal::sparse::placement::{FitSettings, PartitionMessages, Placements};
 use crate::partition::marginal::sparse::regraft::{Move, MoveBatch};
 use eyre::Report;
 use itertools::{Itertools, izip};
+use log::debug;
 use std::collections::{BTreeMap, BTreeSet};
-#[cfg(test)]
+use std::time::{Duration, Instant};
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
@@ -77,10 +80,20 @@ pub(crate) fn candidates(
   parts: &[PartitionMessages<'_>],
   log_lh: f64,
   settings: &RoundSettings,
+  cancel: &dyn Cancel,
+  progress: &mut dyn FnMut(&SearchProgress),
 ) -> Result<Vec<Candidate>, Report> {
   let mut found = vec![];
-  for edge in graph.get_edges() {
+  let total = graph.get_edges().count();
+  for (done, edge) in graph.get_edges().enumerate() {
+    cancel.check()?;
     let pruned = edge.key();
+    progress(&SearchProgress {
+      done,
+      total,
+      candidates: found.len(),
+      pruned,
+    });
     if !MoveBatch::prunable(graph, pruned)? {
       continue;
     }
@@ -110,6 +123,35 @@ pub(crate) fn candidates(
   });
   Ok(found)
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SearchProgress {
+  pub(crate) done: usize,
+  pub(crate) total: usize,
+  pub(crate) candidates: usize,
+  pub(crate) pruned: GraphEdgeKey,
+}
+
+pub(crate) struct Throttle {
+  every: Duration,
+  last: Instant,
+}
+
+impl Throttle {
+  pub(crate) fn new(every: Duration, start: Instant) -> Self {
+    Self { every, last: start }
+  }
+
+  pub(crate) fn due(&mut self, now: Instant) -> bool {
+    if now.saturating_duration_since(self.last) < self.every {
+      return false;
+    }
+    self.last = now;
+    true
+  }
+}
+
+const SEARCH_PROGRESS_EVERY: Duration = Duration::from_secs(10);
 
 /// The nodes whose neighbourhood a move changes, in the tree before the round, and the root of the moved subtree.
 #[derive(Clone, Debug)]
@@ -295,8 +337,8 @@ pub(crate) struct Round {
   /// The number of moves applied, none when the round left the tree as it was.
   pub(crate) accepted: Option<usize>,
   /// The time spent finding and choosing candidates, and applying batches with their passes.
-  pub(crate) search_time: std::time::Duration,
-  pub(crate) apply_time: std::time::Duration,
+  pub(crate) search_time: Duration,
+  pub(crate) apply_time: Duration,
 }
 
 impl Refined {
@@ -327,12 +369,25 @@ impl Refined {
   /// batch applied to copies and accepted by `fn accept_by_halving()`. The tree changes only when a batch is accepted,
   /// so a round never leaves it worse than the best move less the tolerance, and a rejected round leaves it as it was.
   pub(crate) fn round(&mut self, settings: &RoundSettings, cancel: &dyn Cancel) -> Result<Round, Report> {
-    let started = std::time::Instant::now();
-    let found = self.candidates(settings)?;
+    let started = Instant::now();
+    let mut throttle = Throttle::new(SEARCH_PROGRESS_EVERY, started);
+    let found = self.search(settings, cancel, &mut |at| {
+      let now = Instant::now();
+      if throttle.due(now) {
+        debug!(
+          "SPR search: {}/{} prunes, {} candidates, {:.1?}, at edge {}",
+          at.done,
+          at.total,
+          at.candidates,
+          now - started,
+          at.pruned
+        );
+      }
+    })?;
     let selection = select(&self.graph, &found, settings.margin)?;
     let n_candidates = found.len();
     let search_time = started.elapsed();
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     let mut result = None;
     let (attempts, accepted) = accept_by_halving(&selection.chosen, settings.tolerance, |batch| {
       result = None;
@@ -357,8 +412,28 @@ impl Refined {
   }
 
   /// The candidates of every subtree on the messages of the last pass, best first (`fn candidates()`).
+  #[cfg(test)]
   pub(crate) fn candidates(&self, settings: &RoundSettings) -> Result<Vec<Candidate>, Report> {
-    self.with_messages(|parts| candidates(&self.graph, &self.lengths, parts, self.log_lh, settings))
+    self.search(settings, &NoopCancel, &mut |_| {})
+  }
+
+  pub(crate) fn search(
+    &self,
+    settings: &RoundSettings,
+    cancel: &dyn Cancel,
+    progress: &mut dyn FnMut(&SearchProgress),
+  ) -> Result<Vec<Candidate>, Report> {
+    self.with_messages(|parts| {
+      candidates(
+        &self.graph,
+        &self.lengths,
+        parts,
+        self.log_lh,
+        settings,
+        cancel,
+        progress,
+      )
+    })
   }
 
   /// What fitting the stay of each subtree gains over the tree, a diagnostic of how far the branch lengths are from
@@ -414,6 +489,7 @@ impl Refined {
       .collect();
     let mut moves = MoveBatch::new(seeds)?;
     for (number, candidate) in batch.iter().enumerate() {
+      cancel.check()?;
       if !MoveBatch::applies(&graph, candidate.mv)? {
         return Err(make_internal_report!(
           "Move {number} of a batch of {}, of the subtree below edge {} onto edge {}, does not apply after the moves \
@@ -687,6 +763,16 @@ mod tests {
     assert_eq!(accepted, Some(4));
     assert_eq!(accept_by_halving(&[], 1e-6, |_| Ok(0.0))?.1, None);
     Ok(())
+  }
+
+  #[test]
+  fn test_throttle_is_due_once_per_interval() {
+    let start = std::time::Instant::now();
+    let every = std::time::Duration::from_secs(10);
+    let mut throttle = super::Throttle::new(every, start);
+    let at = |seconds: u64| start + std::time::Duration::from_secs(seconds);
+    let due = [1, 9, 10, 11, 19, 21, 35].map(|seconds| throttle.due(at(seconds)));
+    assert_eq!(due, [false, false, true, false, false, true, true]);
   }
 
   #[rstest::rstest]
