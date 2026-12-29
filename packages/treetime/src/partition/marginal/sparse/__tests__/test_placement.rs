@@ -12,9 +12,10 @@ mod tests {
   use eyre::Report;
   use itertools::Itertools;
   use rstest::rstest;
-  use std::collections::BTreeMap;
+  use std::collections::{BTreeMap, BTreeSet};
   use treetime_graph::graph::Graph;
   use treetime_graph::key_map::EdgeMap;
+  use treetime_graph::node::GraphNodeKey;
   use treetime_graph::node_names::NodeNames;
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::{NwkParse, nwk_read};
@@ -303,7 +304,6 @@ mod tests {
   #[case::across_f(   "A", "F",   "((B:0.4,C:0.1)ABC:0.2,(D:0.25,E:0.3)DE:0.2,(A:0.3,F:0.025)NEW:0.025)root;")]
   #[case::into_d(     "A", "D",   "((B:0.4,C:0.1)ABC:0.2,((A:0.3,D:0.125)NEW:0.125,E:0.3)DE:0.2,F:0.05)root;")]
   #[case::into_e(     "A", "E",   "((B:0.4,C:0.1)ABC:0.2,(D:0.25,(A:0.3,E:0.15)NEW:0.15)DE:0.2,F:0.05)root;")]
-  #[case::from_d(     "D", "E",   "((A:0.3,B:0.4,C:0.1)ABC:0.2,((D:0.25,E:0.15)NEW:0.15)DE:0.2,F:0.05)root;")]
   #[case::from_d_abc( "D", "ABC", "((D:0.25,(A:0.3,B:0.4,C:0.1)ABC:0.1)NEW:0.1,(E:0.3)DE:0.2,F:0.05)root;")]
   #[trace]
   fn test_the_walk_scores_every_place_as_the_rebuilt_tree(
@@ -628,12 +628,8 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   //                               pruned, target edge into, rebuilt tree
-  #[case::ab_to_cde( "AB",  "CDE", "((A:0.3,B:0.4)AB:0.2,(C:0.35,(D:0.25,E:0.3)DE:0.2)CDE:0.125)NEW;")]
-  #[case::ab_to_c(   "AB",  "C",   "(((A:0.3,B:0.4)AB:0.2,C:0.175)NEW:0.175,(D:0.25,E:0.3)DE:0.2)CDE;")]
-  #[case::ab_to_de(  "AB",  "DE",  "(C:0.35,((A:0.3,B:0.4)AB:0.2,(D:0.25,E:0.3)DE:0.1)NEW:0.1)CDE;")]
-  #[case::cde_to_a(  "CDE", "A",   "(((C:0.35,(D:0.25,E:0.3)DE:0.2)CDE:0.25,A:0.15)NEW:0.15,B:0.4)AB;")]
+  #[case::ab_to_d(   "AB",  "D",   "(C:0.35,(((A:0.3,B:0.4)AB:0.2,D:0.125)NEW:0.125,E:0.3)DE:0.2)CDE;")]
   #[case::de_to_b(   "DE",  "B",   "((A:0.3,((D:0.25,E:0.3)DE:0.2,B:0.2)NEW:0.2)AB:0.2,(C:0.35)CDE:0.25)root;")]
-  #[case::de_to_ab(  "DE",  "AB",  "(((D:0.25,E:0.3)DE:0.2,(A:0.3,B:0.4)AB:0.1)NEW:0.1,(C:0.35)CDE:0.25)root;")]
   #[case::a_to_d(    "A",   "D",   "((B:0.4)AB:0.2,(C:0.35,((A:0.3,D:0.125)NEW:0.125,E:0.3)DE:0.2)CDE:0.25)root;")]
   #[trace]
   fn test_the_walk_on_a_binary_tree_scores_places_as_the_rebuilt_tree(
@@ -675,6 +671,79 @@ mod tests {
     }
     pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-9);
     Ok(())
+  }
+
+  /// Where the node the subtree hangs from in the unrooted tree keeps at most two other sides, attaching on the edges
+  /// to them gives back the tree, so the walk does not score them, and the stay is the log-likelihood of the tree. A
+  /// binary root joins its two edges into one side: below it the subtree hangs from the other child, and a side that
+  /// leads up through it continues into the other child. Cases: below a binary root, below an inner binary node, below a node of a polytomy that keeps two, and below a root that keeps two
+  /// children, which in the unrooted tree is a node of three sides.
+  #[rustfmt::skip]
+  #[rstest]
+  //                          tree,     pruned, edges into the nodes not scored
+  #[case::below_binary_root(  TREE,     "AB",   &["CDE", "C", "DE"])]
+  #[case::root_has_one_side(  TREE,     "CDE",  &["AB", "A", "B"])]
+  #[case::through_the_root(   TREE,     "DE",   &["C", "CDE", "AB"])]
+  #[case::leaf_binary(        TREE,     "A",    &["B", "AB", "CDE"])]
+  #[case::polytomy_keeps_two( POLYTOMY, "D",    &["E", "DE"])]
+  #[case::polytomy_keeps_more(POLYTOMY, "A",    &[])]
+  #[case::root_keeps_two(     POLYTOMY, "F",    &["ABC", "DE"])]
+  #[trace]
+  fn test_the_walk_weighs_moves_against_the_stay(
+    #[case] tree: &str,
+    #[case] pruned_name: &str,
+    #[case] stays: &[&str],
+    #[values(false, true)] exact: bool,
+  ) -> Result<(), Report> {
+    let fold = if exact { FoldTolerance::EXACT } else { FoldTolerance::default() };
+    let names = if tree == TREE { &["A", "B", "C", "D", "E"][..] } else { &["A", "B", "C", "D", "E", "F"][..] };
+    for &(case, case_tree, seqs) in CASES {
+      if case_tree != tree {
+        continue;
+      }
+      let fx = fixture_folded(tree, names, seqs, true, fold)?;
+      let schedule = GraphSchedule::new(&fx.graph)?;
+      let states = PathStates::new(&fx.recon.partition, &schedule)?;
+      let walk = Walk {
+        graph: &fx.graph,
+        partition: &fx.recon.partition,
+        states: &states,
+        gtr: &fx.recon.gtr,
+        lengths: &fx.lengths,
+        backward: &fx.recon.edges.backward,
+        forward: &fx.recon.edges.forward,
+        pruned: edge_into(&fx, pruned_name)?,
+      };
+      pretty_assert_map_abs_diff_eq!(
+        BTreeMap::from([(case, fx.log_lh)]),
+        BTreeMap::from([(case, walk.stay()?.value())]),
+        epsilon = 1e-9
+      );
+      let scored = walk.scores(usize::MAX)?.into_iter().map(|place| place.target).collect::<BTreeSet<_>>();
+      let (_, subtree) = fx.graph.edge_endpoints(walk.pruned)?;
+      let outside = fx
+        .graph
+        .get_edges()
+        .map(|edge| edge.key())
+        .filter(|&edge| fx.graph.edge_endpoints(edge).is_ok_and(|(_, child)| !below(&fx, subtree, child)))
+        .collect::<BTreeSet<_>>();
+      let expected = stays.iter().map(|name| edge_into(&fx, name)).collect::<Result<BTreeSet<_>, _>>()?;
+      assert_eq!(expected, outside.difference(&scored).copied().collect(), "{case}");
+    }
+    Ok(())
+  }
+
+  /// Whether `node` is `top` or below it.
+  fn below(fx: &Fixture, top: GraphNodeKey, mut node: GraphNodeKey) -> bool {
+    loop {
+      if node == top {
+        return true;
+      }
+      match fx.graph.node_parent(node) {
+        Ok(Some((parent, _))) => node = parent,
+        _ => return false,
+      }
+    }
   }
 
   /// On the tree with polytomies, the filter scores exactly the places within the slack of the cheapest, each with the

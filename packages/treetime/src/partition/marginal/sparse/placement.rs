@@ -403,6 +403,8 @@ struct Context<'a> {
   /// The message of the subtree, propagated along the pendant edge.
   pendant: SparseSeqDistribution,
   candidates: &'a Candidates,
+  /// The edges whose places give back the tree as it is, which are not scored.
+  stays: &'a [GraphEdgeKey],
   /// The number of arms besides the subtree from which a node divides each target out of one product.
   division_from: usize,
 }
@@ -422,12 +424,14 @@ impl Walk<'_> {
   /// radius before the second scores anything.
   pub(crate) fn scores_within_slack(&self, radius: usize, slack: usize) -> Result<Vec<Placement>, Report> {
     let costs = self.costs(radius)?;
-    let Some(best) = costs.iter().map(|place| place.cost).min() else {
+    let stays = self.stays()?;
+    let moves = || costs.iter().filter(|place| !stays.contains(&place.edge));
+    let Some(best) = moves().map(|place| place.cost).min() else {
       return Ok(vec![]);
     };
     let mut score = BTreeSet::new();
     let mut cross = BTreeSet::new();
-    for place in costs.iter().filter(|place| place.cost <= best.saturating_add(slack)) {
+    for place in moves().filter(|place| place.cost <= best.saturating_add(slack)) {
       score.insert(place.edge);
       // The edges of the path that reaches a candidate are crossed, to carry the messages, but not scored. Paths share
       // their beginnings, so the climb stops at the first edge already marked.
@@ -512,6 +516,7 @@ impl Walk<'_> {
         self.lengths[&self.pruned],
       ),
       candidates,
+      stays: &self.stays()?,
       division_from,
     };
     let mut places = vec![];
@@ -609,7 +614,7 @@ impl Walk<'_> {
           .collect::<Vec<_>>();
         product(&frame, &factors, None, ProfileSpace::Probability)?
       };
-      let log_lh = if context.candidates.scored(target.edge()) {
+      let log_lh = if context.candidates.scored(target.edge()) && !context.stays.contains(&target.edge()) {
         Some(self.attachment_log_lh(&frame, &outside, target, key, context)?)
       } else {
         None
@@ -672,6 +677,67 @@ impl Walk<'_> {
       ),
     ];
     Ok(product(frame, &factors, Some(self.gtr.pi()), ProfileSpace::Probability)?.log_lh)
+  }
+
+  /// The log-likelihood of the tree as it is, which every move is weighed against: the product at the parent of the
+  /// subtree of the messages of all its sides, the subtree included.
+  pub(crate) fn stay(&self) -> Result<LogLh, Report> {
+    let (parent, _) = self.graph.edge_endpoints(self.pruned)?;
+    let arms = self
+      .steps(parent)?
+      .into_iter()
+      .map(|step| self.fitted_arm(step, 1.0))
+      .collect::<Vec<_>>();
+    vertex_log_lh(&self.frame(parent)?, &arms)
+  }
+
+  /// The edges whose places give back the tree as it is, up to lengths, read on the unrooted tree, where a binary root
+  /// joins its two edges into one. When the node the subtree hangs from keeps at most two other sides, they form one
+  /// edge of the tree without the subtree, and attaching anywhere on it restores the topology; the length fitting of
+  /// the stay covers these places. Below a binary root the subtree hangs from the other child, through the edge into
+  /// it, which is a stay itself.
+  fn stays(&self) -> Result<Vec<GraphEdgeKey>, Report> {
+    let (parent, _) = self.graph.edge_endpoints(self.pruned)?;
+    let (hub, mut stays) = match self.root_partner(parent, self.pruned)? {
+      Some((other, edge)) => (other, vec![edge]),
+      None => (parent, vec![]),
+    };
+    let mut sides = vec![];
+    for step in self.steps(hub)? {
+      match step {
+        Step::Down(_, edge) if edge == self.pruned => {},
+        // Below a binary root, the edge up leads back to the subtree.
+        Step::Up(_) if hub != parent => {},
+        Step::Up(edge) => {
+          let (above, _) = self.graph.edge_endpoints(edge)?;
+          match self.root_partner(above, edge)? {
+            Some((_, other)) => sides.push(vec![edge, other]),
+            None => sides.push(vec![edge]),
+          }
+        },
+        Step::Down(_, edge) => sides.push(vec![edge]),
+      }
+    }
+    if sides.len() <= 2 {
+      stays.extend(sides.into_iter().flatten());
+    }
+    Ok(stays)
+  }
+
+  /// When `node` is a binary root, the other child than the one below `edge`, with the edge into it.
+  fn root_partner(
+    &self,
+    node: GraphNodeKey,
+    edge: GraphEdgeKey,
+  ) -> Result<Option<(GraphNodeKey, GraphEdgeKey)>, Report> {
+    let steps = self.steps(node)?;
+    if steps.len() != 2 || steps.iter().any(|step| matches!(step, Step::Up(_))) {
+      return Ok(None);
+    }
+    Ok(steps.into_iter().find_map(|step| match step {
+      Step::Down(child, other) if other != edge => Some((child, other)),
+      _ => None,
+    }))
   }
 
   fn frame(&self, key: GraphNodeKey) -> Result<Frame<'_>, Report> {

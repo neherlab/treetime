@@ -48,10 +48,11 @@ mod tests {
     /// The log-likelihood of the tree and of every rebuilt tree, from dense inference and from the walk.
     expected: Scores,
     actual: Scores,
-    /// The gain of every move over the tree. The tree is scored by the passes until the walk scores the stay.
+    /// The gain of every move over the tree, which the walk scores as the stay of the subtree.
     expected_gains: Scores,
     actual_gains: Scores,
-    /// For every pruned subtree, the edges outside it, named by their child node, and those the walk scored.
+    /// For every pruned subtree, the edges outside it whose places change the topology, named by their child node, and
+    /// those the walk scored.
     expected_targets: BTreeMap<String, BTreeSet<String>>,
     actual_targets: BTreeMap<String, BTreeSet<String>>,
   }
@@ -103,10 +104,25 @@ mod tests {
       };
       let pruned = tree.index(&names[subtree])?;
       let inside = tree.nodes_below(pruned);
+      // A place that gives back the leaf bipartitions of the tree gives back its unrooted topology: it is the stay.
+      let splits = tree.splits();
+      let moved = |target: usize| {
+        tree.moved(
+          pruned,
+          target,
+          tree.nodes[target].length / 2.0,
+          tree.nodes[pruned].length,
+        )
+      };
+      let stay = walk.stay()?.value();
+      checked
+        .expected
+        .insert(format!("stay of {}", &names[subtree]), dense_log_lh);
+      checked.actual.insert(format!("stay of {}", &names[subtree]), stay);
       checked.expected_targets.insert(
         names[subtree].to_owned(),
         (0..tree.nodes.len())
-          .filter(|&node| node != tree.root && !inside.contains(&node))
+          .filter(|&node| node != tree.root && !inside.contains(&node) && moved(node).splits() != splits)
           .map(|node| tree.nodes[node].name.clone())
           .collect(),
       );
@@ -118,20 +134,11 @@ mod tests {
         let (_, target_child) = graph.edge_endpoints(place.target)?;
         reached.insert(names[target_child].to_owned());
         let target = tree.index(&names[target_child])?;
-        let rebuilt = tree
-          .moved(
-            pruned,
-            target,
-            tree.nodes[target].length / 2.0,
-            tree.nodes[pruned].length,
-          )
-          .newick();
+        let rebuilt = moved(target).newick();
         let key = format!("{} -> {}: {rebuilt}", &names[subtree], &names[target_child]);
         let expected = dense_of(&rebuilt, fasta, gtr)?;
         checked.expected_gains.insert(key.clone(), expected - dense_log_lh);
-        checked
-          .actual_gains
-          .insert(key.clone(), place.log_lh.value() - sparse_log_lh);
+        checked.actual_gains.insert(key.clone(), place.log_lh.value() - stay);
         checked.expected.insert(key.clone(), expected);
         checked.actual.insert(key, place.log_lh.value());
       }
@@ -344,6 +351,32 @@ mod tests {
             .iter()
             .flat_map(|&child| self.nodes_below(child)),
         )
+        .collect()
+    }
+
+    /// The leaf bipartitions of the unrooted tree, each as the side without the first leaf by name.
+    fn splits(&self) -> BTreeSet<BTreeSet<String>> {
+      let leaves = self.leaves_below(self.root);
+      let first = leaves.iter().map(|&leaf| self.nodes[leaf].name.clone()).min();
+      (0..self.nodes.len())
+        .filter(|&node| node != self.root)
+        .map(|node| {
+          let below = self
+            .leaves_below(node)
+            .into_iter()
+            .map(|leaf| self.nodes[leaf].name.clone())
+            .collect::<BTreeSet<_>>();
+          if first.as_ref().is_some_and(|first| below.contains(first)) {
+            leaves
+              .iter()
+              .map(|&leaf| self.nodes[leaf].name.clone())
+              .filter(|name| !below.contains(name))
+              .collect()
+          } else {
+            below
+          }
+        })
+        .filter(|side| side.len() > 1 && side.len() + 1 < leaves.len())
         .collect()
     }
 
