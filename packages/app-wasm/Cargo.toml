@@ -69,7 +69,6 @@ app-cli = { workspace = true }
 approx = { workspace = true }
 ctor = { workspace = true }
 indoc = { workspace = true }
-maplit = { workspace = true }
 parking_lot = { workspace = true }
 pretty_assertions = { workspace = true }
 rayon = { workspace = true }

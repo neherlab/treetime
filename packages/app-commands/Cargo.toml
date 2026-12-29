@@ -52,7 +52,6 @@ strum = { workspace = true }
 strum_macros = { workspace = true }
 
 [dev-dependencies]
-ab_glyph = { workspace = true }
 approx = { workspace = true }
 ctor = { workspace = true }
 indoc = { workspace = true }
@@ -62,7 +61,6 @@ proptest = { workspace = true }
 rayon = { workspace = true }
 rstest = { workspace = true }
 tempfile = { workspace = true }
-tiny-skia = { workspace = true }
 
 # The web app back end draws no charts: plotters measures text through the
 # browser page on WebAssembly targets, which the web worker and Node do not have.

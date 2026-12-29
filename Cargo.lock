@@ -167,7 +167,6 @@ dependencies = [
  "rstest",
  "schemars",
  "serde_json",
- "shlex",
  "strum",
  "tempfile",
  "textplots",
@@ -181,7 +180,6 @@ dependencies = [
 name = "app-commands"
 version = "1.0.0"
 dependencies = [
- "ab_glyph",
  "app-output",
  "approx",
  "bon",
@@ -215,7 +213,6 @@ dependencies = [
  "strum",
  "strum_macros",
  "tempfile",
- "tiny-skia",
  "treetime",
  "treetime-charts",
  "treetime-graph",
@@ -280,7 +277,6 @@ dependencies = [
  "itertools",
  "js-sys",
  "log",
- "maplit",
  "parking_lot",
  "pretty_assertions",
  "rayon",
