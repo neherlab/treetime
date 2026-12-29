@@ -18,7 +18,7 @@ rustc_session::declare_lint! {
     /// JSON type `JsonValue` when the data is free-form by design.
     pub JSON_VALUE_IN_SCHEMA,
     Warn,
-    "untyped JSON in a field of a `JsonSchema` type -- the generated client sees `unknown`"
+    "untyped JSON in a field of a `JsonSchema` type -- its schema in the contracts document is open, and the generated TypeScript types give it the type `unknown`"
 }
 
 const JSON_SCHEMA_TRAIT: &str = "schemars::JsonSchema";
