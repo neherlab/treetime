@@ -227,6 +227,14 @@ pub struct OptimizeOutput {
 }
 
 fn check_params(params: &OptimizeParams, sequences: &SequenceInput) -> Result<(), OperationError> {
+  if let Some(spr) = params.loop_settings.spr
+    && !(spr.min_gain.is_finite() && spr.min_gain >= 0.0)
+  {
+    return Err(OperationError::InvalidParams(make_report!(
+      "The least gain of an SPR move must be finite and not negative, got {}",
+      spr.min_gain
+    )));
+  }
   if params.loop_settings.spr.is_some() && matches!(Representation::resolve(params.dense), Representation::Dense) {
     return Err(OperationError::InvalidParams(make_report!(
       "SPR refinement requires the sparse sequence representation"

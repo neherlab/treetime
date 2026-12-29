@@ -267,7 +267,7 @@ pub(crate) fn accept_by_halving(
       predicted: batch.iter().map(|candidate| candidate.gain).sum(),
       realised,
     });
-    if realised >= best.gain - tolerance {
+    if realised.is_finite() && realised > 0.0 && realised >= best.gain - tolerance {
       return Ok((attempts, Some(count)));
     }
     if count == 1 {
@@ -677,6 +677,28 @@ mod tests {
     let (_, accepted) = accept_by_halving(&chosen, 1e-6, |_| Ok(3.0 - 1e-7))?;
     assert_eq!(accepted, Some(4));
     assert_eq!(accept_by_halving(&[], 1e-6, |_| Ok(0.0))?.1, None);
+    Ok(())
+  }
+
+  #[rstest::rstest]
+  #[case::zero(0.0)]
+  #[case::loss_within_the_tolerance(-0.0005)]
+  #[case::not_finite(f64::NAN)]
+  #[trace]
+  fn test_accept_by_halving_rejects_a_batch_that_does_not_gain(#[case] realised: f64) -> Result<(), Report> {
+    let chosen = gains(&[0.0004]);
+    let (attempts, accepted) = accept_by_halving(&chosen, 1e-3, |_| Ok(realised))?;
+    assert_eq!((attempts.len(), accepted), (1, None));
+    Ok(())
+  }
+
+  #[test]
+  fn test_accept_by_halving_halves_a_batch_that_loses_within_the_tolerance() -> Result<(), Report> {
+    let chosen = gains(&[0.0008, 0.0006, 0.0004]);
+    let realise = |batch: &[Candidate]| -> Result<f64, Report> { Ok(if batch.len() > 2 { -0.0001 } else { 0.0012 }) };
+    let (attempts, accepted) = accept_by_halving(&chosen, 1e-3, realise)?;
+    assert_eq!(attempts.iter().map(|a| a.moves).collect_vec(), [3, 2]);
+    assert_eq!(accepted, Some(2));
     Ok(())
   }
 }

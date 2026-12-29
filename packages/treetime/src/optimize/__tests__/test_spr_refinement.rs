@@ -99,6 +99,30 @@ mod tests {
     Ok(())
   }
 
+  #[rstest::rstest]
+  #[case::negative(-1.0)]
+  #[case::not_finite(f64::NAN)]
+  #[trace]
+  fn test_spr_refinement_refuses_a_least_gain_that_is_negative_or_not_finite(
+    #[case] min_gain: f64,
+  ) -> Result<(), Report> {
+    let case = Case::simulate(4, &[1.0])?;
+
+    let result = case.optimize(
+      &case.alignments,
+      &Run {
+        spr: Some(SprSettings {
+          min_gain,
+          ..SprSettings::default()
+        }),
+        ..Run::default()
+      },
+    );
+
+    assert!(matches!(result, Err(OperationError::InvalidParams(_))), "{result:?}");
+    Ok(())
+  }
+
   #[test]
   fn test_spr_refinement_is_skipped_at_an_iteration_limit_of_zero() -> Result<(), Report> {
     let case = Case::simulate(5, &[1.0])?;
