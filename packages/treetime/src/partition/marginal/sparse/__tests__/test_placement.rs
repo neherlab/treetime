@@ -514,4 +514,115 @@ mod tests {
     }
     Ok(())
   }
+
+  /// A tree with polytomies large enough that the walk divides at them: `P` has five children, the root four.
+  const WIDE: &str = "((A:0.3,B:0.4,C:0.1,D:0.2,E:0.15)P:0.2,(F:0.25,G:0.3,H:0.1)Q:0.2,I:0.05,J:0.12)root;";
+  const WIDE_NAMES: &[&str] = &["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
+  #[rustfmt::skip]
+  const WIDE_SEQS: &[&str] = &[
+    "ACGTACGTACGTACGTACGT", "ACGTACGTACGTACGTACAA", "ACGT---TACGAACGTACAA", "ACGTACRTACGTACGTAC--",
+    "ACGAACGTACCTTCGTACGT", "ACGANNNNNNGTTCGTACGC", "ACGANNNNNNCTTCGTACGT", "TCGAACGTAYGTTCGTACGC",
+    "TCGAACGTACGTTCGTAC--", "TCGTACGTACGTTCGAACGC",
+  ];
+
+  fn edge_into(fx: &Fixture, name: &str) -> Result<treetime_graph::edge::GraphEdgeKey, Report> {
+    let node = fx
+      .graph
+      .get_nodes()
+      .find(|node| &fx.names[node.key()] == name)
+      .map(|node| node.key())
+      .ok_or_else(|| eyre::eyre!("no node {name}"))?;
+    Ok(
+      fx.graph
+        .node_parent(node)?
+        .ok_or_else(|| eyre::eyre!("node {name} has no parent edge"))?
+        .1,
+    )
+  }
+
+  /// Dividing each target out of one product at a polytomy must give the scores of multiplying the other sides
+  /// directly, for every subtree and every place in the tree.
+  #[rstest]
+  fn test_dividing_at_polytomies_gives_the_scores_of_the_direct_products(
+    #[values("A", "C", "D", "F", "H", "I", "P", "Q")] pruned_name: &str,
+    #[values(false, true)] nonuniform: bool,
+  ) -> Result<(), Report> {
+    let fx = fixture_named(WIDE, WIDE_NAMES, WIDE_SEQS, nonuniform)?;
+    let schedule = GraphSchedule::new(&fx.graph)?;
+    let states = PathStates::new(&fx.recon.partition, &schedule)?;
+    let walk = Walk {
+      graph: &fx.graph,
+      partition: &fx.recon.partition,
+      states: &states,
+      gtr: &fx.recon.gtr,
+      lengths: &fx.lengths,
+      backward: &fx.recon.edges.backward,
+      forward: &fx.recon.edges.forward,
+      pruned: edge_into(&fx, pruned_name)?,
+    };
+    let scores = |division_from: usize| -> Result<BTreeMap<String, f64>, Report> {
+      Ok(
+        walk
+          .scores_dividing_from(4, division_from)?
+          .into_iter()
+          .map(|place| (format!("{:?}", place.target), place.log_lh.value()))
+          .collect(),
+      )
+    };
+    let direct = scores(usize::MAX)?;
+    // Every edge but the pruned one and those inside the subtree.
+    let places = match pruned_name {
+      "P" => 6,
+      "Q" => 8,
+      _ => 11,
+    };
+    assert_eq!(direct.len(), places, "the walk covers the tree");
+    pretty_assert_map_abs_diff_eq!(direct, scores(0)?, epsilon = 1e-9);
+    Ok(())
+  }
+
+  /// The walk with its default division at the polytomies gives the log-likelihood of the rebuilt tree, for subtrees
+  /// moved within a polytomy, out of it, and across the root.
+  #[rustfmt::skip]
+  #[rstest]
+  //                         pruned, target edge into, rebuilt tree
+  #[case::a_to_b(  "A", "B", "(((A:0.3,B:0.2)NEW:0.2,C:0.1,D:0.2,E:0.15)P:0.2,(F:0.25,G:0.3,H:0.1)Q:0.2,I:0.05,J:0.12)root;")]
+  #[case::a_to_q(  "A", "Q", "((B:0.4,C:0.1,D:0.2,E:0.15)P:0.2,(A:0.3,(F:0.25,G:0.3,H:0.1)Q:0.1)NEW:0.1,I:0.05,J:0.12)root;")]
+  #[case::q_to_c(  "Q", "C", "((A:0.3,B:0.4,((F:0.25,G:0.3,H:0.1)Q:0.2,C:0.05)NEW:0.05,D:0.2,E:0.15)P:0.2,I:0.05,J:0.12)root;")]
+  #[case::p_to_i(  "P", "I", "((F:0.25,G:0.3,H:0.1)Q:0.2,((A:0.3,B:0.4,C:0.1,D:0.2,E:0.15)P:0.2,I:0.025)NEW:0.025,J:0.12)root;")]
+  #[case::p_to_g(  "P", "G", "((F:0.25,((A:0.3,B:0.4,C:0.1,D:0.2,E:0.15)P:0.2,G:0.15)NEW:0.15,H:0.1)Q:0.2,I:0.05,J:0.12)root;")]
+  #[trace]
+  fn test_the_walk_at_polytomies_scores_places_as_the_rebuilt_tree(
+    #[case] pruned_name: &str,
+    #[case] target_name: &str,
+    #[case] rebuilt: &str,
+    #[values(false, true)] nonuniform: bool,
+  ) -> Result<(), Report> {
+    let fx = fixture_named(WIDE, WIDE_NAMES, WIDE_SEQS, nonuniform)?;
+    let schedule = GraphSchedule::new(&fx.graph)?;
+    let states = PathStates::new(&fx.recon.partition, &schedule)?;
+    let walk = Walk {
+      graph: &fx.graph,
+      partition: &fx.recon.partition,
+      states: &states,
+      gtr: &fx.recon.gtr,
+      lengths: &fx.lengths,
+      backward: &fx.recon.edges.backward,
+      forward: &fx.recon.edges.forward,
+      pruned: edge_into(&fx, pruned_name)?,
+    };
+    let target = edge_into(&fx, target_name)?;
+    let place = walk
+      .scores(4)?
+      .into_iter()
+      .find(|place| place.target == target)
+      .ok_or_else(|| eyre::eyre!("the walk did not reach the edge into {target_name}"))?;
+    let expected = fixture_named(rebuilt, WIDE_NAMES, WIDE_SEQS, nonuniform)?.log_lh;
+    pretty_assert_map_abs_diff_eq!(
+      BTreeMap::from([("log_lh", expected)]),
+      BTreeMap::from([("log_lh", place.log_lh.value())]),
+      epsilon = 1e-9
+    );
+    Ok(())
+  }
 }

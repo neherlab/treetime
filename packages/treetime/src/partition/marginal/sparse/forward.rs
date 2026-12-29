@@ -483,7 +483,7 @@ struct ForwardMessage {
 
 /// The number of children from which the messages towards the children divide one child out of the product of all
 /// messages at the node instead of multiplying the messages of all other children.
-const DIVISION_FROM: usize = 4;
+pub(crate) const DIVISION_FROM: usize = 4;
 
 /// The messages of the children of a node propagated to it, empty unless it has more than one child. At polytomies,
 /// also the product of all messages arriving at the node, in log space.

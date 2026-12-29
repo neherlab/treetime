@@ -10,6 +10,7 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
+use crate::partition::marginal::sparse::forward::DIVISION_FROM;
 use crate::partition::marginal::sparse::message::{ProfileSpace, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
@@ -48,49 +49,77 @@ pub(crate) struct Frame<'a> {
   pub(crate) key: GraphNodeKey,
 }
 
-/// The product of the arms at the vertex of the frame.
+/// An arm propagated to the vertex of its frame, ready to enter a product there.
+struct Propagated<'a> {
+  message: SparseSeqDistribution,
+  side: FactorSide<'a>,
+}
+
+impl Propagated<'_> {
+  fn factor(&self) -> VertexFactor<'_> {
+    VertexFactor::new(&self.message, self.side)
+  }
+}
+
+impl<'a> Arm<'a> {
+  fn propagate(&self, partition: &PartitionMarginalSparse, gtr: &GTR) -> Propagated<'a> {
+    Propagated {
+      message: propagate_message(partition, gtr, self.message, self.length),
+      side: self.side,
+    }
+  }
+}
+
+fn propagate_message(
+  partition: &PartitionMarginalSparse,
+  gtr: &GTR,
+  message: &SparseSeqDistribution,
+  length: f64,
+) -> SparseSeqDistribution {
+  let length = fix_branch_length(partition.total_length, length);
+  propagate_raw(&gtr.expQt(length).t().to_owned(), message)
+}
+
+/// The product of factors at the vertex of the frame.
 ///
-/// Nothing is left out: where an arm has no data the product takes it as the identity, so a position that only one
+/// Nothing is left out: where a factor has no data the product takes it as the identity, so a position that only one
 /// side has data at keeps that side's evidence, and a position that no side has data at gives the prior and no
 /// likelihood. The rows of the result therefore stand for every position, whichever side the walk later uses them on.
-fn product_of_arms(
+fn product(
   frame: &Frame<'_>,
-  arms: &[Arm<'_>],
+  factors: &[VertexFactor<'_>],
   weight: Option<&Array1<f64>>,
+  space: ProfileSpace,
 ) -> Result<SparseSeqDistribution, Report> {
-  let Frame {
-    partition,
-    states,
-    gtr,
-    key,
-  } = *frame;
-  let propagated = arms
-    .iter()
-    .map(|arm| {
-      let length = fix_branch_length(partition.total_length, arm.length);
-      propagate_raw(&gtr.expQt(length).t().to_owned(), arm.message)
-    })
-    .collect::<Vec<_>>();
-  let factors = arms
-    .iter()
-    .zip(&propagated)
-    .map(|(arm, message)| VertexFactor::new(message, arm.side))
-    .collect::<Vec<_>>();
   let obs = collecting_obs(frame)?;
   let vertex = Vertex {
-    partition,
-    states,
-    key,
+    partition: frame.partition,
+    states: frame.states,
+    key: frame.key,
     obs: &obs,
     no_data: &[],
   };
   vertex_product_with_sequence(
     &vertex,
-    &ReferenceSeq(states.node(key)),
-    &factors,
+    &ReferenceSeq(frame.states.node(frame.key)),
+    factors,
     weight,
-    ProfileSpace::Probability,
+    space,
   )
+}
+
+/// The product of the arms at the vertex of the frame, each propagated to it.
+fn product_of_arms(
+  frame: &Frame<'_>,
+  arms: &[Arm<'_>],
+  weight: Option<&Array1<f64>>,
+) -> Result<SparseSeqDistribution, Report> {
+  let propagated = arms
+    .iter()
+    .map(|arm| arm.propagate(frame.partition, frame.gtr))
+    .collect::<Vec<_>>();
+  let factors = propagated.iter().map(Propagated::factor).collect::<Vec<_>>();
+  product(frame, &factors, weight, ProfileSpace::Probability)
 }
 
 /// The log-likelihood of the tree whose messages arrive at the vertex: the product of the propagated arms with the
@@ -350,6 +379,17 @@ struct Carried {
   key: Vec<(usize, AsciiChar, AsciiChar)>,
 }
 
+/// What stays the same over a walk.
+struct Context<'a> {
+  /// The root of the pruned subtree.
+  subtree: GraphNodeKey,
+  /// The message of the subtree, propagated along the pendant edge.
+  pendant: SparseSeqDistribution,
+  candidates: &'a Candidates,
+  /// The number of arms besides the subtree from which a node divides each target out of one product.
+  division_from: usize,
+}
+
 impl Walk<'_> {
   /// The places within `radius` edges of the place the subtree was pruned from, each scored at the middle of the edge
   /// it splits, with the pendant length of the pruned edge.
@@ -426,21 +466,39 @@ impl Walk<'_> {
   }
 
   fn scored(&self, radius: usize, candidates: &Candidates) -> Result<Vec<Placement>, Report> {
+    self.scored_dividing_from(radius, candidates, DIVISION_FROM)
+  }
+
+  /// The places within the radius, as `fn scores()` gives them, dividing at every node with at least `division_from`
+  /// arms besides the subtree: `0` divides wherever it can, `usize::MAX` never does.
+  #[cfg(test)]
+  pub(crate) fn scores_dividing_from(&self, radius: usize, division_from: usize) -> Result<Vec<Placement>, Report> {
+    self.scored_dividing_from(radius, &Candidates::All, division_from)
+  }
+
+  fn scored_dividing_from(
+    &self,
+    radius: usize,
+    candidates: &Candidates,
+    division_from: usize,
+  ) -> Result<Vec<Placement>, Report> {
     let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
     let key = cross_key(&[], up_changes(self.partition, self.pruned));
-    let pendant = self.lengths[&self.pruned];
-    let mut places = vec![];
-    self.visit(
-      parent,
-      None,
-      None,
-      &key,
+    let pruned_back = &self.backward[&self.pruned];
+    let context = Context {
       subtree,
-      pendant,
-      radius,
+      // Only its key changes along the walk, so the message of the subtree is propagated along the pendant edge once.
+      pendant: propagate_message(
+        self.partition,
+        self.gtr,
+        &pruned_back.msg_to_parent,
+        self.lengths[&self.pruned],
+      ),
       candidates,
-      &mut places,
-    )?;
+      division_from,
+    };
+    let mut places = vec![];
+    self.visit(parent, None, None, &key, &context, radius, &mut places)?;
     Ok(places)
   }
 
@@ -461,6 +519,11 @@ impl Walk<'_> {
   }
 
   /// Scores every edge out of `node` but the one the walk came from, then crosses each of them.
+  ///
+  /// The message towards each of those edges is the product of the messages of every other side of the node. Each
+  /// message is propagated to the node once. With at least `division_from` of them besides the subtree, their product
+  /// is taken once in log space and each target divides its own message out of it, as `msg_to_child` does at
+  /// polytomies, so that a node of degree `d` costs `O(d)` products instead of `O(d²)`.
   #[expect(clippy::too_many_arguments, reason = "one frame of the walk")]
   fn visit(
     &self,
@@ -468,63 +531,72 @@ impl Walk<'_> {
     came_from: Option<Step>,
     carried: Option<&Carried>,
     key: &[(usize, AsciiChar, AsciiChar)],
-    subtree: GraphNodeKey,
-    pendant: f64,
+    context: &Context<'_>,
     radius: usize,
-    candidates: &Candidates,
     places: &mut Vec<Placement>,
   ) -> Result<(), Report> {
     if radius == 0 {
       return Ok(());
     }
     let steps = self.steps(node)?;
-    for &target in &steps {
-      if Some(target) == came_from || target.edge() == self.pruned || !candidates.crossed(target.edge()) {
-        continue;
+    let is_target =
+      |step: Step| Some(step) != came_from && step.edge() != self.pruned && context.candidates.crossed(step.edge());
+    if !steps.iter().copied().any(is_target) {
+      return Ok(());
+    }
+    let frame = self.frame(node);
+    // Every side of the node but the subtree: the side the walk came from, whose message it carries, and the sides
+    // that the fitted tree describes.
+    let mut arms: Vec<(Option<Step>, Propagated<'_>)> = vec![];
+    if let Some(carried) = carried {
+      arms.push((
+        None,
+        self
+          .carried_arm(carried, node, came_from, 1.0)?
+          .propagate(self.partition, self.gtr),
+      ));
+    }
+    for &step in &steps {
+      if Some(step) != came_from && step.edge() != self.pruned {
+        arms.push((
+          Some(step),
+          self.fitted_arm(step, 1.0).propagate(self.partition, self.gtr),
+        ));
       }
-      let half = self.lengths[&target.edge()] / 2.0;
-      let outside = {
-        let mut arms = vec![];
-        if let Some(carried) = carried {
-          arms.push(self.carried_arm(carried, node, came_from, 1.0)?);
-        }
-        for &step in &steps {
-          if step == target || Some(step) == came_from || step.edge() == self.pruned {
-            continue;
-          }
-          arms.push(self.fitted_arm(step, 1.0));
-        }
-        outgoing(&self.frame(node), &arms)?
+    }
+    let n_targets = steps.iter().copied().filter(|&step| is_target(step)).count();
+    let full = if n_targets > 1 && arms.len() >= context.division_from {
+      let factors = arms.iter().map(|(_, arm)| arm.factor()).collect::<Vec<_>>();
+      // In log space, no state underflows, so that dividing out any one side is exact.
+      Some(product(&frame, &factors, None, ProfileSpace::LogProbability)?)
+    } else {
+      None
+    };
+    for (position, target) in arms
+      .iter()
+      .enumerate()
+      .filter_map(|(position, (step, _))| step.filter(|&step| is_target(step)).map(|step| (position, step)))
+    {
+      let outside = if let Some(full) = &full {
+        let factors = [
+          VertexFactor::new(full, FactorSide::Vertex).in_log_space(),
+          arms[position].1.factor().divided(),
+        ];
+        product(&frame, &factors, None, ProfileSpace::Probability)?
+      } else {
+        let factors = arms
+          .iter()
+          .enumerate()
+          .filter(|&(other, _)| other != position)
+          .map(|(_, (_, arm))| arm.factor())
+          .collect::<Vec<_>>();
+        product(&frame, &factors, None, ProfileSpace::Probability)?
       };
-      let pruned_back = &self.backward[&self.pruned];
-      let arms_key = key;
-      let arms = vec![
-        Arm {
-          message: &outside,
-          side: FactorSide::Remote {
-            key: &[],
-            no_data: &[],
-            gaps: &self.partition.obs_nodes[&node].ranges.gaps,
-          },
-          length: half,
-        },
-        self.fitted_arm(target, 0.5),
-        Arm {
-          message: &pruned_back.msg_to_parent,
-          side: FactorSide::Remote {
-            key,
-            no_data: &pruned_back.child_no_data,
-            gaps: &self.partition.obs_nodes[&subtree].ranges.gaps,
-          },
-          length: pendant,
-        },
-      ];
-      let log_lh = if candidates.scored(target.edge()) {
-        Some(vertex_log_lh(&self.frame(node), &arms)?)
+      let log_lh = if context.candidates.scored(target.edge()) {
+        Some(self.attachment_log_lh(&frame, &outside, target, key, context)?)
       } else {
         None
       };
-      drop(arms);
       let (next, back) = self.across(node, target)?;
       // Every message built before the step is keyed through the states of the node the walk reaches.
       let crossed = self.crossed(target);
@@ -533,27 +605,56 @@ impl Walk<'_> {
         at: node,
         key: cross_key(&[], crossed.iter().copied()),
       };
-      let key = cross_key(key, crossed);
+      let next_key = cross_key(key, crossed);
       if let Some(log_lh) = log_lh {
         places.push(Placement {
           target: target.edge(),
           log_lh,
-          cost: attachment_cost(arms_key, &key, &self.backward[&self.pruned].child_no_data),
+          cost: attachment_cost(key, &next_key, &self.backward[&self.pruned].child_no_data),
         });
       }
-      self.visit(
-        next,
-        Some(back),
-        Some(&carried),
-        &key,
-        subtree,
-        pendant,
-        radius - 1,
-        candidates,
-        places,
-      )?;
+      self.visit(next, Some(back), Some(&carried), &next_key, context, radius - 1, places)?;
     }
     Ok(())
+  }
+
+  /// The log-likelihood of the tree with the subtree attached at the middle of the edge of the target: the message
+  /// from the side of the node, the message of the side of the target, and the message of the subtree, at the new
+  /// vertex with the prior.
+  fn attachment_log_lh(
+    &self,
+    frame: &Frame<'_>,
+    outside: &SparseSeqDistribution,
+    target: Step,
+    key: &[(usize, AsciiChar, AsciiChar)],
+    context: &Context<'_>,
+  ) -> Result<LogLh, Report> {
+    let half = self.lengths[&target.edge()] / 2.0;
+    let outside = Arm {
+      message: outside,
+      side: FactorSide::Remote {
+        key: &[],
+        no_data: &[],
+        gaps: &self.partition.obs_nodes[&frame.key].ranges.gaps,
+      },
+      length: half,
+    }
+    .propagate(self.partition, self.gtr);
+    let beyond = self.fitted_arm(target, 0.5).propagate(self.partition, self.gtr);
+    let pruned_back = &self.backward[&self.pruned];
+    let factors = [
+      outside.factor(),
+      beyond.factor(),
+      VertexFactor::new(
+        &context.pendant,
+        FactorSide::Remote {
+          key,
+          no_data: &pruned_back.child_no_data,
+          gaps: &self.partition.obs_nodes[&context.subtree].ranges.gaps,
+        },
+      ),
+    ];
+    Ok(product(frame, &factors, Some(self.gtr.pi()), ProfileSpace::Probability)?.log_lh)
   }
 
   fn frame(&self, key: GraphNodeKey) -> Frame<'_> {
