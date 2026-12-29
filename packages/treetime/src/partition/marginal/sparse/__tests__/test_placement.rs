@@ -5,7 +5,7 @@ mod tests {
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::placement::{
-    Arm, Frame, Walk, cross_key, down_changes, outgoing, up_changes, vertex_log_lh,
+    Arm, Frame, Placement, Walk, cross_key, down_changes, outgoing, up_changes, vertex_log_lh,
   };
   use crate::partition::marginal::sparse::vertex::FactorSide;
   use crate::test_utils::{make_nonuniform_gtr, nuc_records, run_sparse_marginal_with_fold};
@@ -621,6 +621,53 @@ mod tests {
     pretty_assert_map_abs_diff_eq!(
       BTreeMap::from([("log_lh", expected)]),
       BTreeMap::from([("log_lh", place.log_lh.value())]),
+      epsilon = 1e-9
+    );
+    Ok(())
+  }
+
+  /// On the tree with polytomies, the filter scores exactly the places within the slack of the cheapest, each with the
+  /// score of the whole walk: the paths it marks reach every one of them, however many share their beginnings.
+  #[rstest]
+  fn test_the_filter_reaches_every_place_within_the_slack(
+    #[values("A", "C", "F", "I", "P", "Q")] pruned_name: &str,
+    #[values(0, 1, 2)] slack: usize,
+  ) -> Result<(), Report> {
+    let fx = fixture_named(WIDE, WIDE_NAMES, WIDE_SEQS, true)?;
+    let schedule = GraphSchedule::new(&fx.graph)?;
+    let states = PathStates::new(&fx.recon.partition, &schedule)?;
+    let walk = Walk {
+      graph: &fx.graph,
+      partition: &fx.recon.partition,
+      states: &states,
+      gtr: &fx.recon.gtr,
+      lengths: &fx.lengths,
+      backward: &fx.recon.edges.backward,
+      forward: &fx.recon.edges.forward,
+      pruned: edge_into(&fx, pruned_name)?,
+    };
+    let whole = walk.scores(4)?;
+    let best = whole.iter().map(|place| place.cost).min().unwrap();
+    let kept = whole
+      .iter()
+      .filter(|place| place.cost <= best + slack)
+      .collect::<Vec<_>>();
+    let filtered = walk.scores_within_slack(4, slack)?;
+    let costs = |places: &mut dyn Iterator<Item = &Placement>| -> BTreeMap<String, usize> {
+      places
+        .map(|place| (format!("{:?}", place.target), place.cost))
+        .collect()
+    };
+    let scores = |places: &mut dyn Iterator<Item = &Placement>| -> BTreeMap<String, f64> {
+      places
+        .map(|place| (format!("{:?}", place.target), place.log_lh.value()))
+        .collect()
+    };
+    assert_eq!(costs(&mut kept.iter().copied()), costs(&mut filtered.iter()));
+    // Where the filter leaves a node one edge to cross, it multiplies instead of dividing, which can move the last bit.
+    pretty_assert_map_abs_diff_eq!(
+      scores(&mut kept.iter().copied()),
+      scores(&mut filtered.iter()),
       epsilon = 1e-9
     );
     Ok(())

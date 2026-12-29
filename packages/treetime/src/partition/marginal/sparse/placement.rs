@@ -379,6 +379,14 @@ struct Carried {
   key: Vec<(usize, AsciiChar, AsciiChar)>,
 }
 
+/// The parsimony cost of a place, as the first pass of the filter finds it.
+struct PlaceCost {
+  edge: GraphEdgeKey,
+  cost: usize,
+  /// The index, among the costs, of the place whose edge the walk crossed to reach this one; none next to the subtree.
+  before: Option<usize>,
+}
+
 /// What stays the same over a walk.
 struct Context<'a> {
   /// The root of the pruned subtree.
@@ -405,32 +413,33 @@ impl Walk<'_> {
   /// radius before the second scores anything.
   pub(crate) fn scores_within_slack(&self, radius: usize, slack: usize) -> Result<Vec<Placement>, Report> {
     let costs = self.costs(radius)?;
-    let Some(best) = costs.iter().map(|(_, cost, _)| *cost).min() else {
+    let Some(best) = costs.iter().map(|place| place.cost).min() else {
       return Ok(vec![]);
     };
-    let within = |cost: &usize| *cost <= best.saturating_add(slack);
-    let score: BTreeSet<GraphEdgeKey> = costs
-      .iter()
-      .filter(|(_, cost, _)| within(cost))
-      .map(|(edge, _, _)| *edge)
-      .collect();
-    // The edges of the paths that reach a candidate are crossed, to carry the messages, but not scored.
-    let cross: BTreeSet<GraphEdgeKey> = costs
-      .iter()
-      .filter(|(_, cost, _)| within(cost))
-      .flat_map(|(_, _, path)| path.iter().copied())
-      .chain(score.iter().copied())
-      .collect();
+    let mut score = BTreeSet::new();
+    let mut cross = BTreeSet::new();
+    for place in costs.iter().filter(|place| place.cost <= best.saturating_add(slack)) {
+      score.insert(place.edge);
+      // The edges of the path that reaches a candidate are crossed, to carry the messages, but not scored. Paths share
+      // their beginnings, so the climb stops at the first edge already marked.
+      let mut next = Some(place);
+      while let Some(on_path) = next {
+        if !cross.insert(on_path.edge) {
+          break;
+        }
+        next = on_path.before.map(|index| &costs[index]);
+      }
+    }
     self.scored(radius, &Candidates::Edges { score, cross })
   }
 
-  /// The parsimony cost of every place in the radius, with the edges of the path the walk took to reach it. It reads
+  /// The parsimony cost of every place in the radius, each with the place the walk crossed to reach its edge. It reads
   /// the keys only.
-  fn costs(&self, radius: usize) -> Result<Vec<(GraphEdgeKey, usize, Vec<GraphEdgeKey>)>, Report> {
+  fn costs(&self, radius: usize) -> Result<Vec<PlaceCost>, Report> {
     let (parent, _) = self.graph.edge_endpoints(self.pruned)?;
     let key = cross_key(&[], up_changes(self.partition, self.pruned));
     let mut costs = vec![];
-    self.walk_costs(parent, None, &key, &[], radius, &mut costs)?;
+    self.walk_costs(parent, None, &key, None, radius, &mut costs)?;
     Ok(costs)
   }
 
@@ -439,9 +448,9 @@ impl Walk<'_> {
     node: GraphNodeKey,
     came_from: Option<Step>,
     key: &[(usize, AsciiChar, AsciiChar)],
-    path: &[GraphEdgeKey],
+    before: Option<usize>,
     radius: usize,
-    costs: &mut Vec<(GraphEdgeKey, usize, Vec<GraphEdgeKey>)>,
+    costs: &mut Vec<PlaceCost>,
   ) -> Result<(), Report> {
     if radius == 0 {
       return Ok(());
@@ -452,15 +461,14 @@ impl Walk<'_> {
       }
       let crossed = self.crossed(target);
       let next_key = cross_key(key, crossed);
-      costs.push((
-        target.edge(),
-        attachment_cost(key, &next_key, &self.backward[&self.pruned].child_no_data),
-        path.to_vec(),
-      ));
+      let index = costs.len();
+      costs.push(PlaceCost {
+        edge: target.edge(),
+        cost: attachment_cost(key, &next_key, &self.backward[&self.pruned].child_no_data),
+        before,
+      });
       let (next, back) = self.across(node, target)?;
-      let mut path = path.to_vec();
-      path.push(target.edge());
-      self.walk_costs(next, Some(back), &next_key, &path, radius - 1, costs)?;
+      self.walk_costs(next, Some(back), &next_key, Some(index), radius - 1, costs)?;
     }
     Ok(())
   }
