@@ -89,8 +89,8 @@ Use these instead of `as` casts, which `clippy::as_conversions` rejects:
 ### I/O (`io`)
 
 - `io::json`: `json_read_file()`, `json_read_str()`, `json_read()`, `json_write_file()`, `json_write_str()`, `json_write()`, `JsonPretty`; `json_value_read_str()`, `json_value_read_file()`, `to_json_value()`, `from_json_value()` (conversion between deser types and `serde_json::Value`)
-- `io::file`: `read_file_with()` and `write_file_with()` (open a path or `-` for standard input or output, decompress or compress by extension, add the path to errors once), `open_file_or_stdin()`, `create_file_or_stdout()`, `FileWriter` (`finish()` returns flush and compression errors), `is_path_stdin()`, `is_path_stdout()`
-- `io::fs`: `ensure_dir()`, `absolute_path()`, `extension()`, `read_file_to_string()`
+- `io::file`: `read_file_with()` and `write_file_with()` (open a path or `-` for standard input or output, decompress or compress by extension, add the path to errors once), `open_file_or_stdin()`, `create_file_or_stdout()`, `FileWriter` (`finish()` returns flush and compression errors), `is_path_stdin()`, `is_path_stdout()`; `file_read_error()` wraps a read failure into `FileReadError`, the error that names the path once and by which `is_input_error()` (`packages/treetime/src/error.rs`) classes a failure as an input error
+- `io::fs`: `ensure_dir()`, `absolute_path()`, `extension()`, `is_file()` (false for a missing path, an error for any other lookup failure, where `Path::is_file()` returns false), `read_file_to_string()`
 - `io::compression`: `Decompressor`, `Compressor`, `CompressorSettings` (encoder settings read before the destination opens), `CompressionType`, `guess_compression_from_filepath()`, `remove_compression_ext()`, `COMPRESSION_EXTENSIONS`
 - `io::console`: `is_tty()`
 - `env`: `env_var_optional()`
