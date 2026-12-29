@@ -180,6 +180,35 @@
       "default": false,
       "x-cli-flag": "--no-hoist-reversions"
     },
+    "spr": {
+      "description": "Refine the topology by SPR moves before the final optimization (experimental).\n\nAfter the branch lengths are optimized, cycles of rounds of subtree prune-and-regraft moves alternate with the\noptimization of branch lengths and rates. A round scores the places near every subtree, chooses compatible moves\nthat gain, and keeps them only if the tree gains. The refinement optimizes the likelihood of the sequences alone;\nindels enter in the final phase that follows. Applies only to the sparse representation and to a single tree.",
+      "type": "boolean",
+      "default": false,
+      "x-cli-flag": "--spr"
+    },
+    "spr_min_gain": {
+      "description": "The least gain in log-likelihood an SPR move needs",
+      "type": "number",
+      "format": "double",
+      "default": 0.001,
+      "x-cli-flag": "--spr-min-gain"
+    },
+    "spr_radius": {
+      "description": "How many edges from a subtree the SPR search looks for places to move it",
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "default": 10,
+      "x-cli-flag": "--spr-radius"
+    },
+    "spr_max_cycles": {
+      "description": "The most cycles of SPR rounds and branch-length optimization",
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "default": 10,
+      "x-cli-flag": "--spr-max-cycles"
+    },
     "model": {
       "description": "Substitution model to use\n\n`infer` infers a model from the data of each partition. Alternatively, name the model type. If the named model\ntakes parameters, use `--model-params` to set them. The model applies to every partition whose partition rule\nsets no `model` of its own.",
       "default": "infer",

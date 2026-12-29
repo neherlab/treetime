@@ -206,10 +206,6 @@ impl<'a> PathStates<'a> {
 
   /// The positions where the states of `child` and of its parent differ, read through deletions, as `(position, parent
   /// state, child state)`: the substitutions of the edge and the sequence an insertion on it gains.
-  #[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the walk of the placement prototype will build it")
-  )]
   pub(crate) fn edge_changes(&self, child: GraphNodeKey) -> Vec<(usize, AsciiChar, AsciiChar)> {
     let Some(&(_, edge)) = self.parents.get(child) else {
       return vec![];
@@ -356,10 +352,6 @@ impl PathSeq<'_, '_> {
   /// Counts of the canonical states of the node on the ranges, without the listed positions, read through deletions:
   /// where a deletion leaves the node gapped, the states that the deletion removed, which are the states that index the
   /// rows of messages there.
-  #[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the walk of the placement prototype will build it")
-  )]
   pub(crate) fn count_ancestral_states(
     &self,
     alphabet: &Alphabet,
@@ -371,10 +363,6 @@ impl PathSeq<'_, '_> {
 
   /// The parts of the ranges where the node has no canonical state even read through deletions: sequence that an
   /// insertion below gained, and unknown ancestral states.
-  #[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the walk of the placement prototype will build it")
-  )]
   pub(crate) fn ancestral_gaps(&self, ranges: &[(usize, usize)]) -> Vec<(usize, usize)> {
     let alphabet = &self.states.partition.alphabet;
     let Overrides { base, remaining, parts } = self.states.overrides(self.key, ranges, Reading::Ancestral);

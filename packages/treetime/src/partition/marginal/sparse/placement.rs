@@ -57,6 +57,10 @@ pub(crate) struct Arm<'a> {
 pub(crate) struct Frame<'a> {
   pub(crate) partition: &'a PartitionMarginalSparse,
   pub(crate) states: &'a PathStates<'a>,
+  #[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "read only by the vertex products of the tests")
+  )]
   pub(crate) gtr: &'a GTR,
   pub(crate) key: GraphNodeKey,
   obs: SparseNodeObs,
@@ -139,6 +143,7 @@ fn product(
 }
 
 /// The product of the arms at the vertex of the frame, each propagated to it.
+#[cfg(test)]
 fn product_of_arms(
   frame: &Frame<'_>,
   arms: &[Arm<'_>],
@@ -154,11 +159,13 @@ fn product_of_arms(
 
 /// The log-likelihood of the tree whose messages arrive at the vertex: the product of the propagated arms with the
 /// prior.
+#[cfg(test)]
 pub(crate) fn vertex_log_lh(frame: &Frame<'_>, arms: &[Arm<'_>]) -> Result<LogLh, Report> {
   Ok(product_of_arms(frame, arms, Some(frame.gtr.pi()))?.log_lh)
 }
 
 /// The message at the vertex of the frame of everything its arms describe, without the prior.
+#[cfg(test)]
 pub(crate) fn outgoing(frame: &Frame<'_>, arms: &[Arm<'_>]) -> Result<SparseSeqDistribution, Report> {
   product_of_arms(frame, arms, None)
 }
@@ -589,6 +596,7 @@ fn fit_score(parts: &[FitPart<'_>], lengths: &[Option<f64>]) -> f64 {
 
 impl FitSettings {
   /// Fits to convergence, every shortlisted place, all three lengths.
+  #[cfg(test)]
   pub(crate) const PRECISE: Self = Self {
     rounds: 20,
     tolerance: 1e-9,
@@ -791,6 +799,7 @@ fn reaching(costs: &[PlaceCost], score: BTreeSet<GraphEdgeKey>) -> Candidates {
 
 /// The edges the walk is asked for, so that it builds no message it does not need.
 enum Candidates {
+  #[cfg(test)]
   All,
   Edges {
     /// The edges whose place is scored.
@@ -803,6 +812,7 @@ enum Candidates {
 impl Candidates {
   fn crossed(&self, edge: GraphEdgeKey) -> bool {
     match self {
+      #[cfg(test)]
       Self::All => true,
       Self::Edges { cross, .. } => cross.contains(&edge),
     }
@@ -810,6 +820,7 @@ impl Candidates {
 
   fn scored(&self, edge: GraphEdgeKey) -> bool {
     match self {
+      #[cfg(test)]
       Self::All => true,
       Self::Edges { score, .. } => score.contains(&edge),
     }
@@ -855,6 +866,7 @@ struct PlaceCost {
 
 /// A side of the node a stay is fitted at: the fitted message of a neighbour, or, through a binary root, the message
 /// of the other child of the root, read across both edges.
+#[cfg(test)]
 enum Side {
   Fitted(Step),
   Across {
@@ -871,6 +883,7 @@ enum Side {
 
 /// The stay with its lengths fitted: its log-likelihood and the arms of the node it is fitted at.
 #[derive(Clone, Debug)]
+#[cfg(test)]
 pub(crate) struct FittedStay {
   pub(crate) log_lh: LogLh,
   pub(crate) arms: Vec<StayArm>,
@@ -879,12 +892,14 @@ pub(crate) struct FittedStay {
 /// An arm of a fitted stay: the edges it spans, two where it passes a binary root, its length, and whether the fit
 /// was free to change it.
 #[derive(Clone, Debug)]
+#[cfg(test)]
 pub(crate) struct StayArm {
   pub(crate) edges: Vec<GraphEdgeKey>,
   pub(crate) length: f64,
   pub(crate) free: bool,
 }
 
+#[cfg(test)]
 impl StayArm {
   /// The length of each of its edges at the arm length `length`: across the root, split between the two edges in
   /// proportion to their lengths in `lengths`, with each at least `shortest`, the shortest length a propagation uses,
@@ -971,11 +986,13 @@ impl<'a> Placements<'a> {
   }
 
   /// Every place within the radius, scored at the parsimony split of its substitutions summed over the partitions.
+  #[cfg(test)]
   pub(crate) fn scores(&self, radius: usize) -> Result<Vec<Placement>, Report> {
     self.scores_dividing_from(radius, DIVISION_FROM)
   }
 
   /// The same, dividing at every node with at least `division_from` arms besides the subtree.
+  #[cfg(test)]
   pub(crate) fn scores_dividing_from(&self, radius: usize, division_from: usize) -> Result<Vec<Placement>, Report> {
     let costs = self.costs(radius)?;
     let at = self.starting_lengths(&costs);
@@ -983,6 +1000,7 @@ impl<'a> Placements<'a> {
   }
 
   /// The places whose summed parsimony cost is within `slack` of the cheapest move, as `fn scores()` scores them.
+  #[cfg(test)]
   pub(crate) fn scores_within_slack(&self, radius: usize, slack: usize) -> Result<Vec<Placement>, Report> {
     let costs = self.costs(radius)?;
     let Some(candidates) = self.within_slack(&costs, slack)? else {
@@ -996,6 +1014,7 @@ impl<'a> Placements<'a> {
   /// lengths fitted to the summed log-likelihood, from the parsimony split. The walks first gather the rows of every
   /// partition at the shortlisted places, the fit takes them together, and the walks then score the fitted lengths with
   /// their products. The fitted places come back best first.
+  #[cfg(test)]
   pub(crate) fn fitted(&self, radius: usize, slack: usize, shortlist: usize) -> Result<Vec<Placement>, Report> {
     self.fitted_with(radius, slack, shortlist, &FitSettings::PRECISE)
   }
@@ -1175,11 +1194,13 @@ impl<'a> Placements<'a> {
   }
 
   /// The shortest length a propagation uses, which every partition shares.
+  #[cfg(test)]
   pub(crate) fn shortest_length(&self) -> f64 {
     self.walks.first().map_or(0.0, Walk::shortest_length)
   }
 
   /// The log-likelihood of the tree as it is, summed over the partitions.
+  #[cfg(test)]
   pub(crate) fn stay(&self) -> Result<LogLh, Report> {
     let mut log_lh = LogLh::new(0.0);
     for walk in &self.walks {
@@ -1190,6 +1211,7 @@ impl<'a> Placements<'a> {
 
   /// The stay with the lengths fitted that the places it stands for would change, to the log-likelihood summed over
   /// the partitions; see `fn Walk::stay_sides()` for the node and the sides it is fitted at.
+  #[cfg(test)]
   pub(crate) fn fitted_stay(&self) -> Result<FittedStay, Report> {
     let built = self
       .walks
@@ -1384,6 +1406,7 @@ enum Scored {
 impl Walk<'_> {
   /// The places within `radius` edges of the place the subtree was pruned from, each scored at the parsimony split of
   /// its substitutions.
+  #[cfg(test)]
   pub(crate) fn scores(&self, radius: usize) -> Result<Vec<Placement>, Report> {
     self.alone()?.scores(radius)
   }
@@ -1394,12 +1417,14 @@ impl Walk<'_> {
   /// The cost of a place is read from the keys alone, so the first pass touches no message. Parsimony is not
   /// monotonic along the tree: a cheap place can lie behind an expensive one, so the first pass covers the whole
   /// radius before the second scores anything.
+  #[cfg(test)]
   pub(crate) fn scores_within_slack(&self, radius: usize, slack: usize) -> Result<Vec<Placement>, Report> {
     self.alone()?.scores_within_slack(radius, slack)
   }
 
   /// The places within the slack, of which the best `shortlist` by their score come back with their three lengths
   /// fitted, best first.
+  #[cfg(test)]
   pub(crate) fn fitted(&self, radius: usize, slack: usize, shortlist: usize) -> Result<Vec<Placement>, Report> {
     self.alone()?.fitted(radius, slack, shortlist)
   }
@@ -1412,11 +1437,13 @@ impl Walk<'_> {
   }
 
   /// The stay with the lengths fitted that the places it stands for would change.
+  #[cfg(test)]
   pub(crate) fn fitted_stay(&self) -> Result<FittedStay, Report> {
     self.alone()?.fitted_stay()
   }
 
   /// The placements of this partition alone.
+  #[cfg(test)]
   fn alone(&self) -> Result<Placements<'_>, Report> {
     Placements::new(
       self.graph,
@@ -1684,6 +1711,7 @@ impl Walk<'_> {
 
   /// The log-likelihood of the tree as it is, which every move is weighed against: the product at the parent of the
   /// subtree of the messages of all its sides, the subtree included.
+  #[cfg(test)]
   pub(crate) fn stay(&self) -> Result<LogLh, Report> {
     let (parent, _) = self.graph.edge_endpoints(self.pruned)?;
     let arms = self
@@ -1784,6 +1812,7 @@ impl Walk<'_> {
   /// summed length, so that where the root sits on its edge changes nothing. Where the other child of a binary root is
   /// a leaf, the stay is fitted at the root: a frame at the leaf would not hold the data of the leaf, which is no side
   /// of it. Both edges of the root are free there, and only their sum counts.
+  #[cfg(test)]
   fn stay_sides(&self) -> Result<(GraphNodeKey, Vec<Side>), Report> {
     let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
     let partner = self
@@ -1836,6 +1865,7 @@ impl Walk<'_> {
 
   /// The sides a stay fits: the pruned side and, where at most two others remain, those two, which join into one edge
   /// of the tree without the subtree.
+  #[cfg(test)]
   fn stay_free(sides: &[Side]) -> Vec<usize> {
     let joined = sides.len() <= 3;
     (0..sides.len()).filter(|&index| index == 0 || joined).collect()
@@ -1844,6 +1874,7 @@ impl Walk<'_> {
   /// The rows of the stay at its node, before propagation: the free sides, then the fixed ones as one product of the
   /// vertex machinery, so that a polytomy of any degree gives the fit at most one arm more and no product of many rows
   /// underflows.
+  #[cfg(test)]
   fn stay_rows(&self, hub: GraphNodeKey, sides: &[Side], free: &[usize]) -> Result<SiteRows, Report> {
     let arms = sides.iter().map(|side| self.side_arm(side)).collect::<Vec<_>>();
     let frame = self.frame(hub)?;
@@ -1867,6 +1898,7 @@ impl Walk<'_> {
   }
 
   /// The log-likelihood in this partition of the tree with the sides of the stay at the given lengths.
+  #[cfg(test)]
   fn stay_log_lh(&self, hub: GraphNodeKey, sides: &[Side], lengths: &[f64]) -> Result<LogLh, Report> {
     let arms = izip!(sides, lengths)
       .map(|(side, &length)| Arm {
@@ -1878,10 +1910,12 @@ impl Walk<'_> {
   }
 
   /// The shortest length a propagation uses; a shorter one propagates as this.
+  #[cfg(test)]
   pub(crate) fn shortest_length(&self) -> f64 {
     fix_branch_length(self.partition.total_length, 0.0)
   }
 
+  #[cfg(test)]
   fn is_leaf(&self, node: GraphNodeKey) -> bool {
     self
       .graph
@@ -1890,6 +1924,7 @@ impl Walk<'_> {
   }
 
   /// The arm of a side of the node a stay is fitted at.
+  #[cfg(test)]
   fn side_arm<'s>(&'s self, side: &'s Side) -> Arm<'s> {
     match side {
       Side::Fitted(step) => self.fitted_arm(*step, 1.0),

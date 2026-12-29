@@ -132,7 +132,6 @@ fn compose_edges(
 /// The events of the path of edges, each crossed from its parent to its child or, when marked, from its child to its
 /// parent, as one edge from the first node of the path to the last, split into the partitions of the group. Changes
 /// inside `unknown` are left out.
-#[cfg(test)]
 pub(crate) fn compose_path(
   group: &AlignmentGroup,
   partitions: &[SparseReconstruction],

@@ -39,7 +39,7 @@ use schemars::JsonSchema;
 use smart_default::SmartDefault;
 use std::path::PathBuf;
 use treetime::gtr::get_gtr::GtrModel;
-use treetime::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, TopologyOps};
+use treetime::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, SprSettings, TopologyOps};
 use treetime::reroot::params::RerootMethod;
 use treetime::seq::mutation::PositionBase;
 use treetime_io::nwk::NewickDialect;
@@ -117,6 +117,10 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       no_collapse_short_branches,
       no_merge_shared_mutations,
       no_hoist_reversions,
+      spr,
+      spr_min_gain,
+      spr_radius,
+      spr_max_cycles,
       gap_fill_args: GapFillArgs { gap_fill },
       seed_args: SeedArgs { seed },
       jobs_args: _,
@@ -139,7 +143,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
     let ModelArgs { model, model_params } = model_args;
     let model = resolve_model(model, &model_params)?;
     let site_model = site_model(&site_model_args)?;
-    check_sparse_only_settings(dense, no_merge_shared_mutations, no_hoist_reversions)?;
+    check_sparse_only_settings(dense, no_merge_shared_mutations, no_hoist_reversions, spr)?;
     Ok(Self {
       tree_input,
       newick_dialect: newick_dialect.dialect(),
@@ -178,6 +182,11 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
           flip_parent_child: !no_hoist_reversions,
         },
         partition_rates: resolve_partition_rates(partition_rates),
+        spr: spr.then_some(SprSettings {
+          min_gain: spr_min_gain,
+          radius: spr_radius,
+          max_cycles: spr_max_cycles,
+        }),
       },
       mutation_units: divergence_units == DivergenceUnits::Mutations,
       topology_order: optimize_topology_order(topology_order)?,
@@ -254,11 +263,13 @@ fn check_sparse_only_settings(
   dense: Option<bool>,
   no_merge_shared_mutations: bool,
   no_hoist_reversions: bool,
+  spr: bool,
 ) -> Result<(), Report> {
   let sparse = dense != Some(true);
   for (setting, given) in [
     ("no_merge_shared_mutations", no_merge_shared_mutations),
     ("no_hoist_reversions", no_hoist_reversions),
+    ("spr", spr),
   ] {
     check_applies(setting, given, "representation", sparse, || {
       o!("applies only to the sparse representation, but --representation is dense")
@@ -438,6 +449,39 @@ pub struct TreetimeOptimizeArgsRaw {
     clap(long, hide_short_help = true, help_heading = "Branch lengths")
   )]
   pub no_hoist_reversions: bool,
+
+  /// Refine the topology by SPR moves before the final optimization (experimental).
+  ///
+  /// After the branch lengths are optimized, cycles of rounds of subtree prune-and-regraft moves alternate with the
+  /// optimization of branch lengths and rates. A round scores the places near every subtree, chooses compatible moves
+  /// that gain, and keeps them only if the tree gains. The refinement optimizes the likelihood of the sequences alone;
+  /// indels enter in the final phase that follows. Applies only to the sparse representation and to a single tree.
+  #[cfg_attr(feature = "clap", clap(long, help_heading = "Topology search"))]
+  pub spr: bool,
+
+  /// The least gain in log-likelihood an SPR move needs
+  #[cfg_attr(
+    feature = "clap",
+    clap(long, value_name = "GAIN", hide_short_help = true, default_value_t = SprSettings::default().min_gain, help_heading = "Topology search")
+  )]
+  #[default(SprSettings::default().min_gain)]
+  pub spr_min_gain: f64,
+
+  /// How many edges from a subtree the SPR search looks for places to move it
+  #[cfg_attr(
+    feature = "clap",
+    clap(long, value_name = "N", hide_short_help = true, default_value_t = SprSettings::default().radius, help_heading = "Topology search")
+  )]
+  #[default(SprSettings::default().radius)]
+  pub spr_radius: usize,
+
+  /// The most cycles of SPR rounds and branch-length optimization
+  #[cfg_attr(
+    feature = "clap",
+    clap(long, value_name = "N", hide_short_help = true, default_value_t = SprSettings::default().max_cycles, help_heading = "Topology search")
+  )]
+  #[default(SprSettings::default().max_cycles)]
+  pub spr_max_cycles: usize,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

@@ -7,7 +7,7 @@ use crate::optimize::indel::EdgeIndels;
 use crate::optimize::iteration::apply_damping;
 use crate::optimize::loop_history::{ConvergenceReason, TopologyHistory};
 use crate::optimize::params::ExistingBranchLengths;
-use crate::optimize::params::{InitialGuessMode, OptimizeLoopSettings, TopologyOps};
+use crate::optimize::params::{InitialGuessMode, OptimizeLoopSettings, SprSettings, TopologyOps};
 use crate::optimize::partition_rates::update_partition_rates;
 use crate::optimize::solver_outcome::{ConvergenceSummary, UnconvergedEdges};
 use crate::optimize::topology::collapse::{collapse_edge, collapse_short_internal_edges};
@@ -15,6 +15,7 @@ use crate::optimize::topology::merge_shared_mutations::MergeLedger;
 use crate::optimize::topology::resolve_polytomy::resolve_polytomies;
 use crate::optimize::trace::{OptimizeObjective, OptimizeTraceRow};
 use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
+use crate::partition::marginal::sparse::rounds::{Refined, RoundSettings};
 use crate::partition::set::PartitionSet;
 use crate::progress::LogSink;
 use crate::{progress_info, progress_warn};
@@ -26,7 +27,10 @@ use std::mem;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
+use treetime_graph::node::GraphNodeKey;
 use treetime_graph::node_names::NodeNames;
+use treetime_graph::schedule::GraphSchedule;
+use treetime_primitives::LogLh;
 use treetime_utils::fmt::float::float_to_significant_digits;
 use treetime_utils::{make_error, o};
 
@@ -60,6 +64,10 @@ pub(crate) fn run_optimize_loop(
     history: TopologyHistory::new(dp),
   };
 
+  let partitions = match settings.spr {
+    Some(spr) => spr_refinement(graph, partitions, settings, spr, &mut state, log)?,
+    None => partitions,
+  };
   let (partitions, stopped_at) = final_phase(graph, partitions, settings, topology_ops, &mut state, log)?;
   let mut partitions = state.restore_best(graph, partitions, dp)?;
   let LoopState {
@@ -83,6 +91,153 @@ pub(crate) fn run_optimize_loop(
     stopped_at,
     convergence,
   })
+}
+
+/// The most SPR rounds of one cycle; a cycle ends earlier at the first round that accepts nothing.
+const SPR_ROUNDS_PER_CYCLE: usize = 10;
+
+/// Cycles of SPR rounds, each followed by the branch-length and rate optimisation of the loop, on the sequence
+/// likelihood alone and without other topology operations, until a cycle accepts no move or after
+/// `SprSettings::max_cycles`. Leaves the best evaluated lengths and rates of the final topology, a fresh history,
+/// and the indels of the requested policy counted on the final topology, with a positive length on every edge whose
+/// indels need one. See `kb/proposals/spr-in-optimize.md`.
+fn spr_refinement(
+  graph: &mut Graph,
+  partitions: PartitionSet,
+  settings: &OptimizeLoopSettings,
+  spr: SprSettings,
+  state: &mut LoopState<'_>,
+  log: &dyn LogSink,
+) -> Result<PartitionSet, Report> {
+  if settings.max_iter == 0 {
+    progress_warn!(log, "SPR refinement skipped: the iteration limit is 0");
+    return Ok(partitions);
+  }
+  check_spr_supported(graph, &partitions)?;
+  state.indels = EdgeIndels::Excluded;
+  let (mut partitions, _, _) = iterate(graph, partitions, settings, TopologyOps::NONE, state, log)?;
+  let round_settings = RoundSettings::search(spr.radius, 0, spr.min_gain);
+  let mut cycles = 0;
+  let partitions = loop {
+    state.cancel.check()?;
+    let (settled, log_lh) = settle(graph, partitions, state)?;
+    if cycles == spr.max_cycles {
+      break settled;
+    }
+    let PartitionSet::Sparse(parts) = settled else {
+      return make_error!("SPR refinement requires the sparse sequence representation");
+    };
+    let mut refined = Refined {
+      graph: graph.clone(),
+      lengths: branch_lengths_or_zero(&state.branch_lengths),
+      partitions: parts,
+      log_lh: log_lh.value(),
+    };
+    let mut moves = 0;
+    for number in 0..SPR_ROUNDS_PER_CYCLE {
+      state.cancel.check()?;
+      let before = refined.log_lh;
+      let round = refined.round(&round_settings, state.cancel)?;
+      let attempts = round
+        .attempts
+        .iter()
+        .map(|attempt| {
+          format!(
+            "{} moves {} -> {}",
+            attempt.moves,
+            float_to_significant_digits(attempt.predicted, 4),
+            float_to_significant_digits(attempt.realised, 4)
+          )
+        })
+        .join(", ");
+      debug!(
+        "SPR cycle {} round {}: {} candidates, {} chosen, {} accepted, gain {}, attempts [{attempts}], search {:.1?}, \
+         apply {:.1?}",
+        cycles + 1,
+        number + 1,
+        round.candidates,
+        round.selection.chosen.len(),
+        round.accepted.unwrap_or(0),
+        float_to_significant_digits(refined.log_lh - before, 4),
+        round.search_time,
+        round.apply_time
+      );
+      let Some(accepted) = round.accepted else {
+        break;
+      };
+      moves += accepted;
+    }
+    cycles += 1;
+    progress_info!(
+      log,
+      "SPR cycle {cycles}: {moves} moves, sequence log-likelihood {:.3} -> {:.3}",
+      log_lh.value(),
+      refined.log_lh
+    );
+    if moves == 0 {
+      break PartitionSet::Sparse(refined.partitions);
+    }
+    partitions = adopt(graph, refined, state);
+    state.history.restart();
+    (partitions, _, _) = iterate(graph, partitions, settings, TopologyOps::NONE, state, log)?;
+  };
+  state.indels = settings
+    .indel_policy
+    .edge_indels(graph, &partitions, &state.branch_lengths)?;
+  // A move can leave an edge that carries an indel at length zero, where the indel log-likelihood is -inf: such
+  // edges get the initial guess, as an input tree's would.
+  guess_initial_branch_lengths(
+    graph,
+    &state.indels,
+    &InitialGuessEvidence::gather(graph, &partitions)?,
+    ExistingBranchLengths::Keep,
+    &mut state.branch_lengths,
+  )?;
+  Ok(partitions)
+}
+
+/// SPR moves need the sparse representation and one tree that every partition shares.
+fn check_spr_supported(graph: &Graph, partitions: &PartitionSet) -> Result<(), Report> {
+  if matches!(partitions, PartitionSet::Dense(_)) {
+    return make_error!("SPR refinement requires the sparse sequence representation");
+  }
+  let schedule = GraphSchedule::new(graph)?;
+  if schedule.preorder().iter().any(|&key| schedule.parents(key).len() > 1) {
+    return make_error!("SPR refinement needs one tree that every partition shares, not a graph with several parents");
+  }
+  Ok(())
+}
+
+/// The best evaluated lengths and rates of the current topology, or the current ones if none was evaluated since the
+/// history last started, with one pass: the state a search starts from. The history starts afresh.
+fn settle(graph: &Graph, partitions: PartitionSet, state: &mut LoopState<'_>) -> Result<(PartitionSet, LogLh), Report> {
+  match state.history.restart() {
+    Some(best) => best.restore(
+      graph,
+      partitions,
+      &mut state.branch_lengths,
+      &mut state.indels,
+      state.cancel,
+    ),
+    None => partitions.marginal_update(graph, &branch_lengths_or_zero(&state.branch_lengths), state.cancel),
+  }
+}
+
+/// The topology, lengths and partitions of an SPR cycle that accepted moves, with names for the nodes it added.
+fn adopt(graph: &mut Graph, refined: Refined, state: &mut LoopState<'_>) -> PartitionSet {
+  let before: BTreeSet<GraphNodeKey> = graph.get_nodes().map(|node| node.key()).collect();
+  *graph = refined.graph;
+  for node in graph.get_nodes() {
+    if !before.contains(&node.key()) {
+      state.names.name_new_node(node.key());
+    }
+  }
+  state.branch_lengths = refined
+    .lengths
+    .iter()
+    .map(|(key, &length)| (key, Some(length)))
+    .collect();
+  PartitionSet::Sparse(refined.partitions)
 }
 
 fn final_phase(
@@ -318,13 +473,15 @@ struct LoopState<'a> {
 impl LoopState<'_> {
   fn restore_best(&mut self, graph: &Graph, partitions: PartitionSet, dp: f64) -> Result<PartitionSet, Report> {
     match mem::replace(&mut self.history, TopologyHistory::new(dp)).into_best() {
-      Some(best) if best.iteration() + 1 != self.trace.len() => best.restore(
-        graph,
-        partitions,
-        &mut self.branch_lengths,
-        &mut self.indels,
-        self.cancel,
-      ),
+      Some(best) if best.iteration() + 1 != self.trace.len() => best
+        .restore(
+          graph,
+          partitions,
+          &mut self.branch_lengths,
+          &mut self.indels,
+          self.cancel,
+        )
+        .map(|(partitions, _)| partitions),
       _ => Ok(partitions),
     }
   }

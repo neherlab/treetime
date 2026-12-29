@@ -209,7 +209,7 @@ mod tests {
     assert_ne!(recorded.0, partitions.rates());
 
     let best = history.into_best().expect("the first iteration is recorded");
-    let partitions = best.restore(
+    let (partitions, _) = best.restore(
       &graph,
       partitions,
       &mut current_branch_lengths,
@@ -414,6 +414,7 @@ mod tests {
           indel_policy: IndelPolicy::Include,
           topology_ops: TopologyOps::default(),
           partition_rates,
+          spr: None,
         },
       };
       let input = OptimizeInput {

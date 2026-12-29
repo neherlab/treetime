@@ -59,6 +59,15 @@ impl TopologyHistory {
     self.after_topology_change = true;
   }
 
+  /// The best iteration so far, and a history that starts afresh without excluding the next evaluation: for a
+  /// topology that comes with fitted lengths and has been evaluated, such as one an SPR round accepted, unlike
+  /// `fn topology_changed_after_fit()`.
+  pub(crate) fn restart(&mut self) -> Option<BestIteration> {
+    self.log_lhs.clear();
+    self.after_topology_change = false;
+    self.best.take()
+  }
+
   pub(crate) fn into_best(self) -> Option<BestIteration> {
     self.best
   }
@@ -84,7 +93,7 @@ impl BestIteration {
     branch_lengths: &mut EdgeMap<Option<f64>>,
     indels: &mut EdgeIndels,
     cancel: &dyn Cancel,
-  ) -> Result<PartitionSet, Report> {
+  ) -> Result<(PartitionSet, LogLh), Report> {
     debug!(
       "Returning the branch lengths and rates of iteration {} with the highest likelihood {}",
       self.iteration + 1,
@@ -93,11 +102,7 @@ impl BestIteration {
     *branch_lengths = self.branch_lengths;
     partitions.set_rates(&self.rates)?;
     *indels = self.indels;
-    Ok(
-      partitions
-        .marginal_update(graph, &branch_lengths_or_zero(branch_lengths), cancel)?
-        .0,
-    )
+    partitions.marginal_update(graph, &branch_lengths_or_zero(branch_lengths), cancel)
   }
 }
 

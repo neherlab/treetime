@@ -238,6 +238,32 @@ pub(crate) fn ancestral_input(
   })
 }
 
+/// The optimize input of a simulated tree with one alignment per map of sequences, files `1.fasta`, `2.fasta`, ...
+pub(crate) fn optimize_input_alignments(
+  tree: &SimulatedTree,
+  alignments: &[NodeMap<Seq>],
+  branch_lengths: &EdgeMap<f64>,
+  model: &GtrModel,
+) -> Result<OptimizeInput, Report> {
+  let sources = alignments
+    .iter()
+    .enumerate()
+    .map(|(index, sequences)| {
+      Ok(SequenceSource {
+        path: format!("{}.fasta", index + 1).into(),
+        ..simulated_sequence_source(&tree.graph, &tree.names, sequences)?
+      })
+    })
+    .collect::<Result<Vec<_>, Report>>()?;
+  Ok(OptimizeInput {
+    graph: copy_graph(&tree.graph)?,
+    names: tree.names.clone(),
+    sequences: SequenceInput::whole_alignments(sources, model)?,
+    branch_lengths: edge_lengths(&tree.graph, branch_lengths)?,
+    scopes: None,
+  })
+}
+
 fn simulated_sequence_input(
   tree: &SimulatedTree,
   sequences: &NodeMap<Seq>,

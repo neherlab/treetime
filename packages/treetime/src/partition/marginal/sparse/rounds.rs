@@ -9,6 +9,7 @@ use crate::partition::marginal::sparse::regraft::{Move, MoveBatch};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use std::collections::{BTreeMap, BTreeSet};
+#[cfg(test)]
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
@@ -297,6 +298,7 @@ pub(crate) struct Round {
 
 impl Refined {
   /// The tree after one pass over the partitions, which gives the messages a round searches and its log-likelihood.
+  #[cfg(test)]
   pub(crate) fn new(
     graph: Graph,
     lengths: EdgeMap<f64>,
@@ -357,6 +359,7 @@ impl Refined {
 
   /// What fitting the stay of each subtree gains over the tree, a diagnostic of how far the branch lengths are from
   /// their optimum around it.
+  #[cfg(test)]
   pub(crate) fn fitted_stay_gains(&self, pruned: &[GraphEdgeKey]) -> Result<Vec<f64>, Report> {
     self.with_messages(|parts| {
       pruned

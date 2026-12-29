@@ -153,6 +153,7 @@ mod tests {
         indel_policy: IndelPolicy::Include,
         topology_ops: TopologyOps::default(),
         partition_rates: PartitionRates::Estimate,
+        spr: None,
       },
     };
     let sequences = pair_leaf_sequences(&graph, &names, sequences).sequences;

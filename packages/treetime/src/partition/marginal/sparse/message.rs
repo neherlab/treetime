@@ -320,20 +320,12 @@ pub(crate) fn combine_messages(
 /// group of ranges and of the default rows, each with the number of sites it stands for and the row of every message
 /// there, ones where a message has no data. The product at any propagation of the messages is the sum over the rows of
 /// `count * log(sum(prior * propagated rows))`, plus `log_lh`. A placement fits the lengths of its arms on them.
-#[cfg_attr(
-  not(test),
-  expect(dead_code, reason = "the walk of the placement prototype will build it")
-)]
 pub(crate) struct SiteRows {
   pub(crate) rows: Vec<SiteRow>,
   /// The log-likelihoods that the messages carry besides their rows.
   pub(crate) log_lh: f64,
 }
 
-#[cfg_attr(
-  not(test),
-  expect(dead_code, reason = "the walk of the placement prototype will build it")
-)]
 pub(crate) struct SiteRow {
   pub(crate) count: f64,
   pub(crate) profiles: SmallVec<[SiteProfile; 3]>,

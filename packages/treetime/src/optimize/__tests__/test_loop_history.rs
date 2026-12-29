@@ -44,6 +44,19 @@ mod tests {
     assert_eq!(expected, history.into_best().as_ref().map(BestIteration::iteration));
   }
 
+  #[test]
+  fn test_loop_history_restart_returns_the_best_and_keeps_the_next_iteration_as_best() {
+    let mut history = TopologyHistory::new(1e-3);
+    record_all(&mut history, 0, &[-100.0, -90.0]);
+
+    let best = history.restart();
+    let stop = record_all(&mut history, 2, &[-95.0]);
+
+    assert_eq!(Some(1), best.as_ref().map(BestIteration::iteration));
+    assert_eq!(None, stop);
+    assert_eq!(Some(2), history.into_best().as_ref().map(BestIteration::iteration));
+  }
+
   mod helpers {
     use crate::optimize::indel::EdgeIndels;
     use crate::optimize::loop_history::{ConvergenceReason, TopologyHistory};

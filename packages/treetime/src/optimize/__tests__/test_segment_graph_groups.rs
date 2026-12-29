@@ -244,6 +244,7 @@ mod tests {
         indel_policy: IndelPolicy::Include,
         topology_ops: TopologyOps::NONE,
         partition_rates: PartitionRates::Equal,
+        spr: None,
       },
       branch_lengths,
       names,

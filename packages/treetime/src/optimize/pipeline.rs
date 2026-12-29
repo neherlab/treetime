@@ -183,6 +183,11 @@ fn segment_loop_settings(
       "optimize cannot reroot a graph of several segment trees"
     )));
   }
+  if settings.spr.is_some() {
+    return Err(OperationError::InvalidParams(make_report!(
+      "SPR refinement needs one tree that every partition shares, not a graph of several segment trees"
+    )));
+  }
   let edits = topology_edits(settings.topology_ops);
   if !edits.is_empty() {
     progress_warn!(
@@ -222,6 +227,12 @@ pub struct OptimizeOutput {
 }
 
 fn check_params(params: &OptimizeParams, sequences: &SequenceInput) -> Result<(), OperationError> {
+  if params.loop_settings.spr.is_some() && matches!(Representation::resolve(params.dense), Representation::Dense) {
+    return Err(OperationError::InvalidParams(make_report!(
+      "SPR refinement requires the sparse sequence representation"
+    )));
+  }
+
   if !(0.0..1.0).contains(&params.loop_settings.damping) {
     return Err(OperationError::InvalidParams(make_report!(
       "damping must be in [0.0, 1.0), got {}",

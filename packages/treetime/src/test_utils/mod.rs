@@ -58,8 +58,8 @@ pub(crate) use reference_log_z::{
 pub(crate) use simulation::{
   CaseSpec, MeanCheck, ModelFamily, SimulatedCase, TIMETREE_CELL_LENGTH, TIMETREE_CELL_MU, TIMETREE_CELL_TC,
   ancestral_input, arb_simulated_case, decrease_check, exact_tip_dates, first_columns, gtr_from_model,
-  match_internal_nodes, optimize_input, recovery_check, require_passed, run_replicates, simulated_sequence_source,
-  timetree_cell, timetree_cell_params, timetree_input, upper_recovery_check,
+  match_internal_nodes, optimize_input, optimize_input_alignments, recovery_check, require_passed, run_replicates,
+  simulated_sequence_source, timetree_cell, timetree_cell_params, timetree_input, upper_recovery_check,
 };
 pub(crate) use sparse::{fitch_edge_obs, sparse_edge_obs, unchanged_edges};
 pub(crate) use sparse_expansion::{

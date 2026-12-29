@@ -258,10 +258,6 @@ pub(crate) fn guess_initial_branch_lengths(
 /// The length of one edge without indels that maximises the summed log-likelihood of its contributions, solved from
 /// `start` with the default method, as `optimize` solves an edge of the tree. A placement fits the arms of an attachment
 /// with it.
-#[cfg_attr(
-  not(test),
-  expect(dead_code, reason = "the walk of the placement prototype will build it")
-)]
 pub(crate) fn optimal_branch_length(
   contributions: &[OptimizationContribution],
   start: f64,

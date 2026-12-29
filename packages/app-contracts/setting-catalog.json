@@ -10904,6 +10904,7 @@
         "Tree building",
         "Rooting",
         "Branch lengths",
+        "Topology search",
         "Substitution model",
         "Ancestral reconstruction",
         "Output",
@@ -14577,6 +14578,92 @@
           "conflicts": [],
           "help": "Disable indel (insertion and deletion) contributions to branch-length optimization and branch-length distributions.",
           "more": "When set, branch-length optimization uses the substitution-only likelihood, and the branch distributions of the time inference exclude the Poisson indel term. This matches standard phylogenetic tools (RAxML, IQ-TREE, PhyML, BEAST) and TreeTime 0.x. By default, indels count."
+        },
+        {
+          "key": "spr",
+          "label": "Spr",
+          "flag": "--spr",
+          "group": "Topology search",
+          "role": "setting",
+          "kind": "switch",
+          "nullable": false,
+          "options": [],
+          "item_kind": "string",
+          "fields": [],
+          "variants": [],
+          "default_value": false,
+          "examples": [],
+          "value_names": [
+            "SPR"
+          ],
+          "conflicts": [],
+          "help": "Refine the topology by SPR moves before the final optimization (experimental).",
+          "more": "After the branch lengths are optimized, cycles of rounds of subtree prune-and-regraft moves alternate with the optimization of branch lengths and rates. A round scores the places near every subtree, chooses compatible moves that gain, and keeps them only if the tree gains. The refinement optimizes the likelihood of the sequences alone; indels enter in the final phase that follows. Applies only to the sparse representation and to a single tree."
+        },
+        {
+          "key": "spr_min_gain",
+          "label": "Spr min gain",
+          "flag": "--spr-min-gain",
+          "group": "Topology search",
+          "role": "setting",
+          "kind": "number",
+          "nullable": false,
+          "options": [],
+          "item_kind": "string",
+          "fields": [],
+          "variants": [],
+          "default_value": 0.001,
+          "examples": [],
+          "value_names": [
+            "GAIN"
+          ],
+          "conflicts": [],
+          "help": "The least gain in log-likelihood an SPR move needs",
+          "more": ""
+        },
+        {
+          "key": "spr_radius",
+          "label": "Spr radius",
+          "flag": "--spr-radius",
+          "group": "Topology search",
+          "role": "setting",
+          "kind": "integer",
+          "nullable": false,
+          "options": [],
+          "item_kind": "string",
+          "fields": [],
+          "variants": [],
+          "default_value": 10,
+          "minimum": 0.0,
+          "examples": [],
+          "value_names": [
+            "N"
+          ],
+          "conflicts": [],
+          "help": "How many edges from a subtree the SPR search looks for places to move it",
+          "more": ""
+        },
+        {
+          "key": "spr_max_cycles",
+          "label": "Spr max cycles",
+          "flag": "--spr-max-cycles",
+          "group": "Topology search",
+          "role": "setting",
+          "kind": "integer",
+          "nullable": false,
+          "options": [],
+          "item_kind": "string",
+          "fields": [],
+          "variants": [],
+          "default_value": 10,
+          "minimum": 0.0,
+          "examples": [],
+          "value_names": [
+            "N"
+          ],
+          "conflicts": [],
+          "help": "The most cycles of SPR rounds and branch-length optimization",
+          "more": ""
         },
         {
           "key": "model",

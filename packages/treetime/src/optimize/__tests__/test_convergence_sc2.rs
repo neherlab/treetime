@@ -93,6 +93,7 @@ mod tests {
           indel_policy: IndelPolicy::Include,
           topology_ops: TopologyOps::default(),
           partition_rates: PartitionRates::Estimate,
+          spr: None,
         },
         branch_lengths,
         names,

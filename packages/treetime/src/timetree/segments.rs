@@ -225,6 +225,7 @@ fn segment_optimize_params(params: &SegmentTimetreeParams) -> OptimizeParams {
       indel_policy: params.indel_policy,
       topology_ops: TopologyOps::NONE,
       partition_rates: params.partition_rates,
+      spr: None,
       ..OptimizeLoopSettings::default()
     },
   }

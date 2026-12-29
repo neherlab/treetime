@@ -70,10 +70,6 @@ pub(crate) enum FactorSide<'a> {
   Parent { edge: GraphEdgeKey },
   /// A product of messages at the vertex, with rows indexed by the states of the vertex.
   Vertex,
-  #[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the walk of the placement prototype will build it")
-  )]
   /// A message from a node that is not a neighbour of the vertex, propagated to the vertex, with rows indexed by the
   /// states of that node. The key lists, sorted by position, every position where the state of that node differs from
   /// the state of the vertex, as `(position, state of the vertex, state of the node)`. Only the placement prototype
@@ -135,10 +131,6 @@ pub(crate) fn vertex_product(
 
 /// The same product, with the states of the vertex read by something other than the node itself, which also labels
 /// the candidate sites. A placement reads the states a node inherits where it has none of its own.
-#[cfg_attr(
-  not(test),
-  expect(dead_code, reason = "the walk of the placement prototype will build it")
-)]
 pub(crate) fn vertex_product_with_sequence(
   vertex: &Vertex<'_>,
   sequence: &dyn NodeSeq,
@@ -194,10 +186,6 @@ fn vertex_product_inner(
 
 /// The rows of the product of the factors at the vertex before they are multiplied, with the states of the vertex read
 /// by `sequence`, as a placement reads them. Each factor gives its message as it is, unpropagated.
-#[cfg_attr(
-  not(test),
-  expect(dead_code, reason = "the walk of the placement prototype will build it")
-)]
 pub(crate) fn vertex_site_rows(
   vertex: &Vertex<'_>,
   sequence: &dyn NodeSeq,

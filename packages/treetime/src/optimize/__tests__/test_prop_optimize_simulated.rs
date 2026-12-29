@@ -148,6 +148,7 @@ mod tests {
             flip_parent_child: false,
           },
           partition_rates: PartitionRates::Estimate,
+          spr: None,
         },
       }
     }
