@@ -103,7 +103,36 @@ Not checked: what the places merged into another at a node would score if fitted
 
 After the changes, a round is about 70 % message walks and 13 % fits. The message walks are now the larger cost.
 
-## What it means
+## Two more ideas, measured and set aside
+
+After the cheaper fit, about 70 % of a round is message walks: three per subtree, along the paths to its places (scores at the starting lengths, rows of the shortlist, scores at the fitted lengths), each rebuilding vertex products. Two ways to cut that were tried and reverted.
+
+**One walk, scores from rows.** Gather rows for every place within slack in one walk; rank, fit and score from the rows. Scores from rows match the walk's to 6e-14, but the round got only 12 % cheaper. Scoring rows needs `expQt` and dense row algebra per place, where the walk worked in the ranged sparse form; and rows for every place cost most of what scoring them did. It also left two scoring paths, so it was reverted.
+
+**Stored messages past convergence.** The messages of the pruned tree differ from the stored messages of the full tree only near the pruning location. Once the carried message on an edge has the stored shape, every message beyond it does too. Every place beyond then scores as with the stored messages plus one constant per subtree. That constant is ΔLH = ℓ(pruned tree) − ℓ(full tree), since the stored messages count the subtree's evidence at its old place once more. A walk can test each message it builds against the stored one and stop carrying it once it converges; the test costs a comparison, not a product.
+
+Measured, on the largest difference of normalised profiles of a carried message from the stored one (ebola / rsv, distance 0 is the old parent):
+
+| distance | ebola, slack 0: places, messages converged | rsv, slack 0: places, messages converged | ebola, slack 2: places, converged | rsv, slack 2: places, converged |
+| --- | --- | --- | --- | --- |
+| 0 | 3011, 78 % | 1833, 27 % | 3031, 77 % | 1946, 28 % |
+| 1 | 993, 80 % | 2806, 23 % | 5838, 86 % | 4507, 38 % |
+| 2 | 48, 78 % | 175, 60 % | 4907, 86 % | 1936, 63 % |
+| 3+ | 27, 100 % | 56, 80–100 % | 1337, 86–100 % | 641, 83–100 % |
+
+On ebola, a message either has the stored shape already at the old parent or differs completely at a few sites (a profile that flips state, or a definite state that becomes flat because only the subtree had data there). On rsv the differences fade over 2–5 edges.
+
+What we learned building it:
+
+- **What the test compares.** An exact relative test never passes on real data. Entries like 1e-47 against 1e-52 next to a 1.0 fail it, though they wash out once a later use propagates the message across a branch of at least the shortest length. The test should compare each entry relative to itself plus that propagation floor. Summed over sites, ranges at their length, that bounds the score error of every place beyond.
+- **The constant can't be read off `log_lh`.** The difference of the messages' `log_lh` was off from the true constant by the same 128.918 in every ebola subtree, about 93 no-data sites times log 4: the stored and carried messages count no-data sites differently. Taking the constant as a score difference at the converged edge brought the error from about 100 log units to 1e-3. Computing ΔLH once per subtree, from ℓ(pruned) and ℓ(full), is the clean way and was not built.
+- **Open errors.** With the floored bound at a budget of 1e-4, converged places in some subtrees were all off by the same 1.2e-3 on ebola (the constant, measured at the converged edge), and one rsv place by 0.447 (not found).
+- **No gain at slack 0.** Nearly every place lies 0–1 edges from the old parent, before convergence. With a strict test, rounds on ebola and rsv took the same time with and without convergence.
+
+It would pay where the search reaches further, at slack 2 or more, where most extra places lie beyond convergence. The same convergence test could also tell which stored messages stay valid after a round's moves.
+
+Slack 2 also found more on rsv: 22.119 from the rounds against 20.514 at slack 0, at about 1.3 times the round time.
+
 
 - The selection does its job: greedy compatible batches, accepted at their predicted gain, reach and pass IQ-TREE's likelihood on both datasets.
 - `min_gain` should be low, around 1e-3: on ebola a small move unlocks a large one. The default of 0.1 from the removed implementation is too high.
