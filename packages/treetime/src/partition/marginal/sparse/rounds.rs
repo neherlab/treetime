@@ -335,6 +335,7 @@ impl Refined {
     let started = std::time::Instant::now();
     let mut result = None;
     let (attempts, accepted) = accept_by_halving(&selection.chosen, settings.tolerance, |batch| {
+      result = None;
       let applied = self.applied(batch, cancel)?;
       let realised = applied.log_lh - self.log_lh;
       result = Some(applied);
@@ -403,7 +404,15 @@ impl Refined {
   pub(crate) fn applied(&self, batch: &[Candidate], cancel: &dyn Cancel) -> Result<Self, Report> {
     let mut graph = self.graph.clone();
     let mut lengths = self.lengths.clone();
-    let mut moves = MoveBatch::new(self.partitions.clone())?;
+    let seeds = self
+      .partitions
+      .iter()
+      .map(|part| {
+        SparseReconstruction::seeded(part.partition.clone(), part.gtr.clone(), part.node_states.clone())
+          .keeping_layout(part.layout.clone())
+      })
+      .collect();
+    let mut moves = MoveBatch::new(seeds)?;
     for (number, candidate) in batch.iter().enumerate() {
       if !MoveBatch::applies(&graph, candidate.mv)? {
         return Err(make_internal_report!(
