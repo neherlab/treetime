@@ -43,8 +43,25 @@ pub(crate) fn run_dense_marginal(
   aln: &[AlignmentRecord],
   model: GTR,
 ) -> Result<(f64, DenseReconstruction), Report> {
+  run_dense_marginal_with_total_length(graph, branch_lengths, names, aln, model, None)
+}
+
+/// The same, for a partition of a run whose partitions have `total_length` sites in all, which sets the shortest
+/// branch length a propagation uses.
+pub(crate) fn run_dense_marginal_with_total_length(
+  graph: &Graph,
+  branch_lengths: &EdgeMap<Option<f64>>,
+  names: &NodeNames,
+  aln: &[AlignmentRecord],
+  model: GTR,
+  total_length: Option<usize>,
+) -> Result<(f64, DenseReconstruction), Report> {
   let alphabet = Alphabet::new(AlphabetName::Nuc)?;
   let partition = PartitionMarginalDense::new(alphabet, graph, &leaf_seq_inputs(graph, names, aln.to_vec()))?;
+  let partition = match total_length {
+    Some(total_length) => partition.with_total_length(total_length),
+    None => partition,
+  };
   let (reconstruction, log_lh) = DenseReconstruction::seeded(partition, model).marginal_update(
     graph,
     &branch_lengths_or_zero(branch_lengths),
@@ -71,6 +88,20 @@ pub(crate) fn run_sparse_marginal_with_fold(
   model: GTR,
   fold: FoldTolerance,
 ) -> Result<(f64, SparseReconstruction), Report> {
+  run_sparse_marginal_with_total_length(graph, branch_lengths, names, aln, model, fold, None)
+}
+
+/// The same, for a partition of a run whose partitions have `total_length` sites in all, which sets the shortest
+/// branch length a propagation uses.
+pub(crate) fn run_sparse_marginal_with_total_length(
+  graph: &Graph,
+  branch_lengths: &EdgeMap<Option<f64>>,
+  names: &NodeNames,
+  aln: &[AlignmentRecord],
+  model: GTR,
+  fold: FoldTolerance,
+  total_length: Option<usize>,
+) -> Result<(f64, SparseReconstruction), Report> {
   let alphabet = Alphabet::new(AlphabetName::Nuc)?;
   let fitch = create_fitch_partition(
     graph,
@@ -80,6 +111,9 @@ pub(crate) fn run_sparse_marginal_with_fold(
   )?;
   let (mut partition, node_states) = fitch.into_marginal_sparse(graph)?;
   partition.fold = fold;
+  if let Some(total_length) = total_length {
+    partition = partition.with_total_length(total_length);
+  }
   let (reconstruction, log_lh) = SparseReconstruction::seeded(partition, model, node_states).marginal_update(
     graph,
     &branch_lengths_or_zero(branch_lengths),

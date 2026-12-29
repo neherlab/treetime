@@ -33,7 +33,7 @@ use itertools::{Itertools, izip};
 use ndarray::{Array1, Array2, aview1};
 use smallvec::SmallVec;
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
@@ -335,6 +335,7 @@ pub(crate) struct Lengths {
 /// where the subtree has no data or differs from both ends, count half on each side. The edge is split in proportion,
 /// at its middle if it has no changes. The pendant takes the substitutions that the attachment costs per site the
 /// subtree has data at, or its own length if it has data at none.
+#[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct ParsimonySplit {
   near_only: usize,
   far_only: usize,
@@ -343,6 +344,14 @@ pub(crate) struct ParsimonySplit {
 }
 
 impl ParsimonySplit {
+  /// The split of the substitutions of several partitions at one place, which share its lengths.
+  fn add(&mut self, other: &Self) {
+    self.near_only += other.near_only;
+    self.far_only += other.far_only;
+    self.changes += other.changes;
+    self.cost += other.cost;
+  }
+
   pub(crate) fn new(
     near: &[(usize, AsciiChar, AsciiChar)],
     far: &[(usize, AsciiChar, AsciiChar)],
@@ -446,58 +455,91 @@ fn rows_at(frame: &Frame<'_>, factors: &[VertexFactor<'_>]) -> Result<SiteRows, 
 const FIT_ROUNDS: usize = 20;
 const FIT_TOLERANCE: f64 = 1e-9;
 
-/// The lengths of the arms of the rows, from `start`, with the `free` ones fitted. An arm without a length is already
-/// at the vertex and is not propagated.
+/// The rows of one partition at a place or a stay, with the model that propagates them.
+struct FitPart<'a> {
+  partition: &'a PartitionMarginalSparse,
+  gtr: &'a GTR,
+  rows: &'a SiteRows,
+}
+
+/// The lengths of the arms of the rows, from `start`, with the `free` ones fitted to the log-likelihood summed over the
+/// partitions, which share the lengths. An arm without a length is already at the vertex and is not propagated.
 ///
-/// Each round solves every free arm in turn as one edge by the solver of `optimize`, between the unpropagated rows of
-/// the arm and the product of the prior with the other arms propagated along their current lengths. Two arms can trade
-/// off against each other: where the data hardly tell on which side of the vertex the changes lie, their sum is well
-/// determined and their split much less, so coordinate steps alone zigzag along the ridge. The two arms of a split edge
-/// are the common case, but an arm at zero leaves the other two on such a ridge. Each round therefore also moves along
-/// the ridge of every pair of free arms, with the sum of the two lengths fixed.
+/// Each round solves every free arm in turn as one edge by the solver of `optimize`, from the contributions of every
+/// partition: between the unpropagated rows of the arm and the product of the prior with the other arms propagated
+/// along their current lengths. Two arms can trade off against each other: where the data hardly tell on which side of
+/// the vertex the changes lie, their sum is well determined and their split much less, so coordinate steps alone
+/// zigzag along the ridge. The two arms of a split edge are the common case, but an arm at zero leaves the other two on
+/// such a ridge. Each round therefore also moves along the ridge of every pair of free arms, with the sum of the two
+/// lengths fixed.
 ///
 /// The fit returns the best lengths it met, the start included, so that fitting never makes a place worse on the rows.
-/// No free arm becomes shorter than its `minimum`.
+/// No free arm becomes shorter than its `minimum`. Every partition takes the total length of all, so they propagate
+/// a length alike.
 fn fit_lengths(
-  partition: &PartitionMarginalSparse,
-  gtr: &GTR,
-  rows: &SiteRows,
+  parts: &[FitPart<'_>],
   start: &[Option<f64>],
   free: &[usize],
   minimum: &[f64],
 ) -> Result<Vec<Option<f64>>, Report> {
-  let transition = |length: Option<f64>| {
-    length.map(|length| {
-      gtr
-        .expQt(fix_branch_length(partition.total_length, length))
-        .t()
-        .to_owned()
-    })
+  let Some(first) = parts.first() else {
+    return Ok(start.to_vec());
   };
+  let total_length = first.partition.total_length;
+  let transition = |gtr: &GTR, length: f64| gtr.expQt(fix_branch_length(total_length, length)).t().to_owned();
+  let transitions_at = |lengths: &[Option<f64>]| {
+    parts
+      .iter()
+      .map(|part| {
+        lengths
+          .iter()
+          .map(|length| length.map(|length| transition(part.gtr, length)))
+          .collect::<Vec<_>>()
+      })
+      .collect::<Vec<_>>()
+  };
+  // The summed log-likelihood, with the transitions of some arms overridden in every partition.
+  let score_of = |transitions: &[Vec<Option<Array2<f64>>>], overrides: &[Vec<(usize, Array2<f64>)>]| -> f64 {
+    izip!(parts, transitions, overrides)
+      .map(|(part, transitions, overrides)| {
+        let overrides = overrides
+          .iter()
+          .map(|(arm, transition)| (*arm, transition))
+          .collect::<Vec<_>>();
+        rows_log_lh(part.gtr, part.rows, transitions, &overrides)
+      })
+      .sum()
+  };
+  let unchanged = parts.iter().map(|_| vec![]).collect::<Vec<_>>();
   let mut lengths = start.to_vec();
-  let mut transitions = lengths.iter().map(|&length| transition(length)).collect::<Vec<_>>();
-  let mut score = rows_log_lh(gtr, rows, &transitions, &[]);
+  let mut transitions = transitions_at(&lengths);
+  let mut score = score_of(&transitions, &unchanged);
   let mut best = (score, lengths.clone());
   for _ in 0..FIT_ROUNDS {
     for &arm in free {
-      let mut contributions = GroupedSiteContributions::with_capacity(rows.rows.len());
-      for row in &rows.rows {
-        let mut outside = gtr.pi().clone();
-        for (other, (profile, transition)) in izip!(&row.profiles, &transitions).enumerate() {
-          if other != arm {
-            outside *= &propagated(transition.as_ref(), profile);
+      let contributions = izip!(parts, &transitions)
+        .map(|(part, transitions)| {
+          let mut grouped = GroupedSiteContributions::with_capacity(part.rows.rows.len());
+          for row in &part.rows.rows {
+            let mut outside = part.gtr.pi().clone();
+            for (other, (profile, transition)) in izip!(&row.profiles, transitions).enumerate() {
+              if other != arm {
+                outside *= &propagated(transition.as_ref(), profile);
+              }
+            }
+            grouped.add(
+              row.count,
+              aview1(&row.profiles[arm]).dot(part.gtr.v()) * outside.dot(&part.gtr.v_inv().t()),
+            );
           }
-        }
-        contributions.add(
-          row.count,
-          aview1(&row.profiles[arm]).dot(gtr.v()) * outside.dot(&gtr.v_inv().t()),
-        );
-      }
-      let contribution = OptimizationContribution::Sparse(PartitionContribution::new(contributions.into_vec(), gtr));
-      let length =
-        optimal_branch_length(&[contribution], lengths[arm].unwrap_or(0.0), partition.total_length)?.max(minimum[arm]);
+          OptimizationContribution::Sparse(PartitionContribution::new(grouped.into_vec(), part.gtr))
+        })
+        .collect::<Vec<_>>();
+      let length = optimal_branch_length(&contributions, lengths[arm].unwrap_or(0.0), total_length)?.max(minimum[arm]);
       lengths[arm] = Some(length);
-      transitions[arm] = transition(Some(length));
+      for (part, transitions) in izip!(parts, &mut transitions) {
+        transitions[arm] = Some(transition(part.gtr, length));
+      }
     }
     for (a, b) in free.iter().copied().tuple_combinations() {
       let (Some(length_a), Some(length_b)) = (lengths[a], lengths[b]) else {
@@ -508,14 +550,15 @@ fn fit_lengths(
         continue;
       }
       let split = |fraction: f64| {
-        (
-          transition(Some(sum * fraction)),
-          transition(Some(sum * (1.0 - fraction))),
-        )
-      };
-      let score_at = |fraction: f64| match split(fraction) {
-        (Some(at_a), Some(at_b)) => rows_log_lh(gtr, rows, &transitions, &[(a, &at_a), (b, &at_b)]),
-        _ => f64::NEG_INFINITY,
+        parts
+          .iter()
+          .map(|part| {
+            vec![
+              (a, transition(part.gtr, sum * fraction)),
+              (b, transition(part.gtr, sum * (1.0 - fraction))),
+            ]
+          })
+          .collect::<Vec<_>>()
       };
       let range = SearchRange {
         lower: minimum[a] / sum,
@@ -523,14 +566,20 @@ fn fit_lengths(
         step: RIDGE_STEP,
         abs_tol: RIDGE_TOLERANCE,
       };
-      let found = minimize_with_expanding_bracket(&range, length_a / sum, |fraction| Ok(-score_at(fraction)))?;
-      if -found.cost > rows_log_lh(gtr, rows, &transitions, &[]) {
+      let found = minimize_with_expanding_bracket(&range, length_a / sum, |fraction| {
+        Ok(-score_of(&transitions, &split(fraction)))
+      })?;
+      if -found.cost > score_of(&transitions, &unchanged) {
         lengths[a] = Some(sum * found.x);
         lengths[b] = Some(sum * (1.0 - found.x));
-        (transitions[a], transitions[b]) = split(found.x);
+        for (transitions, overrides) in izip!(&mut transitions, split(found.x)) {
+          for (arm, transition) in overrides {
+            transitions[arm] = Some(transition);
+          }
+        }
       }
     }
-    let next = rows_log_lh(gtr, rows, &transitions, &[]);
+    let next = score_of(&transitions, &unchanged);
     if next > best.0 {
       best = (next, lengths.clone());
     }
@@ -555,7 +604,8 @@ fn propagated(transition: Option<&Array2<f64>>, profile: &[f64]) -> Array1<f64> 
   }
 }
 
-/// The log-likelihood of the rows with every arm propagated by its transition, or by the overriding one.
+/// The log-likelihood of the rows of one partition with every arm propagated by its transition, or by the overriding
+/// one.
 fn rows_log_lh(
   gtr: &GTR,
   rows: &SiteRows,
@@ -649,10 +699,13 @@ struct Carried {
   key: Vec<(usize, AsciiChar, AsciiChar)>,
 }
 
-/// The parsimony cost of a place, as the first pass of the filter finds it.
+/// The parsimony cost of a place, as the first pass of the filter finds it, with the split of its substitutions.
 struct PlaceCost {
   edge: GraphEdgeKey,
   cost: usize,
+  split: ParsimonySplit,
+  /// Whether the walk crosses the edge from its parent end, so that the near end of the split is the parent end.
+  downward: bool,
   /// The index, among the costs, of the place whose edge the walk crossed to reach this one; none next to the subtree.
   before: Option<usize>,
 }
@@ -710,26 +763,363 @@ impl StayArm {
   }
 }
 
+/// The walks of one pruned subtree in every partition of the data.
+///
+/// The partitions evolve independently on one tree with one set of branch lengths. The parsimony costs and splits of
+/// a place are summed over them, so that the filter weighs the summed cost and every partition scores a place at the
+/// same lengths; the log-likelihood of a place or a stay is the sum of theirs; and the fit of a length takes the
+/// contributions of all of them. The walks visit the places in the same order, since they share the tree.
+pub(crate) struct Placements<'a> {
+  walks: Vec<Walk<'a>>,
+}
+
+/// What one partition brings to a placement: its observations, the states its nodes are read by, its model and its
+/// messages over the tree that all partitions share.
+#[derive(Clone, Copy)]
+pub(crate) struct PartitionMessages<'a> {
+  pub(crate) partition: &'a PartitionMarginalSparse,
+  pub(crate) states: &'a PathStates<'a>,
+  pub(crate) gtr: &'a GTR,
+  pub(crate) backward: &'a EdgeMap<SparseEdgeBackward>,
+  pub(crate) forward: &'a EdgeMap<SparseEdgeForward>,
+}
+
+impl<'a> Placements<'a> {
+  /// The placements of the subtree below `pruned` on the tree `graph` with the branch lengths `lengths`, which every
+  /// partition shares. The partitions must take one total length, which sets the shortest length a propagation uses,
+  /// and every site of each must follow the whole tree: a segment that follows only part of it, as in a network, is
+  /// not supported yet.
+  pub(crate) fn new(
+    graph: &'a Graph,
+    lengths: &'a EdgeMap<f64>,
+    pruned: GraphEdgeKey,
+    parts: &[PartitionMessages<'a>],
+  ) -> Result<Self, Report> {
+    let Some(first) = parts.first() else {
+      return Err(make_internal_report!("A placement needs at least one partition"));
+    };
+    if parts
+      .iter()
+      .any(|part| part.partition.total_length != first.partition.total_length)
+    {
+      return Err(make_internal_report!(
+        "The partitions of one placement take different total lengths"
+      ));
+    }
+    if parts.iter().any(|part| !part.partition.inheritance.is_all()) {
+      return Err(make_internal_report!(
+        "A placement does not support partitions that follow part of the graph"
+      ));
+    }
+    let walks = parts
+      .iter()
+      .map(|part| Walk {
+        graph,
+        partition: part.partition,
+        states: part.states,
+        gtr: part.gtr,
+        lengths,
+        backward: part.backward,
+        forward: part.forward,
+        pruned,
+      })
+      .collect();
+    Ok(Self { walks })
+  }
+
+  /// Every place within the radius, scored at the parsimony split of its substitutions summed over the partitions.
+  pub(crate) fn scores(&self, radius: usize) -> Result<Vec<Placement>, Report> {
+    self.scores_dividing_from(radius, DIVISION_FROM)
+  }
+
+  /// The same, dividing at every node with at least `division_from` arms besides the subtree.
+  pub(crate) fn scores_dividing_from(&self, radius: usize, division_from: usize) -> Result<Vec<Placement>, Report> {
+    let costs = self.costs(radius)?;
+    let at = self.starting_lengths(&costs);
+    self.scored(radius, &Candidates::All, division_from, &at)
+  }
+
+  /// The places whose summed parsimony cost is within `slack` of the cheapest move, as `fn scores()` scores them.
+  pub(crate) fn scores_within_slack(&self, radius: usize, slack: usize) -> Result<Vec<Placement>, Report> {
+    let costs = self.costs(radius)?;
+    let Some(candidates) = self.within_slack(&costs, slack)? else {
+      return Ok(vec![]);
+    };
+    let at = self.starting_lengths(&costs);
+    self.scored(radius, &candidates, DIVISION_FROM, &at)
+  }
+
+  /// The places within the slack, of which the best `shortlist` by their score are scored again with their three
+  /// lengths fitted to the summed log-likelihood, from the parsimony split. The walks first gather the rows of every
+  /// partition at the shortlisted places, the fit takes them together, and the walks then score the fitted lengths with
+  /// their products. The fitted places come back best first.
+  pub(crate) fn fitted(&self, radius: usize, slack: usize, shortlist: usize) -> Result<Vec<Placement>, Report> {
+    let costs = self.costs(radius)?;
+    let Some(candidates) = self.within_slack(&costs, slack)? else {
+      return Ok(vec![]);
+    };
+    let at = self.starting_lengths(&costs);
+    let mut places = self.scored(radius, &candidates, DIVISION_FROM, &at)?;
+    places.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
+    let score = places.iter().take(shortlist).map(|place| place.target).collect();
+    let candidates = reaching(&costs, score);
+    // The rows only: the scores at the starting lengths are those above.
+    let gathered = self
+      .walks
+      .iter()
+      .map(|walk| {
+        walk
+          .scored_at(radius, &candidates, DIVISION_FROM, &at, true)?
+          .into_iter()
+          .map(|scored| match scored {
+            Scored::Rows {
+              target,
+              rows,
+              near_is_above,
+            } => Ok((target, rows, near_is_above)),
+            Scored::Place(_) => Err(make_internal_report!(
+              "A partition scored a place it was asked the rows of"
+            )),
+          })
+          .collect::<Result<Vec<_>, Report>>()
+      })
+      .collect::<Result<Vec<_>, Report>>()?;
+    let mut fitted_at = BTreeMap::new();
+    for (index, &(target, _, near_is_above)) in gathered[0].iter().enumerate() {
+      let parts = izip!(&self.walks, &gathered)
+        .map(|(walk, gathered)| match gathered.get(index) {
+          Some((at_target, rows, _)) if *at_target == target => Ok(FitPart {
+            partition: walk.partition,
+            gtr: walk.gtr,
+            rows,
+          }),
+          _ => Err(make_internal_report!(
+            "The partitions give the rows of different places"
+          )),
+        })
+        .collect::<Result<Vec<_>, Report>>()?;
+      let Lengths { above, below, pendant } = *at
+        .get(&target)
+        .ok_or_else(|| make_internal_report!("A shortlisted place has no starting lengths"))?;
+      let (near, far) = if near_is_above { (above, below) } else { (below, above) };
+      let start = [Some(near), Some(far), Some(pendant)];
+      let [Some(near), Some(far), Some(pendant)] = fit_lengths(&parts, &start, &[0, 1, 2], &[0.0; 3])?[..] else {
+        return Err(make_internal_report!("The fit of an attachment lost an arm"));
+      };
+      let (above, below) = if near_is_above { (near, far) } else { (far, near) };
+      fitted_at.insert(target, Lengths { above, below, pendant });
+    }
+    let mut fitted = self.scored(radius, &candidates, DIVISION_FROM, &fitted_at)?;
+    fitted.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
+    Ok(fitted)
+  }
+
+  /// The shortest length a propagation uses, which every partition shares.
+  pub(crate) fn shortest_length(&self) -> f64 {
+    self.walks.first().map_or(0.0, Walk::shortest_length)
+  }
+
+  /// The log-likelihood of the tree as it is, summed over the partitions.
+  pub(crate) fn stay(&self) -> Result<LogLh, Report> {
+    let mut log_lh = LogLh::new(0.0);
+    for walk in &self.walks {
+      log_lh += walk.stay()?;
+    }
+    Ok(log_lh)
+  }
+
+  /// The stay with the lengths fitted that the places it stands for would change, to the log-likelihood summed over
+  /// the partitions; see `fn Walk::stay_sides()` for the node and the sides it is fitted at.
+  pub(crate) fn fitted_stay(&self) -> Result<FittedStay, Report> {
+    let built = self
+      .walks
+      .iter()
+      .map(Walk::stay_sides)
+      .collect::<Result<Vec<_>, Report>>()?;
+    let first = &self.walks[0];
+    let sides = &built[0].1;
+    let free = Walk::stay_free(sides);
+    let start_lengths = sides.iter().map(|side| first.side_arm(side).length).collect::<Vec<_>>();
+    let mut start = free.iter().map(|&index| Some(start_lengths[index])).collect::<Vec<_>>();
+    // An arm across the root spans two edges, each at least the shortest length a propagation uses.
+    let mut minimum = free
+      .iter()
+      .map(|&index| match sides[index] {
+        Side::Fitted(_) => 0.0,
+        Side::Across { .. } => 2.0 * first.shortest_length(),
+      })
+      .collect::<Vec<_>>();
+    if free.len() < sides.len() {
+      start.push(None);
+      minimum.push(0.0);
+    }
+    let rows = izip!(&self.walks, &built)
+      .map(|(walk, (hub, sides))| walk.stay_rows(*hub, sides, &free))
+      .collect::<Result<Vec<_>, Report>>()?;
+    let parts = izip!(&self.walks, &rows)
+      .map(|(walk, rows)| FitPart {
+        partition: walk.partition,
+        gtr: walk.gtr,
+        rows,
+      })
+      .collect::<Vec<_>>();
+    let fitted = fit_lengths(&parts, &start, &(0..free.len()).collect::<Vec<_>>(), &minimum)?;
+    let mut lengths = start_lengths;
+    for (&index, length) in izip!(&free, fitted) {
+      lengths[index] = length.ok_or_else(|| make_internal_report!("The fit of a stay lost an arm"))?;
+    }
+    let mut log_lh = LogLh::new(0.0);
+    for (walk, (hub, sides)) in izip!(&self.walks, &built) {
+      log_lh += walk.stay_log_lh(*hub, sides, &lengths)?;
+    }
+    Ok(FittedStay {
+      log_lh,
+      arms: izip!(sides, lengths)
+        .enumerate()
+        .map(|(index, (side, length))| StayArm {
+          edges: match side {
+            Side::Fitted(step) => vec![step.edge()],
+            Side::Across { edges, .. } => edges.clone(),
+          },
+          length,
+          free: free.contains(&index),
+        })
+        .collect(),
+    })
+  }
+
+  /// The parsimony costs and splits of every place in the radius, summed over the partitions.
+  fn costs(&self, radius: usize) -> Result<Vec<PlaceCost>, Report> {
+    let mut summed: Option<Vec<PlaceCost>> = None;
+    for walk in &self.walks {
+      let costs = walk.costs(radius)?;
+      match &mut summed {
+        None => summed = Some(costs),
+        Some(summed) => {
+          if summed.len() != costs.len() {
+            return Err(make_internal_report!("The partitions reach different places"));
+          }
+          for (total, cost) in izip!(summed.iter_mut(), &costs) {
+            if total.edge != cost.edge {
+              return Err(make_internal_report!(
+                "The partitions visit the places in different orders"
+              ));
+            }
+            total.cost += cost.cost;
+            total.split.add(&cost.split);
+          }
+        },
+      }
+    }
+    Ok(summed.unwrap_or_default())
+  }
+
+  /// The candidates within `slack` of the cheapest move by summed cost, and the paths that reach them.
+  fn within_slack(&self, costs: &[PlaceCost], slack: usize) -> Result<Option<Candidates>, Report> {
+    let stays = self.walks[0].stays()?;
+    let moves = || costs.iter().filter(|place| !stays.contains(&place.edge));
+    let Some(best) = moves().map(|place| place.cost).min() else {
+      return Ok(None);
+    };
+    let score = moves()
+      .filter(|place| place.cost <= best.saturating_add(slack))
+      .map(|place| place.edge)
+      .collect();
+    Ok(Some(reaching(costs, score)))
+  }
+
+  /// The lengths every place is first scored at: the parsimony split of its substitutions summed over the partitions,
+  /// with the pendant taking them per site that the subtree has data at in any partition.
+  fn starting_lengths(&self, costs: &[PlaceCost]) -> BTreeMap<GraphEdgeKey, Lengths> {
+    let first = &self.walks[0];
+    let sites_with_data = self.walks.iter().map(Walk::sites_with_data).sum();
+    costs
+      .iter()
+      .map(|place| {
+        let (near, far, pendant) = place.split.lengths(
+          first.lengths[&place.edge],
+          first.lengths[&first.pruned],
+          sites_with_data,
+        );
+        let (above, below) = if place.downward { (near, far) } else { (far, near) };
+        (place.edge, Lengths { above, below, pendant })
+      })
+      .collect()
+  }
+
+  /// The candidate places scored in every partition at the lengths `at`, their log-likelihoods and costs summed.
+  fn scored(
+    &self,
+    radius: usize,
+    candidates: &Candidates,
+    division_from: usize,
+    at: &BTreeMap<GraphEdgeKey, Lengths>,
+  ) -> Result<Vec<Placement>, Report> {
+    let mut summed: Option<Vec<Placement>> = None;
+    for walk in &self.walks {
+      let scored = walk
+        .scored_at(radius, candidates, division_from, at, false)?
+        .into_iter()
+        .map(|scored| match scored {
+          Scored::Place(place) => Ok(place),
+          Scored::Rows { .. } => Err(make_internal_report!("A partition gave rows where a score was asked")),
+        })
+        .collect::<Result<Vec<_>, Report>>()?;
+      match &mut summed {
+        None => summed = Some(scored),
+        Some(summed) => {
+          if summed.len() != scored.len() {
+            return Err(make_internal_report!("The partitions score different places"));
+          }
+          for (total, place) in izip!(summed.iter_mut(), scored) {
+            if total.target != place.target {
+              return Err(make_internal_report!(
+                "The partitions score the places in different orders"
+              ));
+            }
+            total.log_lh += place.log_lh;
+            total.cost += place.cost;
+          }
+        },
+      }
+    }
+    Ok(summed.unwrap_or_default())
+  }
+}
+
 /// What stays the same over a walk.
 struct Context<'a> {
   /// The root of the pruned subtree.
   subtree: GraphNodeKey,
-  /// The positions the subtree has data at, which the pendant length is a fraction of.
-  sites_with_data: usize,
   candidates: &'a Candidates,
+  /// The lengths each scored place is scored at.
+  at: &'a BTreeMap<GraphEdgeKey, Lengths>,
+  /// Whether each scored place gives the rows of its three messages, for the fit, instead of its score.
+  collect_rows: bool,
   /// The edges whose places give back the tree as it is, which are not scored.
   stays: &'a [GraphEdgeKey],
   /// The number of arms besides the subtree from which a node divides each target out of one product.
   division_from: usize,
-  /// Whether each scored place has its three lengths fitted.
-  fit: bool,
+}
+
+/// What one partition gives at a place it reaches: its score, or, for the fit, the rows of its three messages.
+enum Scored {
+  Place(Placement),
+  /// The rows in the order the walk gives them: the side of the node it came from, the side of the target, and the
+  /// subtree.
+  Rows {
+    target: GraphEdgeKey,
+    rows: SiteRows,
+    /// Whether the side the walk came from is the parent end of the split edge.
+    near_is_above: bool,
+  },
 }
 
 impl Walk<'_> {
-  /// The places within `radius` edges of the place the subtree was pruned from, each scored at the middle of the edge
-  /// it splits, with the pendant length of the pruned edge.
+  /// The places within `radius` edges of the place the subtree was pruned from, each scored at the parsimony split of
+  /// its substitutions.
   pub(crate) fn scores(&self, radius: usize) -> Result<Vec<Placement>, Report> {
-    self.scored(radius, &Candidates::All)
+    self.alone()?.scores(radius)
   }
 
   /// The same, scoring only the places whose parsimony cost is within `slack` of the cheapest place in the radius,
@@ -739,38 +1129,54 @@ impl Walk<'_> {
   /// monotonic along the tree: a cheap place can lie behind an expensive one, so the first pass covers the whole
   /// radius before the second scores anything.
   pub(crate) fn scores_within_slack(&self, radius: usize, slack: usize) -> Result<Vec<Placement>, Report> {
-    self.scores_within_slack_of(&self.costs(radius)?, radius, slack)
+    self.alone()?.scores_within_slack(radius, slack)
   }
 
-  fn scores_within_slack_of(&self, costs: &[PlaceCost], radius: usize, slack: usize) -> Result<Vec<Placement>, Report> {
-    let stays = self.stays()?;
-    let moves = || costs.iter().filter(|place| !stays.contains(&place.edge));
-    let Some(best) = moves().map(|place| place.cost).min() else {
-      return Ok(vec![]);
-    };
-    let score = moves()
-      .filter(|place| place.cost <= best.saturating_add(slack))
-      .map(|place| place.edge)
-      .collect();
-    self.scored(radius, &reaching(costs, score))
-  }
-
-  /// The places within the slack, as `fn scores_within_slack()` scores them, of which the best `shortlist` by their
-  /// score are scored again with their three lengths fitted: from the parsimony split, by coordinate ascent, each arm
-  /// solved by the solver of `optimize` with the other two fixed. The fitted places come back best first.
+  /// The places within the slack, of which the best `shortlist` by their score come back with their three lengths
+  /// fitted, best first.
   pub(crate) fn fitted(&self, radius: usize, slack: usize, shortlist: usize) -> Result<Vec<Placement>, Report> {
-    let costs = self.costs(radius)?;
-    let mut places = self.scores_within_slack_of(&costs, radius, slack)?;
-    places.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
-    let score = places.iter().take(shortlist).map(|place| place.target).collect();
-    let candidates = reaching(&costs, score);
-    let mut fitted = self.scored_dividing_from(radius, &candidates, DIVISION_FROM, true)?;
-    fitted.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
-    Ok(fitted)
+    self.alone()?.fitted(radius, slack, shortlist)
   }
 
-  /// The parsimony cost of every place in the radius, each with the place the walk crossed to reach its edge. It reads
-  /// the keys only.
+  /// The places within the radius, as `fn scores()` gives them, dividing at every node with at least `division_from`
+  /// arms besides the subtree: `0` divides wherever it can, `usize::MAX` never does.
+  #[cfg(test)]
+  pub(crate) fn scores_dividing_from(&self, radius: usize, division_from: usize) -> Result<Vec<Placement>, Report> {
+    self.alone()?.scores_dividing_from(radius, division_from)
+  }
+
+  /// The stay with the lengths fitted that the places it stands for would change.
+  pub(crate) fn fitted_stay(&self) -> Result<FittedStay, Report> {
+    self.alone()?.fitted_stay()
+  }
+
+  /// The placements of this partition alone.
+  fn alone(&self) -> Result<Placements<'_>, Report> {
+    Placements::new(
+      self.graph,
+      self.lengths,
+      self.pruned,
+      &[PartitionMessages {
+        partition: self.partition,
+        states: self.states,
+        gtr: self.gtr,
+        backward: self.backward,
+        forward: self.forward,
+      }],
+    )
+  }
+
+  /// The positions the subtree has data at, of which the pendant length takes its substitutions.
+  fn sites_with_data(&self) -> usize {
+    let no_data = &self.backward[&self.pruned].child_no_data;
+    self
+      .partition
+      .length
+      .saturating_sub(no_data.iter().map(|(start, end)| end - start).sum())
+  }
+
+  /// The parsimony cost of every place in the radius, each with the split of its substitutions and the place the walk
+  /// crossed to reach its edge. It reads the keys only.
   fn costs(&self, radius: usize) -> Result<Vec<PlaceCost>, Report> {
     let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
     let key = cross_key(&[], up_changes(self.states, subtree));
@@ -796,11 +1202,15 @@ impl Walk<'_> {
         continue;
       }
       let crossed = self.crossed(node, target);
+      let n_changes = crossed.len();
       let next_key = cross_key(key, crossed);
+      let split = ParsimonySplit::new(key, &next_key, n_changes, &self.backward[&self.pruned].child_no_data);
       let index = costs.len();
       costs.push(PlaceCost {
         edge: target.edge(),
-        cost: attachment_cost(key, &next_key, &self.backward[&self.pruned].child_no_data),
+        cost: split.cost,
+        split,
+        downward: matches!(target, Step::Down(..)),
         before,
       });
       let (next, back) = self.across(node, target)?;
@@ -809,37 +1219,25 @@ impl Walk<'_> {
     Ok(())
   }
 
-  fn scored(&self, radius: usize, candidates: &Candidates) -> Result<Vec<Placement>, Report> {
-    self.scored_dividing_from(radius, candidates, DIVISION_FROM, false)
-  }
-
-  /// The places within the radius, as `fn scores()` gives them, dividing at every node with at least `division_from`
-  /// arms besides the subtree: `0` divides wherever it can, `usize::MAX` never does.
-  #[cfg(test)]
-  pub(crate) fn scores_dividing_from(&self, radius: usize, division_from: usize) -> Result<Vec<Placement>, Report> {
-    self.scored_dividing_from(radius, &Candidates::All, division_from, false)
-  }
-
-  fn scored_dividing_from(
+  /// The candidate places within the radius scored in this partition at the lengths `at`, in the order the walk visits
+  /// them, which is the same in every partition.
+  fn scored_at(
     &self,
     radius: usize,
     candidates: &Candidates,
     division_from: usize,
-    fit: bool,
-  ) -> Result<Vec<Placement>, Report> {
+    at: &BTreeMap<GraphEdgeKey, Lengths>,
+    collect_rows: bool,
+  ) -> Result<Vec<Scored>, Report> {
     let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
     let key = cross_key(&[], up_changes(self.states, subtree));
-    let no_data = &self.backward[&self.pruned].child_no_data;
     let context = Context {
       subtree,
-      sites_with_data: self
-        .partition
-        .length
-        .saturating_sub(no_data.iter().map(|(start, end)| end - start).sum()),
       candidates,
+      at,
+      collect_rows,
       stays: &self.stays()?,
       division_from,
-      fit,
     };
     let mut places = vec![];
     self.visit(parent, None, None, &key, &context, radius, &mut places)?;
@@ -877,7 +1275,7 @@ impl Walk<'_> {
     key: &[(usize, AsciiChar, AsciiChar)],
     context: &Context<'_>,
     radius: usize,
-    places: &mut Vec<Placement>,
+    places: &mut Vec<Scored>,
   ) -> Result<(), Report> {
     if radius == 0 {
       return Ok(());
@@ -939,36 +1337,31 @@ impl Walk<'_> {
       let (next, back) = self.across(node, target)?;
       // Every message built before the step is keyed through the states of the node the walk reaches.
       let crossed = self.crossed(node, target);
-      let n_changes = crossed.len();
       let next_key = cross_key(key, crossed.iter().copied());
       if context.candidates.scored(target.edge()) && !context.stays.contains(&target.edge()) {
-        let no_data = &self.backward[&self.pruned].child_no_data;
-        let split = ParsimonySplit::new(key, &next_key, n_changes, no_data);
-        let (near, far, pendant) = split.lengths(
-          self.lengths[&target.edge()],
-          self.lengths[&self.pruned],
-          context.sites_with_data,
-        );
-        let (near, far, pendant) = if context.fit {
-          let rows = self.attachment_rows(&frame, &outside, target, key, context)?;
-          let start = [Some(near), Some(far), Some(pendant)];
-          match fit_lengths(self.partition, self.gtr, &rows, &start, &[0, 1, 2], &[0.0; 3])?[..] {
-            [Some(near), Some(far), Some(pendant)] => (near, far, pendant),
-            _ => return Err(make_internal_report!("The fit of an attachment lost an arm")),
+        let lengths = *context
+          .at
+          .get(&target.edge())
+          .ok_or_else(|| make_internal_report!("A scored place has no lengths"))?;
+        let near_is_above = matches!(target, Step::Down(..));
+        let (near, far) = if near_is_above {
+          (lengths.above, lengths.below)
+        } else {
+          (lengths.below, lengths.above)
+        };
+        places.push(if context.collect_rows {
+          Scored::Rows {
+            target: target.edge(),
+            rows: self.attachment_rows(&frame, &outside, target, key, context)?,
+            near_is_above,
           }
         } else {
-          (near, far, pendant)
-        };
-        let log_lh = self.attachment_log_lh(&frame, &outside, target, key, context, (near, far, pendant))?;
-        let (above, below) = match target {
-          Step::Down(..) => (near, far),
-          Step::Up(_) => (far, near),
-        };
-        places.push(Placement {
-          target: target.edge(),
-          lengths: Lengths { above, below, pendant },
-          log_lh,
-          cost: split.cost,
+          Scored::Place(Placement {
+            target: target.edge(),
+            lengths,
+            log_lh: self.attachment_log_lh(&frame, &outside, target, key, context, (near, far, lengths.pendant))?,
+            cost: attachment_cost(key, &next_key, &self.backward[&self.pruned].child_no_data),
+          })
         });
       }
       let carried = Carried {
@@ -1118,23 +1511,19 @@ impl Walk<'_> {
     rows_at(frame, &factors)
   }
 
-  /// The stay with the lengths fitted that the places it stands for would change, read on the unrooted tree.
+  /// The node a stay is fitted at, read on the unrooted tree, and its sides, the pruned one first.
   ///
-  /// The stay is fitted at the node the subtree hangs from in the unrooted tree: below a binary root, the other child.
-  /// Its sides are the arms: a side that leads through a binary root is the message of the other child of the root,
-  /// keyed across both edges, along their summed length, so that where the root sits on its edge changes nothing. The
-  /// pendant is fitted, and the other sides too where they are at most two, since they then join into the edge the
-  /// subtree hangs on. The fixed sides enter the fit as one product, so that a polytomy of any degree gives it two arms.
-  pub(crate) fn fitted_stay(&self) -> Result<FittedStay, Report> {
+  /// The node is the one the subtree hangs from in the unrooted tree: below a binary root, the other child. A side that
+  /// leads through a binary root is the message of the other child of the root, keyed across both edges, along their
+  /// summed length, so that where the root sits on its edge changes nothing. Where the other child of a binary root is
+  /// a leaf, the stay is fitted at the root: a frame at the leaf would not hold the data of the leaf, which is no side
+  /// of it. Both edges of the root are free there, and only their sum counts.
+  fn stay_sides(&self) -> Result<(GraphNodeKey, Vec<Side>), Report> {
     let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
-    // Where the other child of a binary root is a leaf, the stay is fitted at the root: a frame at the leaf would not
-    // hold the data of the leaf, which is no side of it. Both edges of the root are free there, and only their sum
-    // counts.
     let partner = self
       .root_partner(parent, self.pruned)?
       .filter(|&(other, _)| !self.is_leaf(other));
     let hub = partner.map_or(parent, |(other, _)| other);
-    // The sides of the hub, the pruned one first; a side through the root is read from the far child.
     let mut sides = vec![];
     match partner {
       Some((other, edge)) => {
@@ -1176,12 +1565,21 @@ impl Walk<'_> {
         Step::Down(..) => sides.push(Side::Fitted(step)),
       }
     }
-    let arms = sides.iter().map(|side| self.side_arm(side)).collect::<Vec<_>>();
-    // The pruned side and, where at most two others remain, those two, which join into one edge without the subtree.
+    Ok((hub, sides))
+  }
+
+  /// The sides a stay fits: the pruned side and, where at most two others remain, those two, which join into one edge
+  /// of the tree without the subtree.
+  fn stay_free(sides: &[Side]) -> Vec<usize> {
     let joined = sides.len() <= 3;
-    let free = (0..arms.len())
-      .filter(|&index| index == 0 || joined)
-      .collect::<Vec<_>>();
+    (0..sides.len()).filter(|&index| index == 0 || joined).collect()
+  }
+
+  /// The rows of the stay at its node, before propagation: the free sides, then the fixed ones as one product of the
+  /// vertex machinery, so that a polytomy of any degree gives the fit at most one arm more and no product of many rows
+  /// underflows.
+  fn stay_rows(&self, hub: GraphNodeKey, sides: &[Side], free: &[usize]) -> Result<SiteRows, Report> {
+    let arms = sides.iter().map(|side| self.side_arm(side)).collect::<Vec<_>>();
     let frame = self.frame(hub)?;
     let fixed = (0..arms.len())
       .filter(|index| !free.contains(index))
@@ -1196,53 +1594,21 @@ impl Walk<'_> {
       .iter()
       .map(|&index| VertexFactor::new(arms[index].message, arms[index].side))
       .collect::<Vec<_>>();
-    let mut start = free.iter().map(|&index| Some(arms[index].length)).collect::<Vec<_>>();
     if let Some(combined) = &combined {
       factors.push(VertexFactor::new(combined, FactorSide::Vertex));
-      start.push(None);
     }
-    // An arm across the root spans two edges, each at least the shortest length a propagation uses.
-    let mut minimum = free
-      .iter()
-      .map(|&index| match sides[index] {
-        Side::Fitted(_) => 0.0,
-        Side::Across { .. } => 2.0 * self.shortest_length(),
+    rows_at(&frame, &factors)
+  }
+
+  /// The log-likelihood in this partition of the tree with the sides of the stay at the given lengths.
+  fn stay_log_lh(&self, hub: GraphNodeKey, sides: &[Side], lengths: &[f64]) -> Result<LogLh, Report> {
+    let arms = izip!(sides, lengths)
+      .map(|(side, &length)| Arm {
+        length,
+        ..self.side_arm(side)
       })
       .collect::<Vec<_>>();
-    if combined.is_some() {
-      minimum.push(0.0);
-    }
-    let rows = rows_at(&frame, &factors)?;
-    let fitted = fit_lengths(
-      self.partition,
-      self.gtr,
-      &rows,
-      &start,
-      &(0..free.len()).collect::<Vec<_>>(),
-      &minimum,
-    )?;
-    let mut lengths = arms.iter().map(|arm| arm.length).collect::<Vec<_>>();
-    for (&index, length) in izip!(&free, fitted) {
-      lengths[index] = length.ok_or_else(|| make_internal_report!("The fit of a stay lost an arm"))?;
-    }
-    let fitted_arms = izip!(&arms, &lengths)
-      .map(|(arm, &length)| Arm { length, ..*arm })
-      .collect::<Vec<_>>();
-    let log_lh = vertex_log_lh(&frame, &fitted_arms)?;
-    Ok(FittedStay {
-      log_lh,
-      arms: izip!(sides, lengths)
-        .enumerate()
-        .map(|(index, (side, length))| StayArm {
-          edges: match side {
-            Side::Fitted(step) => vec![step.edge()],
-            Side::Across { edges, .. } => edges,
-          },
-          length,
-          free: free.contains(&index),
-        })
-        .collect(),
-    })
+    vertex_log_lh(&self.frame(hub)?, &arms)
   }
 
   /// The shortest length a propagation uses; a shorter one propagates as this.

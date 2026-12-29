@@ -2,21 +2,27 @@
 mod tests {
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::gtr::GTR;
+  use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
-  use crate::partition::marginal::sparse::placement::{Lengths, Walk};
-  use crate::test_utils::{make_nonuniform_gtr, nuc_records, run_dense_marginal, run_sparse_marginal_with_fold};
+  use crate::partition::marginal::sparse::placement::{Lengths, PartitionMessages, Placement, Placements, Walk};
+  use crate::test_utils::{
+    make_nonuniform_gtr, nuc_records, run_dense_marginal, run_dense_marginal_with_total_length,
+    run_sparse_marginal_with_fold, run_sparse_marginal_with_total_length,
+  };
   use eyre::Report;
-  use itertools::Itertools;
+  use itertools::{Itertools, izip};
   use rand::RngExt;
   use rstest::rstest;
   use std::collections::{BTreeMap, BTreeSet};
   use std::fmt::Write as _;
+  use treetime_graph::edge::GraphEdgeKey;
   use treetime_graph::graph::Graph;
   use treetime_graph::key_map::EdgeMap;
   use treetime_graph::node_names::NodeNames;
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::{NwkParse, nwk_read};
+  use treetime_utils::cast::ToF64Exact;
   use treetime_utils::pretty_assert_map_abs_diff_eq;
   use treetime_utils::sync::random::get_random_number_generator;
 
@@ -265,6 +271,497 @@ mod tests {
     Ok(())
   }
 
+  /// With the sites divided into partitions under different models, which share the branch lengths and take the
+  /// total length of all, every place the walks score, every fitted place and the fitted stay give the dense
+  /// log-likelihood summed over the partitions, and each fitted length is a maximum of that sum.
+  #[test]
+  fn test_partitions_give_the_summed_dense_log_lh() -> Result<(), Report> {
+    let mut worst_perturbed = (f64::NEG_INFINITY, String::new());
+    for seed in 0..N_PARTITIONED_SEEDS {
+      let case = Case::random(seed)?;
+      let run = Partitioned::new(&case, &cuts(seed), &mixed_gtrs()?)?;
+      let Partitioned {
+        graph,
+        names,
+        tree,
+        lengths,
+        ..
+      } = &run;
+      let states = run.states()?;
+      let messages = run.messages(&states);
+      let tree_log_lh = run.summed_dense(&run.newick)?;
+      let mut expected = Scores::new();
+      let mut actual = Scores::new();
+      for edge in graph.get_edges() {
+        let (_, subtree) = graph.edge_endpoints(edge.key())?;
+        let placements = run.placements(&messages, edge.key())?;
+        let pruned = tree.index(&names[subtree])?;
+        let name = &names[subtree];
+        expected.insert(format!("seed {seed}: stay of {name}"), tree_log_lh);
+        actual.insert(format!("seed {seed}: stay of {name}"), placements.stay()?.value());
+        let mut starts = BTreeMap::new();
+        for place in placements.scores(usize::MAX)? {
+          let (_, target_child) = graph.edge_endpoints(place.target)?;
+          let target = tree.index(&names[target_child])?;
+          let key = format!("seed {seed}: {name} -> {}", &names[target_child]);
+          let Lengths { above, below, pendant } = place.lengths;
+          expected.insert(
+            key.clone(),
+            run.summed_dense(&tree.moved_at(pruned, target, above, below, pendant).newick())?,
+          );
+          actual.insert(key.clone(), place.log_lh.value());
+          expected.insert(format!("{key}: split"), tree.nodes[target].length);
+          actual.insert(format!("{key}: split"), above + below);
+          starts.insert(place.target, place.log_lh.value());
+        }
+        for place in placements.fitted(usize::MAX, usize::MAX, usize::MAX)? {
+          let (_, target_child) = graph.edge_endpoints(place.target)?;
+          let target = tree.index(&names[target_child])?;
+          let key = format!("seed {seed}: {name} -> {} fitted", &names[target_child]);
+          let at = |above: f64, below: f64, pendant: f64| tree.moved_at(pruned, target, above, below, pendant).newick();
+          let Lengths { above, below, pendant } = place.lengths;
+          expected.insert(key.clone(), run.summed_dense(&at(above, below, pendant))?);
+          actual.insert(key.clone(), place.log_lh.value());
+          expected.insert(format!("{key} no worse than its start"), 0.0);
+          actual.insert(
+            format!("{key} no worse than its start"),
+            (starts[&place.target] - place.log_lh.value()).max(0.0),
+          );
+          for (arm, length) in [("above", above), ("below", below), ("pendant", pendant)] {
+            for moved in perturbed(length) {
+              let newick = match arm {
+                "above" => at(moved, below, pendant),
+                "below" => at(above, moved, pendant),
+                _ => at(above, below, moved),
+              };
+              let excess = run.summed_dense(&newick)? - place.log_lh.value();
+              if excess > worst_perturbed.0 {
+                worst_perturbed = (excess, format!("{key}, {arm} {length} to {moved}"));
+              }
+            }
+          }
+        }
+        let stay = placements.fitted_stay()?;
+        let shortest = placements.shortest_length();
+        let stayed_at = |arm_lengths: &[f64]| -> Result<String, Report> {
+          let mut stayed = tree.clone();
+          for (arm, &length) in stay.arms.iter().zip(arm_lengths) {
+            for (edge, length) in arm.edge_lengths(length, lengths, shortest) {
+              let (_, child) = graph.edge_endpoints(edge)?;
+              let node = stayed.index(&names[child])?;
+              stayed.nodes[node].length = length;
+            }
+          }
+          Ok(stayed.newick())
+        };
+        let fitted_lengths = stay.arms.iter().map(|arm| arm.length).collect::<Vec<_>>();
+        let key = format!("seed {seed}: fitted stay of {name}");
+        expected.insert(key.clone(), run.summed_dense(&stayed_at(&fitted_lengths)?)?);
+        actual.insert(key.clone(), stay.log_lh.value());
+        expected.insert(format!("{key} no worse than the tree"), 0.0);
+        actual.insert(
+          format!("{key} no worse than the tree"),
+          (tree_log_lh - stay.log_lh.value()).max(0.0),
+        );
+        for (index, arm) in stay.arms.iter().enumerate().filter(|(_, arm)| arm.free) {
+          for moved in perturbed(arm.length) {
+            let mut arm_lengths = fitted_lengths.clone();
+            arm_lengths[index] = moved;
+            let excess = run.summed_dense(&stayed_at(&arm_lengths)?)? - stay.log_lh.value();
+            if excess > worst_perturbed.0 {
+              worst_perturbed = (excess, format!("{key}, arm {index} {} to {moved}", arm.length));
+            }
+          }
+        }
+      }
+      pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-9);
+    }
+    assert!(
+      worst_perturbed.0 <= PERTURBED_TOLERANCE,
+      "a perturbed length scores higher by {}: {}",
+      worst_perturbed.0,
+      worst_perturbed.1
+    );
+    Ok(())
+  }
+
+  /// Under one model, the sites divided into partitions give what the undivided sites give: the summed parsimony split
+  /// and pendant, the summed log-likelihood at those lengths, and fits of the same log-likelihood.
+  #[test]
+  fn test_partitions_under_one_model_score_as_the_undivided_sites() -> Result<(), Report> {
+    for seed in 0..N_PARTITIONED_SEEDS {
+      let case = Case::random(seed)?;
+      let gtr = case.gtr()?;
+      let whole = Partitioned::new(&case, &[0, N_SITES], std::slice::from_ref(&gtr))?;
+      let divided = Partitioned::new(&case, &cuts(seed), &[gtr.clone(), gtr.clone(), gtr])?;
+      let (whole_states, states) = (whole.states()?, divided.states()?);
+      let (whole_messages, messages) = (whole.messages(&whole_states), divided.messages(&states));
+      let mut expected = Scores::new();
+      let mut actual = Scores::new();
+      for edge in whole.graph.get_edges() {
+        let (_, subtree) = whole.graph.edge_endpoints(edge.key())?;
+        let name = &whole.names[subtree];
+        let undivided = whole.placements(&whole_messages, edge.key())?;
+        let parts = divided.placements(&messages, edge.key())?;
+        let key = format!("seed {seed}: {name}");
+        whole.record(&mut expected, &key, &undivided)?;
+        whole.record(&mut actual, &key, &parts)?;
+      }
+      pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-6);
+    }
+    Ok(())
+  }
+
+  /// The filter and the shortlist weigh the summed costs and scores: with slack zero or one, the places within it of
+  /// the cheapest summed cost are scored, and a shortlist of one fits the place of the best summed starting score.
+  #[test]
+  fn test_partitions_filter_and_shortlist_by_the_summed_scores() -> Result<(), Report> {
+    for seed in 0..N_PARTITIONED_SEEDS {
+      let case = Case::random(seed)?;
+      let run = Partitioned::new(&case, &cuts(seed), &mixed_gtrs()?)?;
+      let states = run.states()?;
+      let messages = run.messages(&states);
+      for edge in run.graph.get_edges() {
+        let (_, subtree) = run.graph.edge_endpoints(edge.key())?;
+        let key = format!("seed {seed}: {}", &run.names[subtree]);
+        let placements = run.placements(&messages, edge.key())?;
+        let all = placements.scores(usize::MAX)?;
+        let Some(best) = all.iter().map(|place| place.cost).min() else {
+          continue;
+        };
+        for slack in [0, 1] {
+          let expected = all
+            .iter()
+            .filter(|place| place.cost <= best + slack)
+            .map(|place| place.target)
+            .collect::<BTreeSet<_>>();
+          let actual = placements
+            .scores_within_slack(usize::MAX, slack)?
+            .into_iter()
+            .map(|place| place.target)
+            .collect::<BTreeSet<_>>();
+          assert_eq!(expected, actual, "{key}: the places within slack {slack}");
+        }
+        let best_start = all
+          .iter()
+          .max_by(|a, b| a.log_lh.value().total_cmp(&b.log_lh.value()))
+          .map(|place| place.target);
+        let shortlisted = placements
+          .fitted(usize::MAX, usize::MAX, 1)?
+          .into_iter()
+          .map(|place| place.target)
+          .collect::<Vec<_>>();
+        assert_eq!(
+          best_start.into_iter().collect::<Vec<_>>(),
+          shortlisted,
+          "{key}: the shortlist of one"
+        );
+      }
+    }
+    Ok(())
+  }
+
+  /// A place that no partition prefers alone is the cheapest by the summed cost, and with slack zero the only one the
+  /// filter scores. On a star of background leaves, the subtree `S` shares all its changes of the first partition with
+  /// `A` and one of the second; `B` three of the first and four of the second; `C` all of the second only:
+  ///
+  /// | place | first | second | summed |
+  /// |-------|-------|--------|--------|
+  /// | A     | 0     | 4      | 4      |
+  /// | B     | 2     | 1      | 3      |
+  /// | C     | 5     | 0      | 5      |
+  #[test]
+  fn test_the_filter_keeps_the_place_of_the_cheapest_summed_cost() -> Result<(), Report> {
+    let leaves = ["S", "A", "B", "C", "D", "E", "F", "G", "H"];
+    let newick = format!("({})root;", leaves.iter().map(|leaf| format!("{leaf}:0.1")).join(","));
+    let NwkParse {
+      graph,
+      branch_lengths,
+      names,
+      ..
+    } = nwk_read(newick.as_bytes())?;
+    let seqs = BTreeMap::from(
+      [
+        ("S", "GGGGGAGGGGGA"),
+        ("A", "GGGGGAGAAAAA"),
+        ("B", "GGGAAAGGGGAA"),
+        ("C", "AAAAAAGGGGGA"),
+      ]
+      .map(|(name, seq)| (name.to_owned(), seq.as_bytes().to_vec())),
+    );
+    let seqs = leaves
+      .iter()
+      .map(|&leaf| {
+        let seq = seqs.get(leaf).cloned().unwrap_or_else(|| b"AAAAAAAAAAAA".to_vec());
+        (leaf.to_owned(), seq)
+      })
+      .collect();
+    let case = Case {
+      tree: Tree::from_graph(&graph, &names, &branch_lengths)?,
+      seqs,
+      nonuniform: false,
+    };
+    let run = Partitioned::new(
+      &case,
+      &[0, 6, 12],
+      &[make_nonuniform_gtr()?, jc69(JC69Params::default())?],
+    )?;
+    let states = run.states()?;
+    let messages = run.messages(&states);
+    let pruned = run
+      .graph
+      .get_edges()
+      .map(|edge| edge.key())
+      .find(|&edge| {
+        run
+          .graph
+          .edge_endpoints(edge)
+          .is_ok_and(|(_, child)| &run.names[child] == "S")
+      })
+      .ok_or_else(|| eyre::eyre!("no edge into S"))?;
+    let named = |places: Vec<Placement>| -> Result<BTreeMap<String, usize>, Report> {
+      places
+        .into_iter()
+        .map(|place| {
+          let (_, child) = run.graph.edge_endpoints(place.target)?;
+          Ok((run.names[child].to_owned(), place.cost))
+        })
+        .collect()
+    };
+    let costs = |parts: &[PartitionMessages<'_>]| -> Result<BTreeMap<String, usize>, Report> {
+      named(run.placements(parts, pruned)?.scores(usize::MAX)?)
+    };
+    let mut actual = BTreeMap::new();
+    for (index, part) in messages.iter().enumerate() {
+      for (name, cost) in costs(std::slice::from_ref(part))? {
+        actual.insert(format!("{name} partition {index}"), cost);
+      }
+    }
+    for (name, cost) in costs(&messages)? {
+      actual.insert(format!("{name} summed"), cost);
+    }
+    for (name, cost) in named(run.placements(&messages, pruned)?.scores_within_slack(usize::MAX, 0)?)? {
+      actual.insert(format!("{name} within slack 0"), cost);
+    }
+    let mut expected = BTreeMap::new();
+    for (name, first, second) in [("A", 0, 4), ("B", 2, 1), ("C", 5, 0)] {
+      expected.insert(format!("{name} partition 0"), first);
+      expected.insert(format!("{name} partition 1"), second);
+      expected.insert(format!("{name} summed"), first + second);
+    }
+    for name in ["D", "E", "F", "G", "H"] {
+      expected.insert(format!("{name} partition 0"), 5);
+      expected.insert(format!("{name} partition 1"), 5);
+      expected.insert(format!("{name} summed"), 10);
+    }
+    expected.insert("B within slack 0".to_owned(), 3);
+    assert_eq!(expected, actual);
+    Ok(())
+  }
+
+  /// The order of the partitions changes nothing: the places, their costs, starting lengths and scores, the fitted
+  /// scores and the stays are the same with the partitions reversed and rotated.
+  #[test]
+  fn test_partitions_in_any_order_score_alike() -> Result<(), Report> {
+    for seed in 0..N_PARTITIONED_SEEDS {
+      let case = Case::random(seed)?;
+      let run = Partitioned::new(&case, &cuts(seed), &mixed_gtrs()?)?;
+      let states = run.states()?;
+      let messages = run.messages(&states);
+      let reversed = messages.iter().rev().copied().collect::<Vec<_>>();
+      let rotated = messages
+        .iter()
+        .cycle()
+        .skip(1)
+        .take(messages.len())
+        .copied()
+        .collect::<Vec<_>>();
+      let mut expected = Scores::new();
+      let mut actual = Scores::new();
+      for edge in run.graph.get_edges() {
+        let (_, subtree) = run.graph.edge_endpoints(edge.key())?;
+        let name = &run.names[subtree];
+        for (order, permuted) in [("reversed", &reversed), ("rotated", &rotated)] {
+          let key = format!("seed {seed}: {name} {order}");
+          run.record(&mut expected, &key, &run.placements(&messages, edge.key())?)?;
+          run.record(&mut actual, &key, &run.placements(permuted, edge.key())?)?;
+        }
+      }
+      pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-6);
+    }
+    Ok(())
+  }
+
+  /// Partitions that take different total lengths would propagate a branch length differently, so they make no
+  /// placement.
+  #[test]
+  fn test_partitions_of_different_total_lengths_make_no_placement() -> Result<(), Report> {
+    let case = Case::random(0)?;
+    let gtr = case.gtr()?;
+    let whole = Partitioned::new(&case, &[0, N_SITES], std::slice::from_ref(&gtr))?;
+    let half = Partitioned::new(&case, &[0, N_SITES - 4], &[gtr])?;
+    let (whole_states, half_states) = (whole.states()?, half.states()?);
+    let parts = [whole.messages(&whole_states)[0], half.messages(&half_states)[0]];
+    let pruned = whole
+      .graph
+      .get_edges()
+      .next()
+      .map(|edge| edge.key())
+      .ok_or_else(|| eyre::eyre!("no edge"))?;
+    assert!(whole.placements(&parts, pruned).is_err());
+    Ok(())
+  }
+
+  /// The seeds of the tests of partitions, each cut into three partitions.
+  const N_PARTITIONED_SEEDS: u64 = 16;
+
+  /// Where the sites of a seed are cut into three partitions, each at least four sites long.
+  fn cuts(seed: u64) -> [usize; 4] {
+    let mut rng = get_random_number_generator(seed);
+    let first_cut = rng.random_range(4..N_SITES - 8);
+    [0, first_cut, rng.random_range(first_cut + 4..=N_SITES - 4), N_SITES]
+  }
+
+  /// Three models: non-uniform, JC, and JC at a higher rate.
+  fn mixed_gtrs() -> Result<Vec<GTR>, Report> {
+    Ok(vec![
+      make_nonuniform_gtr()?,
+      jc69(JC69Params::default())?,
+      jc69(JC69Params {
+        mu: Some(2.5),
+        ..JC69Params::default()
+      })?,
+    ])
+  }
+
+  /// A case with its sites cut into partitions, each under its own model and reconstructed on the tree of the case
+  /// with the total length of all.
+  struct Partitioned {
+    total_length: usize,
+    newick: String,
+    graph: Graph,
+    names: NodeNames,
+    tree: Tree,
+    lengths: EdgeMap<f64>,
+    parts: Vec<(String, GTR)>,
+    recons: Vec<SparseReconstruction>,
+  }
+
+  impl Partitioned {
+    fn new(case: &Case, cuts: &[usize], gtrs: &[GTR]) -> Result<Self, Report> {
+      let total_length = cuts.last().copied().unwrap_or(0);
+      let parts = izip!(cuts.iter().tuple_windows(), gtrs)
+        .map(|((&start, &end), gtr)| (case.fasta_of(start, end), gtr.clone()))
+        .collect::<Vec<_>>();
+      let newick = case.tree.newick();
+      let NwkParse {
+        graph,
+        branch_lengths,
+        names,
+        ..
+      } = nwk_read(newick.as_bytes())?;
+      let tree = Tree::from_graph(&graph, &names, &branch_lengths)?;
+      let lengths: EdgeMap<f64> = branch_lengths
+        .iter()
+        .map(|(key, length)| (key, length.unwrap_or(0.0)))
+        .collect();
+      let recons = parts
+        .iter()
+        .map(|(fasta, gtr)| {
+          Ok(
+            run_sparse_marginal_with_total_length(
+              &graph,
+              &branch_lengths,
+              &names,
+              &nuc_records(fasta)?,
+              gtr.clone(),
+              FoldTolerance::EXACT,
+              Some(total_length),
+            )?
+            .1,
+          )
+        })
+        .collect::<Result<Vec<_>, Report>>()?;
+      Ok(Self {
+        total_length,
+        newick,
+        graph,
+        names,
+        tree,
+        lengths,
+        parts,
+        recons,
+      })
+    }
+
+    fn states(&self) -> Result<Vec<PathStates<'_>>, Report> {
+      let schedule = GraphSchedule::new(&self.graph)?;
+      self
+        .recons
+        .iter()
+        .map(|recon| PathStates::new(&recon.partition, &schedule))
+        .collect()
+    }
+
+    fn messages<'s>(&'s self, states: &'s [PathStates<'s>]) -> Vec<PartitionMessages<'s>> {
+      izip!(&self.recons, states)
+        .map(|(recon, states)| PartitionMessages {
+          partition: &recon.partition,
+          states,
+          gtr: &recon.gtr,
+          backward: &recon.edges.backward,
+          forward: &recon.edges.forward,
+        })
+        .collect()
+    }
+
+    fn placements<'s>(
+      &'s self,
+      messages: &[PartitionMessages<'s>],
+      pruned: GraphEdgeKey,
+    ) -> Result<Placements<'s>, Report> {
+      Placements::new(&self.graph, &self.lengths, pruned, messages)
+    }
+
+    /// The dense log-likelihood of the tree, summed over the partitions.
+    fn summed_dense(&self, newick: &str) -> Result<f64, Report> {
+      self
+        .parts
+        .iter()
+        .map(|(fasta, gtr)| dense_with_total_length(newick, fasta, gtr, self.total_length))
+        .sum()
+    }
+
+    /// The places the placements score, their costs, starting lengths and scores, the places within slack zero, the
+    /// fitted scores, and the stay and the fitted stay, under `key`.
+    fn record(&self, scores: &mut Scores, key: &str, placements: &Placements<'_>) -> Result<(), Report> {
+      let target_name = |target| -> Result<&str, Report> {
+        let (_, child) = self.graph.edge_endpoints(target)?;
+        Ok(&self.names[child])
+      };
+      for place in placements.scores(usize::MAX)? {
+        let place_key = format!("{key} -> {}", target_name(place.target)?);
+        let Lengths { above, below, pendant } = place.lengths;
+        scores.insert(format!("{place_key} log_lh"), place.log_lh.value());
+        scores.insert(format!("{place_key} above"), above);
+        scores.insert(format!("{place_key} below"), below);
+        scores.insert(format!("{place_key} pendant"), pendant);
+        scores.insert(format!("{place_key} cost"), place.cost.to_f64_exact());
+      }
+      for place in placements.scores_within_slack(usize::MAX, 0)? {
+        scores.insert(format!("{key} -> {} within slack 0", target_name(place.target)?), 1.0);
+      }
+      for place in placements.fitted(usize::MAX, usize::MAX, usize::MAX)? {
+        let place_key = format!("{key} -> {} fitted", target_name(place.target)?);
+        // Fitted lengths along a flat ridge are barely determined: only the scores are compared.
+        scores.insert(format!("{place_key} log_lh"), place.log_lh.value());
+      }
+      scores.insert(format!("{key} stay"), placements.stay()?.value());
+      scores.insert(format!("{key} fitted stay"), placements.fitted_stay()?.log_lh.value());
+      Ok(())
+    }
+  }
+
   const N_STAR_LEAVES: usize = 1500;
 
   const N_FITTED_SEEDS: u64 = 24;
@@ -407,6 +904,28 @@ mod tests {
     Ok(run_dense_marginal(&graph, &branch_lengths, &names, &nuc_records(fasta)?, gtr.clone())?.0)
   }
 
+  /// The dense log-likelihood of one partition of a run whose partitions have `total_length` sites in all.
+  fn dense_with_total_length(newick: &str, fasta: &str, gtr: &GTR, total_length: usize) -> Result<f64, Report> {
+    let NwkParse {
+      graph,
+      branch_lengths,
+      names,
+      ..
+    } = nwk_read(newick.as_bytes())?;
+    let records = nuc_records(fasta)?;
+    Ok(
+      run_dense_marginal_with_total_length(
+        &graph,
+        &branch_lengths,
+        &names,
+        &records,
+        gtr.clone(),
+        Some(total_length),
+      )?
+      .0,
+    )
+  }
+
   /// A random small tree with sequences evolved along it, then marred by missing data.
   struct Case {
     tree: Tree,
@@ -484,6 +1003,15 @@ mod tests {
         .seqs
         .iter()
         .map(|(name, seq)| format!(">{name}\n{}\n", String::from_utf8_lossy(seq)))
+        .join("")
+    }
+
+    /// The alignment of the sites from `start` to `end`.
+    fn fasta_of(&self, start: usize, end: usize) -> String {
+      self
+        .seqs
+        .iter()
+        .map(|(name, seq)| format!(">{name}\n{}\n", String::from_utf8_lossy(&seq[start..end])))
         .join("")
     }
   }
