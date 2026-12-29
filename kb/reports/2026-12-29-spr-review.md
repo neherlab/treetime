@@ -7,7 +7,7 @@ Reviewed `3e03a8b68` on 2026-12-29, including the [optimizer integration](../pro
 | Priority | Issue | Evidence |
 | --- | --- | --- |
 | H | Handle unary parents (fixed in `8e7cce30e`) | A supported input tree fails with an internal error during SPR. |
-| H | [Require realised gain](../issues/H-spr-realised-gain.md) | A negative threshold admitted repeated losses. The default threshold protects against this case. |
+| H | Require realised gain (fixed in `0602a2931`) | A negative threshold admitted repeated losses. The default threshold protects against this case. |
 | M | [Evaluate the last fit](../issues/M-spr-last-fit.md) | With one iteration, the search starts before any length update takes effect. |
 | M | [Poll cancellation within search](../issues/M-spr-cancellation.md) | A whole search can run between checks. |
 | M | [Reuse shortlist messages](../issues/M-spr-reuse-shortlist-messages.md) | The last two walks rebuild the same paths for the same targets. |
