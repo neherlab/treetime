@@ -57,6 +57,8 @@ Release build of the redesigned sparse passes, 4 threads, one host. Rows count e
 
 </details>
 
+Without the relative limit, an absolute limit of `1e-8` gave the same SPR refinement on ebola and rsv with the search 30 % to 72 % faster, and failed three accuracy tests, among them `test_missing_sibling_outside_odds`: [kb/reports/2026-12-29-fold-tolerance-spr.md](../reports/2026-12-29-fold-tolerance-spr.md). To be revisited.
+
 Folding the messages towards children after propagating them along the child's edge, with a relative limit on the propagated rows, folded 12% to 37% more rows at `1e-4` but spread node log-likelihoods by up to 2.3e-3 on Lassa, and its error grows when branch optimization shortens the edge. It was not adopted.
 
 **Tests:** `test_prop_marginal_dense_sparse_simulated_agree_on_likelihood` compares exact folding with dense to a relative `1e-13`. `..._with_default_folding` requires default folding to stay within `1e-6` of dense in log-likelihood on simulated alignments. That budget checks small simulated cases; it is not a guarantee for arbitrary datasets.
