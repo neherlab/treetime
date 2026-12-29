@@ -129,6 +129,21 @@ impl AppCommand {
   }
 }
 
+pub trait RawConfig: Serialize + DeserializeOwned + Default + JsonSchema + Clone + RawCli {
+  const COMMAND: AppCommand;
+
+  type Args: TryFrom<Self, Error = Report>;
+
+  fn into_args(self) -> Result<Self::Args, Report>;
+
+  fn wrap(args: Self::Args) -> CommandArgs;
+
+  fn into_config(self) -> CommandConfig;
+
+  #[must_use]
+  fn with_cli_only_settings_of(self, cli: &Self) -> Self;
+}
+
 pub enum CommandArgs {
   Timetree(Box<TreetimeTimetreeArgs>),
   Optimize(Box<TreetimeOptimizeArgs>),
@@ -191,21 +206,6 @@ impl CommandArgs {
       Self::Clock(_) | Self::Mugration(_) => &[],
     }
   }
-}
-
-pub trait RawConfig: Serialize + DeserializeOwned + Default + JsonSchema + Clone + RawCli {
-  const COMMAND: AppCommand;
-
-  type Args: TryFrom<Self, Error = Report>;
-
-  fn into_args(self) -> Result<Self::Args, Report>;
-
-  fn wrap(args: Self::Args) -> CommandArgs;
-
-  fn into_config(self) -> CommandConfig;
-
-  #[must_use]
-  fn with_cli_only_settings_of(self, cli: &Self) -> Self;
 }
 
 pub trait RawCli: CommandFactory {}
