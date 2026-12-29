@@ -104,6 +104,7 @@ async function checkTimetreeRun(): Promise<void> {
   const result = await run("timetree", checked);
   const finished = copyOutputs("timetree", result);
   const view = parsed(zRunView, query.runResults(finished));
+
   const compared = {
     command: finished.command,
     config: finished.config,
@@ -245,6 +246,7 @@ async function run(command: WebCommand, checked: CheckConfigResponse): Promise<R
       }),
     ),
   );
+
   const events = received.map((event) => parsed(zJobEvent, event));
 
   const naming = outcome.output_files.filter((file) =>
