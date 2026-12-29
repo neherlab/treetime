@@ -473,10 +473,10 @@ lint-all: _js
 [group("lint")]
 lint-fix: lint-fix-rs lint-fix-ts
 
-# Clippy over all targets; reports the warnings of every crate, then fails if there were any
+# Clippy over all targets, with the `codegen` feature of app-wasm so that the contract generators are linted too; reports the warnings of every crate, then fails if there were any
 [group("lint")]
 lint-rs *args:
-    {{ lint_env }} CARGO_BUILD_WARNINGS=deny cargo clippy --locked --workspace --all-targets --keep-going "$@"
+    {{ lint_env }} CARGO_BUILD_WARNINGS=deny cargo clippy --locked --workspace --all-targets --features=app-wasm/codegen --keep-going "$@"
 
 # Clippy over the WebAssembly back end for the WebAssembly target; reports the warnings of every crate, then fails if there were any
 [group("lint")]
@@ -491,7 +491,7 @@ lint-wasm-mt *args:
 # Apply clippy's machine-applicable fixes; stage your changes first
 [group("lint")]
 lint-fix-rs:
-    {{ lint_env }} cargo clippy --locked --workspace --all-targets --fix --allow-staged
+    {{ lint_env }} cargo clippy --locked --workspace --all-targets --features=app-wasm/codegen --fix --allow-staged
 
 # TypeScript lints (oxlint, type-aware) and the React 19 pin, keep-going
 [group("lint")]
