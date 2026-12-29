@@ -1,7 +1,14 @@
 # Picking SPR moves for a round
 
 > [!NOTE]
-> Proposal, 2026-12-29, revised after review the same day. Nothing here is built yet. It follows [likelihood-spr-refinement.md](likelihood-spr-refinement.md), where scoring a placement (`struct Placements`) and applying moves (`struct MoveBatch`) are built and tested.
+> Proposal, 2026-12-29, revised after review the same day. It follows [likelihood-spr-refinement.md](likelihood-spr-refinement.md), where scoring a placement (`struct Placements`) and applying moves (`struct MoveBatch`) are built and tested.
+>
+> **Status:** sections 1 to 5 are built, test-only, in `rounds.rs`: candidates, footprints, the selector with its rejection counts, acceptance by halving, and rounds that work on copies, so a rejected round leaves the tree untouched. Measured in [2026-12-29-spr-rounds.md](../reports/2026-12-29-spr-rounds.md):
+>
+> - Rounds pass IQ-TREE's likelihood on ebola and rsv.
+> - Compatible moves interact by at most 5e-6 log units.
+> - `min_gain` should be about 1e-3, not 0.1.
+> - The search costs about 100 times the pass and is the next thing to work on.
 
 ## The problem
 
