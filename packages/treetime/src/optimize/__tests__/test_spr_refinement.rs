@@ -129,6 +129,24 @@ mod tests {
     );
   }
 
+  #[rstest::rstest]
+  #[case::internal_unary_node("(((a:0.1):0.1,c:0.1):0.1,((b:0.1,d:0.1):0.1,(e:0.1,f:0.1):0.1):0.1);")]
+  #[case::chain_of_two_unary_nodes("((((a:0.1):0.1):0.1,c:0.1):0.1,((b:0.1,d:0.1):0.1,(e:0.1,f:0.1):0.1):0.1);")]
+  #[case::unary_root("(((a:0.1,c:0.1):0.1,((b:0.1,d:0.1):0.1,(e:0.1,f:0.1):0.1):0.1):0.1);")]
+  #[trace]
+  fn test_spr_refinement_moves_other_subtrees_of_a_tree_with_unary_nodes(#[case] newick: &str) -> Result<(), Report> {
+    let without = helpers::optimize_newick(newick, None)?;
+    let with = helpers::optimize_newick(newick, Some(SprSettings::default()))?;
+
+    let (without_lh, with_lh) = (final_log_lh(&without)?, final_log_lh(&with)?);
+    assert!(
+      with_lh > without_lh + 1.0,
+      "SPR reaches {with_lh}, no better than {without_lh} without it"
+    );
+    assert_eq!(helpers::tip_names(&without), helpers::tip_names(&with));
+    Ok(())
+  }
+
   mod helpers {
     use crate::cancel::NoopCancel;
     use crate::error::OperationError;
@@ -136,9 +154,13 @@ mod tests {
     use crate::optimize::indel::IndelPolicy;
     use crate::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, SprSettings, TopologyOps};
     use crate::optimize::partition_rates::PartitionRates;
-    use crate::optimize::pipeline::{OptimizeOutput, OptimizeParams, run};
+    use crate::optimize::pipeline::{OptimizeInput, OptimizeOutput, OptimizeParams, run};
+    use crate::partition::split::SequenceInput;
     use crate::progress::NoopProgress;
-    use crate::test_utils::{CaseSpec, ModelFamily, graph_clade_keys, optimize_input_alignments};
+    use crate::test_utils::{
+      CaseSpec, ModelFamily, NUC_ALPHABET, complete_sequence_source, graph_clade_keys, nuc_records,
+      optimize_input_alignments,
+    };
     use eyre::Report;
     use itertools::Itertools;
     use std::collections::BTreeSet;
@@ -146,6 +168,7 @@ mod tests {
     use treetime_graph::graph::Graph;
     use treetime_graph::key_map::{EdgeMap, NodeMap};
     use treetime_graph::node_names::NodeNames;
+    use treetime_io::nwk::nwk_read;
     use treetime_primitives::Seq;
     use treetime_simulation::coalescent::{SampleBatch, SimulatedTree};
     use treetime_simulation::evolve::evolve_sequences;
@@ -307,6 +330,50 @@ mod tests {
       let a = graph_clade_keys(graph_a, names_a, &mut ids)?.into_values().collect();
       let b = graph_clade_keys(graph_b, names_b, &mut ids)?.into_values().collect();
       Ok((a, b))
+    }
+
+    const SIX_TIPS: &str = ">a\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTAAAAAAAAAA\n>b\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTAAAAAAAAAA\n>c\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTCCCCCCCCCC\n>d\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTCCCCCCCCCC\n>e\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTGGGGGGGGGG\n>f\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTGGGGGGGGGG\n";
+
+    pub(super) fn optimize_newick(newick: &str, spr: Option<SprSettings>) -> Result<OptimizeOutput, Report> {
+      let parse = nwk_read(newick.as_bytes())?;
+      let source = complete_sequence_source(
+        &parse.graph,
+        &parse.names,
+        nuc_records(SIX_TIPS)?,
+        &NUC_ALPHABET,
+        "aln.fasta",
+      )?;
+      let params = OptimizeParams {
+        dense: Some(false),
+        initial_guess: InitialGuessMode::Auto,
+        reroot_spec: None,
+        loop_settings: OptimizeLoopSettings {
+          max_iter: 2,
+          dp: 0.01,
+          damping: 0.0,
+          opt_method: BranchOptMethod::Brent,
+          indel_policy: IndelPolicy::Exclude,
+          topology_ops: TopologyOps::NONE,
+          partition_rates: PartitionRates::Estimate,
+          spr,
+        },
+      };
+      let input = OptimizeInput {
+        graph: parse.graph,
+        names: parse.names,
+        sequences: SequenceInput::whole_alignments(vec![source], &GtrModel::JC69(JC69Params::default()))?,
+        branch_lengths: parse.branch_lengths,
+        scopes: None,
+      };
+      run(&params, input, &NoopCancel, &NoopProgress, &NoopProgress).map_err(|error| error.into_report())
+    }
+
+    pub(super) fn tip_names(output: &OptimizeOutput) -> BTreeSet<String> {
+      output
+        .graph
+        .get_leaves()
+        .map(|leaf| output.names[leaf.key()].to_owned())
+        .collect()
     }
 
     fn forty_tips() -> Vec<SampleBatch> {

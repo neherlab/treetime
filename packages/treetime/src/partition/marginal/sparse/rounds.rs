@@ -81,6 +81,9 @@ pub(crate) fn candidates(
   let mut found = vec![];
   for edge in graph.get_edges() {
     let pruned = edge.key();
+    if !MoveBatch::prunable(graph, pruned)? {
+      continue;
+    }
     let placements = Placements::new(graph, lengths, pruned, parts)?;
     let fit = FitSettings {
       fit_above: log_lh + settings.min_gain - settings.fit_margin,

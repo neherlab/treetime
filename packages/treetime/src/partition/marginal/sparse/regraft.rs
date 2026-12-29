@@ -126,6 +126,9 @@ impl MoveBatch {
     if graph.get_edge(pruned).is_none() || graph.get_edge(target).is_none() {
       return Ok(false);
     }
+    if !Self::prunable(graph, pruned)? {
+      return Ok(false);
+    }
     let (parent, subtree) = graph.edge_endpoints(pruned)?;
     let (target_parent, _) = graph.edge_endpoints(target)?;
     let rejoined = match site(graph, parent, pruned)? {
@@ -136,6 +139,14 @@ impl MoveBatch {
       Site::Polytomy => vec![],
     };
     Ok(target != pruned && !rejoined.contains(&target) && !below(graph, target_parent, subtree)?)
+  }
+
+  pub(crate) fn prunable(graph: &Graph, pruned: GraphEdgeKey) -> Result<bool, Report> {
+    let (parent, _) = graph.edge_endpoints(pruned)?;
+    let node = graph
+      .get_node(parent)
+      .ok_or_else(|| make_internal_report!("Node {parent} not found"))?;
+    Ok(graph.children_of(node).any(|(_, edge)| edge.key() != pruned))
   }
 
   /// Applies the move to the graph, the branch lengths and every partition. A move that does not apply
