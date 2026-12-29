@@ -134,11 +134,20 @@ mod tests {
         let (_, target_child) = graph.edge_endpoints(place.target)?;
         reached.insert(names[target_child].to_owned());
         let target = tree.index(&names[target_child])?;
-        let rebuilt = moved(target).newick();
+        let rebuilt = tree
+          .moved(pruned, target, place.lengths.above, place.lengths.pendant)
+          .newick();
         let key = format!("{} -> {}: {rebuilt}", &names[subtree], &names[target_child]);
         let expected = dense_of(&rebuilt, fasta, gtr)?;
         checked.expected_gains.insert(key.clone(), expected - dense_log_lh);
         checked.actual_gains.insert(key.clone(), place.log_lh.value() - stay);
+        // The two arms of the split edge add up to its length.
+        checked
+          .expected
+          .insert(format!("split of {key}"), tree.nodes[target].length);
+        checked
+          .actual
+          .insert(format!("split of {key}"), place.lengths.above + place.lengths.below);
         checked.expected.insert(key.clone(), expected);
         checked.actual.insert(key, place.log_lh.value());
       }

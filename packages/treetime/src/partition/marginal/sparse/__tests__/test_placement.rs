@@ -5,7 +5,7 @@ mod tests {
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::placement::{
-    Arm, Frame, Placement, Walk, cross_key, down_changes, outgoing, up_changes, vertex_log_lh,
+    Arm, Frame, Lengths, ParsimonySplit, Placement, Walk, cross_key, down_changes, outgoing, up_changes, vertex_log_lh,
   };
   use crate::partition::marginal::sparse::vertex::FactorSide;
   use crate::test_utils::{make_nonuniform_gtr, nuc_records, run_sparse_marginal_with_fold};
@@ -19,6 +19,7 @@ mod tests {
   use treetime_graph::node_names::NodeNames;
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::{NwkParse, nwk_read};
+  use treetime_primitives::AsciiChar;
   use treetime_utils::interval::range::range_contains;
   use treetime_utils::pretty_assert_map_abs_diff_eq;
 
@@ -351,7 +352,8 @@ mod tests {
         .find(|place| place.target == target)
         .ok_or_else(|| eyre::eyre!("the walk did not reach the edge into {target_name}"))?;
 
-      let expected = fixture(rebuilt, seqs, nonuniform)?.log_lh;
+      let rebuilt = at_lengths(rebuilt, pruned_name, target_name, place.lengths);
+      let expected = fixture(&rebuilt, seqs, nonuniform)?.log_lh;
       pretty_assert_map_abs_diff_eq!(
         BTreeMap::from([(case.to_owned(), expected)]),
         BTreeMap::from([(case.to_owned(), place.log_lh.value())]),
@@ -611,7 +613,8 @@ mod tests {
       .into_iter()
       .find(|place| place.target == target)
       .ok_or_else(|| eyre::eyre!("the walk did not reach the edge into {target_name}"))?;
-    let expected = fixture_named(rebuilt, WIDE_NAMES, WIDE_SEQS, nonuniform)?.log_lh;
+    let rebuilt = at_lengths(rebuilt, pruned_name, target_name, place.lengths);
+    let expected = fixture_named(&rebuilt, WIDE_NAMES, WIDE_SEQS, nonuniform)?.log_lh;
     pretty_assert_map_abs_diff_eq!(
       BTreeMap::from([("log_lh", expected)]),
       BTreeMap::from([("log_lh", place.log_lh.value())]),
@@ -666,7 +669,8 @@ mod tests {
         .into_iter()
         .find(|place| place.target == target)
         .ok_or_else(|| eyre::eyre!("{case}: the walk did not reach the edge into {target_name}"))?;
-      expected.insert(case, fixture_folded(rebuilt, names, seqs, nonuniform, fold)?.log_lh);
+      let rebuilt = at_lengths(rebuilt, pruned_name, target_name, place.lengths);
+      expected.insert(case, fixture_folded(&rebuilt, names, seqs, nonuniform, fold)?.log_lh);
       actual.insert(case, place.log_lh.value());
     }
     pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-9);
@@ -731,6 +735,60 @@ mod tests {
       assert_eq!(expected, outside.difference(&scored).copied().collect(), "{case}");
     }
     Ok(())
+  }
+
+  /// The parsimony split, counted by hand. The keys list where the subtree differs from the near and the far end of
+  /// an edge with four changes, at 1, 5, 7 and 9. At 1 and 5 it differs from the near end only, at 7 from the far end
+  /// only, and at 3 from both; at 9 and 11 it has no data. Of the changes, 1 and 5 go to the near arm, 7 to the far
+  /// arm, and 9 half to each: the near arm takes 2.5 of 4. The pendant takes the one costed site, 3, of the 18 of 20
+  /// sites with data. Without changes, the edge is split at its middle; without data, the pendant keeps its length.
+  #[rstest]
+  #[case::split(&[1, 3, 5, 11], &[3, 7], 4, &[(9, 10), (11, 12)], 18, (0.25, 0.15, 1.0 / 18.0))]
+  #[case::no_changes(&[3], &[3], 0, &[], 20, (0.2, 0.2, 1.0 / 20.0))]
+  #[case::no_data(&[3], &[3], 0, &[(0, 20)], 0, (0.2, 0.2, 0.3))]
+  fn test_the_parsimony_split_puts_each_change_on_its_arm(
+    #[case] near: &[usize],
+    #[case] far: &[usize],
+    #[case] changes: usize,
+    #[case] no_data: &[(usize, usize)],
+    #[case] sites_with_data: usize,
+    #[case] expected: (f64, f64, f64),
+  ) {
+    let key = |positions: &[usize]| {
+      positions
+        .iter()
+        .map(|&pos| {
+          (
+            pos,
+            AsciiChar::from_byte_unchecked(b'A'),
+            AsciiChar::from_byte_unchecked(b'C'),
+          )
+        })
+        .collect::<Vec<_>>()
+    };
+    let (near, far, pendant) =
+      ParsimonySplit::new(&key(near), &key(far), changes, no_data).lengths(0.4, 0.3, sites_with_data);
+    pretty_assert_map_abs_diff_eq!(
+      BTreeMap::from([("near", expected.0), ("far", expected.1), ("pendant", expected.2)]),
+      BTreeMap::from([("near", near), ("far", far), ("pendant", pendant)]),
+      epsilon = 1e-12
+    );
+  }
+
+  /// The rebuilt tree with the lengths a place was scored at: the pruned subtree hangs from `NEW` at the pendant
+  /// length, `NEW` sits at `above` below the parent end of the target edge, and the target at `below` below `NEW`.
+  fn at_lengths(rebuilt: &str, pruned: &str, target: &str, lengths: Lengths) -> String {
+    let mut rebuilt = rebuilt.to_owned();
+    for (name, length) in [
+      (pruned, lengths.pendant),
+      (target, lengths.below),
+      ("NEW", lengths.above),
+    ] {
+      let pattern = regex::Regex::new(&format!(r"([(,)]){name}:[0-9.eE+-]+")).unwrap();
+      assert_eq!(pattern.find_iter(&rebuilt).count(), 1, "{name} in {rebuilt}");
+      rebuilt = pattern.replace(&rebuilt, format!("${{1}}{name}:{length}")).into_owned();
+    }
+    rebuilt
   }
 
   /// Whether `node` is `top` or below it.

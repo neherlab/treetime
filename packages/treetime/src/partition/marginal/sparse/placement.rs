@@ -31,6 +31,7 @@ use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, LogLh};
+use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::make_internal_report;
@@ -300,13 +301,98 @@ pub(crate) struct Walk<'a> {
   pub(crate) pruned: GraphEdgeKey,
 }
 
-/// A place the walk scored: the edge it splits, the log-likelihood of the tree it gives, and the substitutions that
-/// attaching the subtree there costs under parsimony.
+/// A place the walk scored: the edge it splits, the lengths it was scored at, the log-likelihood of the tree it gives,
+/// and the substitutions that attaching the subtree there costs under parsimony.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Placement {
   pub(crate) target: GraphEdgeKey,
+  pub(crate) lengths: Lengths,
   pub(crate) log_lh: LogLh,
   pub(crate) cost: usize,
+}
+
+/// The three lengths at the vertex of an attachment: from the parent end of the split edge, to its child end, and of
+/// the pendant edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Lengths {
+  pub(crate) above: f64,
+  pub(crate) below: f64,
+  pub(crate) pendant: f64,
+}
+
+/// The lengths at which a place is first scored, from the parsimony split of its substitutions. A position where the
+/// subtree differs from the near end of the edge only is a substitution between the near end and the vertex, and one
+/// where it differs from the far end only is one between the vertex and the far end; the other changes of the edge,
+/// where the subtree has no data or differs from both ends, count half on each side. The edge is split in proportion,
+/// at its middle if it has no changes. The pendant takes the substitutions that the attachment costs per site the
+/// subtree has data at, or its own length if it has data at none.
+pub(crate) struct ParsimonySplit {
+  near_only: usize,
+  far_only: usize,
+  changes: usize,
+  cost: usize,
+}
+
+impl ParsimonySplit {
+  pub(crate) fn new(
+    near: &[(usize, AsciiChar, AsciiChar)],
+    far: &[(usize, AsciiChar, AsciiChar)],
+    changes: usize,
+    no_data: &[(usize, usize)],
+  ) -> Self {
+    let (mut i, mut j) = (0, 0);
+    let (mut near_only, mut far_only, mut cost) = (0, 0, 0);
+    while i < near.len() || j < far.len() {
+      let order = match (near.get(i), far.get(j)) {
+        (Some(a), Some(b)) => a.0.cmp(&b.0),
+        (Some(_), None) => Ordering::Less,
+        _ => Ordering::Greater,
+      };
+      let (pos, counter) = match order {
+        Ordering::Less => {
+          i += 1;
+          (near[i - 1].0, &mut near_only)
+        },
+        Ordering::Greater => {
+          j += 1;
+          (far[j - 1].0, &mut far_only)
+        },
+        Ordering::Equal => {
+          i += 1;
+          j += 1;
+          (near[i - 1].0, &mut cost)
+        },
+      };
+      if !range_contains(no_data, pos) {
+        *counter += 1;
+      }
+    }
+    Self {
+      near_only,
+      far_only,
+      changes,
+      cost,
+    }
+  }
+
+  /// The lengths from the near end and to the far end of an edge of `length`, and of the pendant edge.
+  pub(crate) fn lengths(&self, length: f64, own_pendant: f64, sites_with_data: usize) -> (f64, f64, f64) {
+    let near_fraction = if self.changes == 0 {
+      0.5
+    } else {
+      let shared = self
+        .changes
+        .saturating_sub(self.near_only + self.far_only)
+        .to_f64_exact();
+      ((self.near_only.to_f64_exact() + shared / 2.0) / self.changes.to_f64_exact()).clamp(0.0, 1.0)
+    };
+    let pendant = if sites_with_data == 0 {
+      own_pendant
+    } else {
+      self.cost.to_f64_exact() / sites_with_data.to_f64_exact()
+    };
+    (length * near_fraction, length * (1.0 - near_fraction), pendant)
+  }
 }
 
 /// The parsimony cost of attaching the subtree on an edge: the positions where it differs from both ends of the edge,
@@ -400,8 +486,8 @@ struct PlaceCost {
 struct Context<'a> {
   /// The root of the pruned subtree.
   subtree: GraphNodeKey,
-  /// The message of the subtree, propagated along the pendant edge.
-  pendant: SparseSeqDistribution,
+  /// The positions the subtree has data at, which the pendant length is a fraction of.
+  sites_with_data: usize,
   candidates: &'a Candidates,
   /// The edges whose places give back the tree as it is, which are not scored.
   stays: &'a [GraphEdgeKey],
@@ -505,16 +591,13 @@ impl Walk<'_> {
   ) -> Result<Vec<Placement>, Report> {
     let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
     let key = cross_key(&[], up_changes(self.states, subtree));
-    let pruned_back = &self.backward[&self.pruned];
+    let no_data = &self.backward[&self.pruned].child_no_data;
     let context = Context {
       subtree,
-      // Only its key changes along the walk, so the message of the subtree is propagated along the pendant edge once.
-      pendant: propagate_message(
-        self.partition,
-        self.gtr,
-        &pruned_back.msg_to_parent,
-        self.lengths[&self.pruned],
-      ),
+      sites_with_data: self
+        .partition
+        .length
+        .saturating_sub(no_data.iter().map(|(start, end)| end - start).sum()),
       candidates,
       stays: &self.stays()?,
       division_from,
@@ -614,35 +697,44 @@ impl Walk<'_> {
           .collect::<Vec<_>>();
         product(&frame, &factors, None, ProfileSpace::Probability)?
       };
-      let log_lh = if context.candidates.scored(target.edge()) && !context.stays.contains(&target.edge()) {
-        Some(self.attachment_log_lh(&frame, &outside, target, key, context)?)
-      } else {
-        None
-      };
       let (next, back) = self.across(node, target)?;
       // Every message built before the step is keyed through the states of the node the walk reaches.
       let crossed = self.crossed(node, target);
+      let n_changes = crossed.len();
+      let next_key = cross_key(key, crossed.iter().copied());
+      if context.candidates.scored(target.edge()) && !context.stays.contains(&target.edge()) {
+        let no_data = &self.backward[&self.pruned].child_no_data;
+        let split = ParsimonySplit::new(key, &next_key, n_changes, no_data);
+        let (near, far, pendant) = split.lengths(
+          self.lengths[&target.edge()],
+          self.lengths[&self.pruned],
+          context.sites_with_data,
+        );
+        let log_lh = self.attachment_log_lh(&frame, &outside, target, key, context, (near, far, pendant))?;
+        let (above, below) = match target {
+          Step::Down(..) => (near, far),
+          Step::Up(_) => (far, near),
+        };
+        places.push(Placement {
+          target: target.edge(),
+          lengths: Lengths { above, below, pendant },
+          log_lh,
+          cost: split.cost,
+        });
+      }
       let carried = Carried {
         message: outside,
         at: node,
-        key: cross_key(&[], crossed.iter().copied()),
+        key: cross_key(&[], crossed),
       };
-      let next_key = cross_key(key, crossed);
-      if let Some(log_lh) = log_lh {
-        places.push(Placement {
-          target: target.edge(),
-          log_lh,
-          cost: attachment_cost(key, &next_key, &self.backward[&self.pruned].child_no_data),
-        });
-      }
       self.visit(next, Some(back), Some(&carried), &next_key, context, radius - 1, places)?;
     }
     Ok(())
   }
 
-  /// The log-likelihood of the tree with the subtree attached at the middle of the edge of the target: the message
-  /// from the side of the node, the message of the side of the target, and the message of the subtree, at the new
-  /// vertex with the prior.
+  /// The log-likelihood of the tree with the subtree attached on the edge of the target, at the lengths from the node,
+  /// to the far end and of the pendant edge: the message from the side of the node, the message of the side of the
+  /// target, and the message of the subtree, at the new vertex with the prior.
   fn attachment_log_lh(
     &self,
     frame: &Frame<'_>,
@@ -650,8 +742,8 @@ impl Walk<'_> {
     target: Step,
     key: &[(usize, AsciiChar, AsciiChar)],
     context: &Context<'_>,
+    (near, far, pendant): (f64, f64, f64),
   ) -> Result<LogLh, Report> {
-    let half = self.lengths[&target.edge()] / 2.0;
     let outside = Arm {
       message: outside,
       side: FactorSide::Remote {
@@ -659,16 +751,19 @@ impl Walk<'_> {
         no_data: &[],
         gaps: &self.partition.obs_nodes[&frame.key].ranges.gaps,
       },
-      length: half,
+      length: near,
     }
     .propagate(self.partition, self.gtr);
-    let beyond = self.fitted_arm(target, 0.5).propagate(self.partition, self.gtr);
+    let mut beyond = self.fitted_arm(target, 1.0);
+    beyond.length = far;
+    let beyond = beyond.propagate(self.partition, self.gtr);
     let pruned_back = &self.backward[&self.pruned];
+    let subtree = propagate_message(self.partition, self.gtr, &pruned_back.msg_to_parent, pendant);
     let factors = [
       outside.factor(),
       beyond.factor(),
       VertexFactor::new(
-        &context.pendant,
+        &subtree,
         FactorSide::Remote {
           key,
           no_data: &pruned_back.child_no_data,
