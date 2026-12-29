@@ -8,11 +8,6 @@ use ordered_float::OrderedFloat;
 use treetime_utils::fmt::float::float_to_significant_digits;
 use treetime_utils::iterator::mean_by_key::MeanByKey;
 
-pub(crate) struct MetricCategory {
-  pub(crate) name: &'static str,
-  pub(crate) rows: Vec<(&'static str, String)>,
-}
-
 pub(crate) fn algorithm_metric_categories<T: TestCase>(
   summary: &AlgorithmSummary,
   results: &[&TestResult<T>],
@@ -175,6 +170,11 @@ pub(crate) fn algorithm_metric_categories<T: TestCase>(
       ],
     },
   ])
+}
+
+pub(crate) struct MetricCategory {
+  pub(crate) name: &'static str,
+  pub(crate) rows: Vec<(&'static str, String)>,
 }
 
 fn sig(value: f64) -> String {

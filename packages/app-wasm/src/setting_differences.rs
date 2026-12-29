@@ -42,57 +42,6 @@ pub fn setting_differences(first: &ComparedRun, second: &ComparedRun) -> Result<
   )
 }
 
-/// A run to compare with another.
-#[derive(Clone, Debug, JsonSchema, Deserialize)]
-#[schemars(deny_unknown_fields)]
-#[deser(deny_unknown_fields)]
-pub struct ComparedRun {
-  /// Command of the run.
-  pub command: WebCommand,
-  /// Effective configuration of the run, as the config check returned it.
-  pub config: SparseConfig,
-  /// Id of each input file of the run, by the path that the configuration names the file with. The page gives each
-  /// attached file an id, and a run that reuses the file keeps its id, so two files with the same id are one
-  /// attachment; a file attached again gets a new id, also when its bytes are the same.
-  pub inputs: BTreeMap<String, String>,
-  /// Key of the run among its duplicates: runs with the same command, effective configuration, and input file ids
-  /// have the same key.
-  pub duplicate_key: String,
-  /// Folder that holds the output files of the run, at their paths relative to the working folder of the run; absent
-  /// for a run that did not finish.
-  pub folder: Option<PathBuf>,
-}
-
-/// A setting whose value differs between two runs.
-#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize)]
-#[deser(skip_serializing_optionals)]
-#[schemars(transform = skip_serializing_optionals)]
-#[schemars(tag = "kind", rename_all = "kebab-case")]
-#[deser(tag = "kind", rename_all = "kebab-case")]
-pub enum SettingDifference {
-  /// A value that controls the analysis.
-  Setting {
-    /// Key path of the setting joined with `.`.
-    key: String,
-    /// Value in the first run; absent when the first run does not set the setting.
-    first: Option<JsonValue>,
-    /// Value in the second run; absent when the second run does not set the setting.
-    second: Option<JsonValue>,
-  },
-  /// Input files, which differ in their paths, their attachments, or both.
-  Input {
-    /// Key path of the setting that names the files.
-    key: String,
-    /// Paths of the files the first run read.
-    first: Vec<PathBuf>,
-    /// Paths of the files the second run read.
-    second: Vec<PathBuf>,
-    /// Whether both runs read the same attached files; a file attached again counts as another file, also when its
-    /// bytes are the same.
-    same_content: bool,
-  },
-}
-
 fn setting_difference(spec: &SettingSpec, first: &ComparedRun, second: &ComparedRun) -> Option<SettingDifference> {
   let first_value = setting_value(&first.config, spec);
   let second_value = setting_value(&second.config, spec);
@@ -125,6 +74,36 @@ fn input_difference(spec: &SettingSpec, first: &RunInputs, second: &RunInputs) -
     second: second.paths.iter().map(PathBuf::from).collect(),
     same_content,
   })
+}
+
+/// A setting whose value differs between two runs.
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize)]
+#[deser(skip_serializing_optionals)]
+#[schemars(transform = skip_serializing_optionals)]
+#[schemars(tag = "kind", rename_all = "kebab-case")]
+#[deser(tag = "kind", rename_all = "kebab-case")]
+pub enum SettingDifference {
+  /// A value that controls the analysis.
+  Setting {
+    /// Key path of the setting joined with `.`.
+    key: String,
+    /// Value in the first run; absent when the first run does not set the setting.
+    first: Option<JsonValue>,
+    /// Value in the second run; absent when the second run does not set the setting.
+    second: Option<JsonValue>,
+  },
+  /// Input files, which differ in their paths, their attachments, or both.
+  Input {
+    /// Key path of the setting that names the files.
+    key: String,
+    /// Paths of the files the first run read.
+    first: Vec<PathBuf>,
+    /// Paths of the files the second run read.
+    second: Vec<PathBuf>,
+    /// Whether both runs read the same attached files; a file attached again counts as another file, also when its
+    /// bytes are the same.
+    same_content: bool,
+  },
 }
 
 struct RunInputs<'a> {
@@ -177,4 +156,25 @@ fn template_files(run: &ComparedRun, inputs: &[InputPath], template: &str) -> Ve
     .filter(|path| !named.contains(path.as_str()) && PathPlaceholder::Cds.value_in(template, path).is_some())
     .cloned()
     .collect()
+}
+
+/// A run to compare with another.
+#[derive(Clone, Debug, JsonSchema, Deserialize)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
+pub struct ComparedRun {
+  /// Command of the run.
+  pub command: WebCommand,
+  /// Effective configuration of the run, as the config check returned it.
+  pub config: SparseConfig,
+  /// Id of each input file of the run, by the path that the configuration names the file with. The page gives each
+  /// attached file an id, and a run that reuses the file keeps its id, so two files with the same id are one
+  /// attachment; a file attached again gets a new id, also when its bytes are the same.
+  pub inputs: BTreeMap<String, String>,
+  /// Key of the run among its duplicates: runs with the same command, effective configuration, and input file ids
+  /// have the same key.
+  pub duplicate_key: String,
+  /// Folder that holds the output files of the run, at their paths relative to the working folder of the run; absent
+  /// for a run that did not finish.
+  pub folder: Option<PathBuf>,
 }

@@ -69,13 +69,6 @@ pub fn run(
   })
 }
 
-pub struct ClockInput {
-  pub graph: Graph,
-  pub names: NodeNames,
-  pub dates: NodeMap<DateConstraint>,
-  pub branch_lengths: EdgeMap<Option<f64>>,
-}
-
 #[derive(Debug)]
 pub struct ClockOutput {
   pub graph: Graph,
@@ -289,6 +282,13 @@ fn reroot_and_fit(
     },
     log,
   )
+}
+
+pub struct ClockInput {
+  pub graph: Graph,
+  pub names: NodeNames,
+  pub dates: NodeMap<DateConstraint>,
+  pub branch_lengths: EdgeMap<Option<f64>>,
 }
 
 pub struct ClockParams {

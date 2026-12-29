@@ -239,17 +239,6 @@ impl TryFrom<&ClockSet> for ClockRegression {
   }
 }
 
-fn checked_intercept(clock_set: &ClockSet, clock_rate: f64) -> Result<f64, Report> {
-  let intercept = clock_set.intercept(clock_rate);
-  if !clock_rate.is_finite() || !intercept.is_finite() {
-    return Err(input_error(format!(
-      "The root-to-tip regression is not finite (rate {clock_rate}, intercept {intercept}): check the sampling \
-       dates and the branch lengths for values out of range"
-    )));
-  }
-  Ok(intercept)
-}
-
 #[expect(
   clippy::same_name_method,
   reason = "the inherent accessor and the trait method return the same field"
@@ -270,6 +259,17 @@ impl ClockRegression {
   pub(crate) fn r_squared(&self) -> f64 {
     r_squared(self.r_val)
   }
+}
+
+fn checked_intercept(clock_set: &ClockSet, clock_rate: f64) -> Result<f64, Report> {
+  let intercept = clock_set.intercept(clock_rate);
+  if !clock_rate.is_finite() || !intercept.is_finite() {
+    return Err(input_error(format!(
+      "The root-to-tip regression is not finite (rate {clock_rate}, intercept {intercept}): check the sampling \
+       dates and the branch lengths for values out of range"
+    )));
+  }
+  Ok(intercept)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -291,6 +291,13 @@ pub struct CheckInputsRequest {
   pub config: SparseConfig,
 }
 
+pub fn input_check_keys() -> Result<Vec<String>, Report> {
+  match to_json_value(&InputSettings::default())? {
+    Value::Object(settings) => Ok(settings.into_iter().map(|(key, _)| key).collect()),
+    other => make_error!("the input settings serialize to {other} in place of an object"),
+  }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[deser(default)]
 struct InputSettings {
@@ -306,13 +313,6 @@ struct InputSettings {
   date_format: Option<String>,
   translations: Option<String>,
   cds_selection: Vec<String>,
-}
-
-pub fn input_check_keys() -> Result<Vec<String>, Report> {
-  match to_json_value(&InputSettings::default())? {
-    Value::Object(settings) => Ok(settings.into_iter().map(|(key, _)| key).collect()),
-    other => make_error!("the input settings serialize to {other} in place of an object"),
-  }
 }
 
 impl InputSettings {

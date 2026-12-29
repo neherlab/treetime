@@ -23,6 +23,14 @@ use treetime_io::auspice_types::AuspiceTree;
 use treetime_utils::io::json::json_read_file;
 use util_augur_node_data_json::AugurNodeDataJsonRefine;
 
+pub fn run_files(run: &FinishedRun) -> Result<RunFiles, Report> {
+  let config = config_from_settings(run.command, &Value::Object(run.config.0.clone()))?;
+  let args = config.args()?;
+  let output_files = written_files(&args, &run.folder)
+    .wrap_err_with(|| format!("When listing the output files of a `{}` run", run.command))?;
+  Ok(RunFiles { config, output_files })
+}
+
 /// A finished run, with its output files in a folder.
 #[derive(Clone, Debug, JsonSchema, Deserialize)]
 #[schemars(deny_unknown_fields)]
@@ -34,14 +42,6 @@ pub struct FinishedRun {
   pub config: SparseConfig,
   /// Folder that holds the output files of the run, at their paths relative to the working folder of the run.
   pub folder: PathBuf,
-}
-
-pub fn run_files(run: &FinishedRun) -> Result<RunFiles, Report> {
-  let config = config_from_settings(run.command, &Value::Object(run.config.0.clone()))?;
-  let args = config.args()?;
-  let output_files = written_files(&args, &run.folder)
-    .wrap_err_with(|| format!("When listing the output files of a `{}` run", run.command))?;
-  Ok(RunFiles { config, output_files })
 }
 
 pub struct RunFiles {

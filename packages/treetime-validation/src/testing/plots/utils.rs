@@ -19,19 +19,6 @@ pub(crate) fn combined_range(arrays: &[&Array1<f64>]) -> (f64, f64) {
     .map_or((0.0, 1.0), |(min, max)| (*min, *max))
 }
 
-pub(crate) fn expand_range(min_value: f64, max_value: f64) -> (f64, f64) {
-  if !min_value.is_finite() || !max_value.is_finite() {
-    return (-1.0, 1.0);
-  }
-  if max_value <= min_value {
-    let base = if min_value.abs() > 1.0 { min_value.abs() } else { 1.0 };
-    return (min_value - base, max_value + base);
-  }
-  let span = max_value - min_value;
-  let padding = if span * 0.05 < 1e-9 { 1e-9 } else { span * 0.05 };
-  (min_value - padding, max_value + padding)
-}
-
 const TOLERANCE_LABELS: [&str; 3] = ["Strict", "Moderate", "Loose"];
 
 pub(crate) fn tolerance_label(value: f64) -> String {
@@ -41,8 +28,6 @@ pub(crate) fn tolerance_label(value: f64) -> String {
     _ => format!("{value:.1}"),
   }
 }
-
-pub(crate) type Panel<'a, 'b> = ChartContext<'a, SVGBackend<'b>, Cartesian2d<RangedCoordf64, RangedCoordf64>>;
 
 pub(crate) fn panel<'a, 'b>(
   area: &'a DrawingArea<SVGBackend<'b>, Shift>,
@@ -68,9 +53,24 @@ pub(crate) fn draw_zero_line(chart: &mut Panel<'_, '_>, (x_min, x_max): (f64, f6
   Ok(())
 }
 
+pub(crate) type Panel<'a, 'b> = ChartContext<'a, SVGBackend<'b>, Cartesian2d<RangedCoordf64, RangedCoordf64>>;
+
 pub(crate) fn padded_x_range(x: &Array1<f64>) -> (f64, f64) {
   let (min, max) = min_max(x);
   expand_range(min, max)
+}
+
+pub(crate) fn expand_range(min_value: f64, max_value: f64) -> (f64, f64) {
+  if !min_value.is_finite() || !max_value.is_finite() {
+    return (-1.0, 1.0);
+  }
+  if max_value <= min_value {
+    let base = if min_value.abs() > 1.0 { min_value.abs() } else { 1.0 };
+    return (min_value - base, max_value + base);
+  }
+  let span = max_value - min_value;
+  let padding = if span * 0.05 < 1e-9 { 1e-9 } else { span * 0.05 };
+  (min_value - padding, max_value + padding)
 }
 
 pub(crate) fn min_max(values: &Array1<f64>) -> (f64, f64) {
@@ -88,10 +88,10 @@ pub(crate) fn finite_max_from_zero(values: &Array1<f64>) -> f64 {
   values.iter().copied().filter(|v| v.is_finite()).fold(0.0, f64::max)
 }
 
-pub(crate) fn points<'a>(x: &'a Array1<f64>, y: &'a Array1<f64>) -> impl Iterator<Item = (f64, f64)> + 'a {
-  izip!(x, y).map(|(&x, &y)| (x, y))
-}
-
 pub(crate) fn finite_points<'a>(x: &'a Array1<f64>, y: &'a Array1<f64>) -> impl Iterator<Item = (f64, f64)> + 'a {
   points(x, y).filter(|(_, y)| y.is_finite())
+}
+
+pub(crate) fn points<'a>(x: &'a Array1<f64>, y: &'a Array1<f64>) -> impl Iterator<Item = (f64, f64)> + 'a {
+  izip!(x, y).map(|(&x, &y)| (x, y))
 }

@@ -61,25 +61,6 @@ pub fn parse_date_range(date_range_str: &str, options: &DateParserOptions) -> Re
   Ok(Some(DateRange::new(begin?, end?)))
 }
 
-pub fn parse_date_with_format(
-  date_str: impl AsRef<str>,
-  format: impl AsRef<str>,
-  options: &DateParserOptions,
-) -> Result<DateTime<Utc>, Report> {
-  let date_str = date_str.as_ref();
-  let format = format.as_ref();
-  let naive_date = NaiveDate::parse_from_str(date_str, format)
-    .wrap_err_with(|| format!("When parsing date '{date_str}' using format '{format}'"))?;
-  let time = match options.default_time_of_day {
-    TimeOfDay::Dawn => NaiveTime::MIN,
-    TimeOfDay::Noon => NOON,
-    TimeOfDay::Dusk => LAST_NANOSECOND,
-    TimeOfDay::Custom(time) => time,
-    TimeOfDay::CustomFn(func) => func(&naive_date),
-  };
-  Ok(Utc.from_utc_datetime(&naive_date.and_time(time)))
-}
-
 static BUILT_IN_DATE_FORMATS: LazyLock<Vec<BuiltInDateFormat>> = LazyLock::new(create_built_in_date_formats);
 
 #[expect(
@@ -198,4 +179,23 @@ struct DateRangeParts<'a> {
   begin: &'a str,
   between: &'a str,
   end: &'a str,
+}
+
+pub fn parse_date_with_format(
+  date_str: impl AsRef<str>,
+  format: impl AsRef<str>,
+  options: &DateParserOptions,
+) -> Result<DateTime<Utc>, Report> {
+  let date_str = date_str.as_ref();
+  let format = format.as_ref();
+  let naive_date = NaiveDate::parse_from_str(date_str, format)
+    .wrap_err_with(|| format!("When parsing date '{date_str}' using format '{format}'"))?;
+  let time = match options.default_time_of_day {
+    TimeOfDay::Dawn => NaiveTime::MIN,
+    TimeOfDay::Noon => NOON,
+    TimeOfDay::Dusk => LAST_NANOSECOND,
+    TimeOfDay::Custom(time) => time,
+    TimeOfDay::CustomFn(func) => func(&naive_date),
+  };
+  Ok(Utc.from_utc_datetime(&naive_date.and_time(time)))
 }

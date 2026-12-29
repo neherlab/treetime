@@ -76,6 +76,17 @@ fn ensure_finite_numbers(value: &deser_value::Value) -> Result<(), Report> {
   }
 }
 
+fn yaml_error(error: Error) -> Report {
+  if error.attachment::<TooDeep>().is_none() {
+    return Report::new(error);
+  }
+  let location = error
+    .line()
+    .zip(error.column())
+    .map_or_else(String::new, |(line, column)| format!(" at line {line} column {column}"));
+  make_report!("the data nests deeper than {MAX_NESTING_DEPTH} levels of lists and mappings{location}")
+}
+
 #[derive(Default)]
 struct NestingLimit {
   depth: usize,
@@ -122,17 +133,6 @@ impl Layer for PlainBooleanWords {
       _ => next.emit(event),
     }
   }
-}
-
-fn yaml_error(error: Error) -> Report {
-  if error.attachment::<TooDeep>().is_none() {
-    return Report::new(error);
-  }
-  let location = error
-    .line()
-    .zip(error.column())
-    .map_or_else(String::new, |(line, column)| format!(" at line {line} column {column}"));
-  make_report!("the data nests deeper than {MAX_NESTING_DEPTH} levels of lists and mappings{location}")
 }
 
 fn boolean_word(text: &str) -> Option<bool> {

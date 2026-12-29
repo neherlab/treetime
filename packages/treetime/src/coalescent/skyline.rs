@@ -161,12 +161,6 @@ pub enum FitOutcome {
   Unfinished,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct TcBand {
-  pub lower: Array1<f64>,
-  pub upper: Array1<f64>,
-}
-
 fn equal_width_boundaries(t_min: f64, t_max: f64, n_seg: usize) -> Vec<f64> {
   let n_seg = n_seg.max(1);
   let mut boundaries: Vec<f64> = (0..=n_seg)
@@ -324,6 +318,12 @@ fn skyline_confidence_band(hessian: &Tridiagonal<f64>, n_std: f64, tc_values: &A
     lower: tc_values / &band_factors,
     upper: tc_values * &band_factors,
   })
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TcBand {
+  pub lower: Array1<f64>,
+  pub upper: Array1<f64>,
 }
 
 pub(crate) fn marginal_log_tc_variances(hessian: &Tridiagonal<f64>) -> Result<Array1<f64>, Report> {

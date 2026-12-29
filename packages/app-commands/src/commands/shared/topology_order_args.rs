@@ -18,41 +18,6 @@ use treetime_io::nwk::NewickDialect;
 use treetime_io::tree::tree_read_file;
 use treetime_schema::{schema_defaults, skip_serializing_optionals};
 
-#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Args)]
-#[deser(skip_serializing_optionals)]
-#[schemars(transform = skip_serializing_optionals)]
-#[schemars(default, deny_unknown_fields)]
-#[schemars(transform = schema_defaults::<Self>)]
-#[deser(default, deny_unknown_fields)]
-pub struct TopologyOrderArgs {
-  /// Canonical topology ordering preset.
-  #[clap(long, hide_short_help = true, value_enum, help_heading = "Tree ordering")]
-  pub topology_order: Option<TopologyOrderArg>,
-
-  /// Tree whose leaf order sets the target order
-  ///
-  /// Used by `--topology-order target-order` and `target-order-reverse`. Without this flag and `--topology-order-list`,
-  /// the leaf order of the input tree is the target order. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a
-  /// compressed file.
-  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, value_name = "FILE", conflicts_with = "topology_order_list", help_heading = "Tree ordering")]
-  #[schemars(extend("x-path" = "input"))]
-  pub topology_order_tree: Option<PathBuf>,
-
-  /// File with leaf names in the target order, one name per line
-  ///
-  /// Used by `--topology-order target-order` and `target-order-reverse`. Without this flag and `--topology-order-tree`,
-  /// the leaf order of the input tree is the target order. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a
-  /// compressed file.
-  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, value_name = "FILE", help_heading = "Tree ordering")]
-  #[schemars(extend("x-path" = "input"))]
-  pub topology_order_list: Option<PathBuf>,
-
-  /// Aggregate used to map a subtree to a target-order position.
-  #[clap(long, hide_short_help = true, value_enum, default_value_t = TopologyOrderTargetAggregateArg::default(), help_heading = "Tree ordering")]
-  #[default(TopologyOrderTargetAggregateArg::Mean)]
-  pub topology_order_aggregate: TopologyOrderTargetAggregateArg,
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct TopologyOrder {
   preset: TopologyOrderPreset,
@@ -162,6 +127,41 @@ impl TryFrom<TopologyOrderArgs> for TopologyOrder {
       topology_order_aggregate,
     )
   }
+}
+
+#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Args)]
+#[deser(skip_serializing_optionals)]
+#[schemars(transform = skip_serializing_optionals)]
+#[schemars(default, deny_unknown_fields)]
+#[schemars(transform = schema_defaults::<Self>)]
+#[deser(default, deny_unknown_fields)]
+pub struct TopologyOrderArgs {
+  /// Canonical topology ordering preset.
+  #[clap(long, hide_short_help = true, value_enum, help_heading = "Tree ordering")]
+  pub topology_order: Option<TopologyOrderArg>,
+
+  /// Tree whose leaf order sets the target order
+  ///
+  /// Used by `--topology-order target-order` and `target-order-reverse`. Without this flag and `--topology-order-list`,
+  /// the leaf order of the input tree is the target order. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a
+  /// compressed file.
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, value_name = "FILE", conflicts_with = "topology_order_list", help_heading = "Tree ordering")]
+  #[schemars(extend("x-path" = "input"))]
+  pub topology_order_tree: Option<PathBuf>,
+
+  /// File with leaf names in the target order, one name per line
+  ///
+  /// Used by `--topology-order target-order` and `target-order-reverse`. Without this flag and `--topology-order-tree`,
+  /// the leaf order of the input tree is the target order. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a
+  /// compressed file.
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, value_name = "FILE", help_heading = "Tree ordering")]
+  #[schemars(extend("x-path" = "input"))]
+  pub topology_order_list: Option<PathBuf>,
+
+  /// Aggregate used to map a subtree to a target-order position.
+  #[clap(long, hide_short_help = true, value_enum, default_value_t = TopologyOrderTargetAggregateArg::default(), help_heading = "Tree ordering")]
+  #[default(TopologyOrderTargetAggregateArg::Mean)]
+  pub topology_order_aggregate: TopologyOrderTargetAggregateArg,
 }
 
 #[derive(Debug, Clone)]

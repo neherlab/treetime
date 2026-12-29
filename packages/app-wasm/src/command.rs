@@ -71,11 +71,6 @@ pub fn prepare_document(
   }
 }
 
-pub struct PreparedCommand {
-  pub config: Map<String, Value>,
-  pub args: CommandArgs,
-}
-
 pub fn run_command(
   args: &CommandArgs,
   folder: &Path,
@@ -132,15 +127,6 @@ pub struct OutputFile {
   pub alignment: Option<OutputAlignment>,
 }
 
-/// The alignment file of an output written once per alignment file.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, JsonSchema, Serialize, Deserialize)]
-pub struct OutputAlignment {
-  /// Alignment number: the position of the file in the alignment setting, starting at 1.
-  pub number: usize,
-  /// Path of the alignment file.
-  pub path: PathBuf,
-}
-
 fn prepare<R: WebConfig>(
   command: WebCommand,
   source: &ConfigSource,
@@ -172,6 +158,11 @@ fn prepare<R: WebConfig>(
     config,
     args: R::wrap(R::Args::try_from(raw)?),
   })
+}
+
+pub struct PreparedCommand {
+  pub config: Map<String, Value>,
+  pub args: CommandArgs,
 }
 
 trait WebConfig: RawConfig {
@@ -231,11 +222,6 @@ fn missing_outputs<R: RawConfig>(raw: &R, required: &[OutputSelection]) -> Resul
       .copied()
       .collect(),
   )
-}
-
-fn planned_outputs<R: RawConfig>(raw: &R) -> Result<BTreeSet<OutputSelection>, Report> {
-  let args = R::wrap(R::Args::try_from(raw.clone())?);
-  Ok(args.resolve_outputs()?.paths_by_selection().into_keys().collect())
 }
 
 fn with_outputs<S: Copy + PartialEq + Into<OutputSelection> + IntoEnumIterator>(
@@ -299,6 +285,11 @@ fn undrawn_output_diagnostics<R: RawConfig>(
   )
 }
 
+fn planned_outputs<R: RawConfig>(raw: &R) -> Result<BTreeSet<OutputSelection>, Report> {
+  let args = R::wrap(R::Args::try_from(raw.clone())?);
+  Ok(args.resolve_outputs()?.paths_by_selection().into_keys().collect())
+}
+
 fn module_draws(selection: OutputSelection) -> bool {
   selection.file_format() != FileFormat::Chart
 }
@@ -357,6 +348,15 @@ fn alignments_by_path(outputs: &ResolvedOutputs, alignments: &[PathBuf]) -> BTre
       trees.chain(files).map(move |path| (path, alignment.clone()))
     })
     .collect()
+}
+
+/// The alignment file of an output written once per alignment file.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, JsonSchema, Serialize, Deserialize)]
+pub struct OutputAlignment {
+  /// Alignment number: the position of the file in the alignment setting, starting at 1.
+  pub number: usize,
+  /// Path of the alignment file.
+  pub path: PathBuf,
 }
 
 fn existing_files(folder: &Path, planned: &Path) -> Result<Vec<PathBuf>, Report> {

@@ -144,12 +144,6 @@ pub(crate) fn group_datasets<'a>(paths: impl IntoIterator<Item = &'a str>) -> Ve
     .collect()
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct DatasetFiles {
-  pub name: String,
-  pub files: Vec<String>,
-}
-
 pub(crate) fn example_configs<'a>(
   paths: impl IntoIterator<Item = &'a str>,
   mut read: impl FnMut(&str) -> Result<String, Report>,
@@ -186,14 +180,6 @@ pub(crate) fn parse_example_config(path: &str, content: &str, commands: &[&str])
     title: title.to_owned(),
     content: content.to_owned(),
   })
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ExampleFile {
-  pub path: String,
-  pub command: String,
-  pub title: String,
-  pub content: String,
 }
 
 fn indexed_dataset(dataset: &DatasetFiles) -> IndexedDataset {
@@ -256,6 +242,14 @@ fn indexed_pipeline(
   })
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ExampleFile {
+  pub path: String,
+  pub command: String,
+  pub title: String,
+  pub content: String,
+}
+
 fn dataset_inputs(dataset: &DatasetFiles) -> impl Iterator<Item = (InputKind, &String)> {
   DATASET_INPUTS.iter().filter_map(move |(kind, names)| {
     names
@@ -268,6 +262,12 @@ fn dataset_inputs(dataset: &DatasetFiles) -> impl Iterator<Item = (InputKind, &S
       })
       .map(|file| (*kind, file))
   })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DatasetFiles {
+  pub name: String,
+  pub files: Vec<String>,
 }
 
 fn is_data_path(path: &str) -> bool {
@@ -342,18 +342,6 @@ fn config_inputs(
     .try_collect()
 }
 
-struct ConfigInput {
-  path: String,
-  pointer: String,
-  offset: usize,
-  length: usize,
-}
-
-struct NamedInput {
-  input: ConfigInput,
-  name: String,
-}
-
 fn shared_depth<'a>(folders: impl Iterator<Item = &'a str>) -> usize {
   folders
     .map(|folder| folder.split('/').filter(|part| !part.is_empty()).collect_vec())
@@ -392,6 +380,18 @@ fn with_logical_names(command: AppCommand, path: &str, content: &str, named: &[N
     }
   }
   Ok(text)
+}
+
+struct NamedInput {
+  input: ConfigInput,
+  name: String,
+}
+
+struct ConfigInput {
+  path: String,
+  pointer: String,
+  offset: usize,
+  length: usize,
 }
 
 fn scalar_range(content: &str, offset: usize, length: usize) -> Option<Range<usize>> {

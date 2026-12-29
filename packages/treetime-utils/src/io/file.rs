@@ -3,7 +3,7 @@ use crate::io::fs::ensure_dir;
 use derive_more::{Display, Error};
 use eyre::{Report, WrapErr};
 use log::info;
-use std::error::Error as StdError;
+use std::error;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Write, stdin, stdout};
 use std::path::{Path, PathBuf};
@@ -32,7 +32,7 @@ pub fn file_read_error(filepath: impl AsRef<Path>, report: Report) -> Report {
 pub struct FileReadError {
   path: PathBuf,
   #[error(source)]
-  source: Box<dyn StdError + Send + Sync>,
+  source: Box<dyn error::Error + Send + Sync>,
 }
 
 pub fn open_file_or_stdin(filepath: impl AsRef<Path>) -> Result<BufReader<Decompressor<'static>>, Report> {

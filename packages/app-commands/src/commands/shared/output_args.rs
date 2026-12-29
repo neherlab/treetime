@@ -203,104 +203,6 @@ command_outputs!(
   }
 );
 
-/// Output folder, Newick node comments and tree outputs, shared by every analysis command.
-#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Args)]
-#[deser(skip_serializing_optionals)]
-#[schemars(transform = skip_serializing_optionals)]
-#[schemars(default, deny_unknown_fields)]
-#[schemars(transform = schema_defaults::<Self>)]
-#[deser(default, deny_unknown_fields)]
-pub struct OutputCoreArgs {
-  /// Folder that receives the default outputs of the command
-  ///
-  /// Writes the default outputs of the command as `<dir>/<command>.<ext>`. `--output-selection` restricts the outputs
-  /// that the folder receives. The per-file flags (`--output-*`) override or supplement the files of the folder.
-  ///
-  /// An output that the run has no data for is skipped without a message, for example the substitution model of a run
-  /// that fits none. A per-file flag for such an output fails.
-  ///
-  /// Every output path follows these rules. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` writes a compressed
-  /// file. The compression level is 2, unless the environment variable `GZ_COMPRESSION`, `BZ2_COMPRESSION`,
-  /// `XZ_COMPRESSION`, or `ZST_COMPRESSION` sets another level. `.gz`, `.xz`, and `.zst` compress with all `--jobs`
-  /// threads. `.bz2` compresses with one thread and is much slower to write and to read than the other formats. The
-  /// path `-` of a per-file flag writes the output uncompressed to standard output. Missing parent folders are
-  /// created.
-  ///
-  /// Table outputs choose the delimiter by the extension of their path: `.tsv` writes tabs and `.csv` commas, also
-  /// before a compression suffix (`dates.tsv.gz`); `-` writes tabs to standard output. Default names use `.tsv`.
-  ///
-  /// With several `--alignment` files, the outputs that carry sequence positions are written once per file:
-  /// reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with
-  /// `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list.
-  /// Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a
-  /// per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs
-  /// with `{alignment}` in their file name are also written once per file.
-  ///
-  /// The outputs written once per CDS, such as the reconstructed amino-acid sequences, take the placeholder `{cds}`
-  /// or `%GENE` in the file name of their per-file flag, which is replaced by the name of the CDS. The placeholder is
-  /// required when more than one CDS is reconstructed; folder names are used as given.
-  #[clap(long, short = 'O', value_hint = ValueHint::DirPath, help_heading = "Output")]
-  #[schemars(extend("x-path" = "output"))]
-  pub output_all: Option<PathBuf>,
-
-  /// Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.
-  ///
-  /// `plain` writes no comments. `beast` writes a comment such as
-  /// `[&mutations="A45G,G136T",date=2016.45]` after each node, and `nhx` writes the same values as
-  /// `[&&NHX:key=value]`. The comments hold the mutations on the branch above the node, its date,
-  /// and its inferred trait value, as far as the command infers them. Nexus outputs always carry
-  /// `beast` comments, which FigTree reads.
-  #[clap(long, hide_short_help = true, value_enum, default_value_t = NewickAnnotationsArg::default(), help_heading = "Output")]
-  pub newick_annotations: NewickAnnotationsArg,
-
-  /// Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
-  ///
-  /// When unset, each branch length is written in full precision, as the shortest text that reads back to the same
-  /// number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller
-  /// value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
-  #[clap(long, value_name = "DIGITS", hide_short_help = true, help_heading = "Output")]
-  pub branch_length_digits: Option<BranchLengthDigits>,
-
-  /// Path to output Newick tree file.
-  ///
-  /// `--newick-annotations` sets the node comments.
-  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
-  #[schemars(extend("x-path" = "output"))]
-  pub output_tree_nwk: Option<PathBuf>,
-
-  /// Path to output Nexus tree file.
-  ///
-  /// The nodes carry BEAST comments (`[&mutations="A45G,G136T",date=2016.45]`).
-  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
-  #[schemars(extend("x-path" = "output"))]
-  pub output_tree_nexus: Option<PathBuf>,
-
-  /// Path to output Auspice v2 JSON tree file.
-  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
-  #[schemars(extend("x-path" = "output"))]
-  pub output_tree_auspice: Option<PathBuf>,
-
-  /// Path to output UShER MAT protobuf tree file.
-  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
-  #[schemars(extend("x-path" = "output"))]
-  pub output_tree_mat_pb: Option<PathBuf>,
-
-  /// Path to output UShER MAT JSON tree file.
-  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
-  #[schemars(extend("x-path" = "output"))]
-  pub output_tree_mat_json: Option<PathBuf>,
-
-  /// Path to output internal graph JSON tree file.
-  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
-  #[schemars(extend("x-path" = "output"))]
-  pub output_tree_graph_json: Option<PathBuf>,
-
-  /// Path to output Graphviz DOT tree file.
-  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
-  #[schemars(extend("x-path" = "output"))]
-  pub output_tree_dot: Option<PathBuf>,
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct OutputRequest {
   pub(crate) command: CommandKind,
@@ -401,6 +303,104 @@ impl OutputRequest {
       .chain(given_paths(&self.file_paths).into_keys())
       .collect()
   }
+}
+
+/// Output folder, Newick node comments and tree outputs, shared by every analysis command.
+#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Args)]
+#[deser(skip_serializing_optionals)]
+#[schemars(transform = skip_serializing_optionals)]
+#[schemars(default, deny_unknown_fields)]
+#[schemars(transform = schema_defaults::<Self>)]
+#[deser(default, deny_unknown_fields)]
+pub struct OutputCoreArgs {
+  /// Folder that receives the default outputs of the command
+  ///
+  /// Writes the default outputs of the command as `<dir>/<command>.<ext>`. `--output-selection` restricts the outputs
+  /// that the folder receives. The per-file flags (`--output-*`) override or supplement the files of the folder.
+  ///
+  /// An output that the run has no data for is skipped without a message, for example the substitution model of a run
+  /// that fits none. A per-file flag for such an output fails.
+  ///
+  /// Every output path follows these rules. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` writes a compressed
+  /// file. The compression level is 2, unless the environment variable `GZ_COMPRESSION`, `BZ2_COMPRESSION`,
+  /// `XZ_COMPRESSION`, or `ZST_COMPRESSION` sets another level. `.gz`, `.xz`, and `.zst` compress with all `--jobs`
+  /// threads. `.bz2` compresses with one thread and is much slower to write and to read than the other formats. The
+  /// path `-` of a per-file flag writes the output uncompressed to standard output. Missing parent folders are
+  /// created.
+  ///
+  /// Table outputs choose the delimiter by the extension of their path: `.tsv` writes tabs and `.csv` commas, also
+  /// before a compression suffix (`dates.tsv.gz`); `-` writes tabs to standard output. Default names use `.tsv`.
+  ///
+  /// With several `--alignment` files, the outputs that carry sequence positions are written once per file:
+  /// reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with
+  /// `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list.
+  /// Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a
+  /// per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs
+  /// with `{alignment}` in their file name are also written once per file.
+  ///
+  /// The outputs written once per CDS, such as the reconstructed amino-acid sequences, take the placeholder `{cds}`
+  /// or `%GENE` in the file name of their per-file flag, which is replaced by the name of the CDS. The placeholder is
+  /// required when more than one CDS is reconstructed; folder names are used as given.
+  #[clap(long, short = 'O', value_hint = ValueHint::DirPath, help_heading = "Output")]
+  #[schemars(extend("x-path" = "output"))]
+  pub output_all: Option<PathBuf>,
+
+  /// Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.
+  ///
+  /// `plain` writes no comments. `beast` writes a comment such as
+  /// `[&mutations="A45G,G136T",date=2016.45]` after each node, and `nhx` writes the same values as
+  /// `[&&NHX:key=value]`. The comments hold the mutations on the branch above the node, its date,
+  /// and its inferred trait value, as far as the command infers them. Nexus outputs always carry
+  /// `beast` comments, which FigTree reads.
+  #[clap(long, hide_short_help = true, value_enum, default_value_t = NewickAnnotationsArg::default(), help_heading = "Output")]
+  pub newick_annotations: NewickAnnotationsArg,
+
+  /// Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+  ///
+  /// When unset, each branch length is written in full precision, as the shortest text that reads back to the same
+  /// number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller
+  /// value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
+  #[clap(long, value_name = "DIGITS", hide_short_help = true, help_heading = "Output")]
+  pub branch_length_digits: Option<BranchLengthDigits>,
+
+  /// Path to output Newick tree file.
+  ///
+  /// `--newick-annotations` sets the node comments.
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
+  #[schemars(extend("x-path" = "output"))]
+  pub output_tree_nwk: Option<PathBuf>,
+
+  /// Path to output Nexus tree file.
+  ///
+  /// The nodes carry BEAST comments (`[&mutations="A45G,G136T",date=2016.45]`).
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
+  #[schemars(extend("x-path" = "output"))]
+  pub output_tree_nexus: Option<PathBuf>,
+
+  /// Path to output Auspice v2 JSON tree file.
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
+  #[schemars(extend("x-path" = "output"))]
+  pub output_tree_auspice: Option<PathBuf>,
+
+  /// Path to output UShER MAT protobuf tree file.
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
+  #[schemars(extend("x-path" = "output"))]
+  pub output_tree_mat_pb: Option<PathBuf>,
+
+  /// Path to output UShER MAT JSON tree file.
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
+  #[schemars(extend("x-path" = "output"))]
+  pub output_tree_mat_json: Option<PathBuf>,
+
+  /// Path to output internal graph JSON tree file.
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
+  #[schemars(extend("x-path" = "output"))]
+  pub output_tree_graph_json: Option<PathBuf>,
+
+  /// Path to output Graphviz DOT tree file.
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
+  #[schemars(extend("x-path" = "output"))]
+  pub output_tree_dot: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
