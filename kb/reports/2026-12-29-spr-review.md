@@ -12,7 +12,7 @@ Reviewed `3e03a8b68` on 2026-12-29, including the [optimizer integration](../pro
 | M | [Poll cancellation within search](../issues/M-spr-cancellation.md) | A whole search can run between checks. |
 | M | [Reuse shortlist messages](../issues/M-spr-reuse-shortlist-messages.md) | The last two walks rebuild the same paths for the same targets. |
 | M | [Reduce late-round scans](../issues/M-spr-late-round-search.md) | Empty rounds accounted for 37% of search time in the SARS-CoV-2 run. |
-| M | [Release rejected trials](../issues/M-spr-retry-memory.md) | Failed trials overlap retries. Peak memory impact needs measurement. |
+| M | Release rejected trials (fixed in `4c945f9f3`) | Failed trials overlap retries. Peak memory impact needs measurement. |
 | M | [Audit distinct attachments](../issues/M-spr-distinct-attachments.md) | Three slots can represent one node. The effect on final likelihood is open. |
 | N | [Report search progress](../issues/N-spr-search-progress.md) | The mpox run went over three minutes without a round result. |
 
