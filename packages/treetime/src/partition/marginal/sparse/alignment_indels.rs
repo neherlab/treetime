@@ -121,28 +121,68 @@ fn compose_edges(
   unknown: &[(usize, usize)],
   source: Source,
 ) -> Result<Vec<SparseEdgeObs>, Report> {
-  let assemble = |key| -> Result<SparseEdgeObs, Report> {
-    let empty = SparseEdgeObs::default();
-    let (subs, indels): (Vec<_>, Vec<_>) = group
-      .partitions
-      .iter()
-      .map(|&index| {
-        let part = &partitions[index];
-        match source {
-          Source::Fitch => {
-            let obs = part.partition.obs_edges.get(key).unwrap_or(&empty);
-            (obs.fitch_subs().to_vec(), obs.indels.clone())
-          },
-          Source::Marginal => (part.edges.estimates[&key].clone(), part.resolved_indels(key).to_vec()),
-        }
-      })
-      .unzip();
-    let mut indels = group.layout.assemble_indels(&indels)?;
-    sort_indels(&mut indels);
-    Ok(SparseEdgeObs::new(group.layout.assemble_substitutions(&subs)?, indels))
-  };
-  let merged = compose_edge_edits(&assemble(parent)?, &assemble(child)?, unknown)?;
-  let (subs, indels) = merged.into_parts();
+  let merged = compose_edge_edits(
+    &assembled_edge(group, partitions, parent, source)?,
+    &assembled_edge(group, partitions, child, source)?,
+    unknown,
+  )?;
+  split_edge(group, merged)
+}
+
+/// The events of the path of edges, each crossed from its parent to its child or, when marked, from its child to its
+/// parent, as one edge from the first node of the path to the last, split into the partitions of the group. Changes
+/// inside `unknown` are left out.
+#[cfg(test)]
+pub(crate) fn compose_path(
+  group: &AlignmentGroup,
+  partitions: &[SparseReconstruction],
+  path: &[(GraphEdgeKey, bool)],
+  unknown: &[(usize, usize)],
+) -> Result<Vec<SparseEdgeObs>, Report> {
+  let mut merged = SparseEdgeObs::default();
+  for &(key, upward) in path {
+    let mut edge = assembled_edge(group, partitions, key, Source::Fitch)?;
+    if upward {
+      edge.invert_fitch_subs();
+      for indel in &mut edge.indels {
+        indel.invert();
+      }
+    }
+    merged = compose_edge_edits(&merged, &edge, unknown)?;
+  }
+  split_edge(group, merged)
+}
+
+/// The events of an edge over the alignment of the group.
+fn assembled_edge(
+  group: &AlignmentGroup,
+  partitions: &[SparseReconstruction],
+  key: GraphEdgeKey,
+  source: Source,
+) -> Result<SparseEdgeObs, Report> {
+  let empty = SparseEdgeObs::default();
+  let (subs, indels): (Vec<_>, Vec<_>) = group
+    .partitions
+    .iter()
+    .map(|&index| {
+      let part = &partitions[index];
+      match source {
+        Source::Fitch => {
+          let obs = part.partition.obs_edges.get(key).unwrap_or(&empty);
+          (obs.fitch_subs().to_vec(), obs.indels.clone())
+        },
+        Source::Marginal => (part.edges.estimates[&key].clone(), part.resolved_indels(key).to_vec()),
+      }
+    })
+    .unzip();
+  let mut indels = group.layout.assemble_indels(&indels)?;
+  sort_indels(&mut indels);
+  Ok(SparseEdgeObs::new(group.layout.assemble_substitutions(&subs)?, indels))
+}
+
+/// The events of an edge over the alignment of the group, split into its partitions.
+fn split_edge(group: &AlignmentGroup, edge: SparseEdgeObs) -> Result<Vec<SparseEdgeObs>, Report> {
+  let (subs, indels) = edge.into_parts();
   Ok(
     izip!(
       group.layout.split_substitutions(subs)?,

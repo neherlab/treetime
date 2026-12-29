@@ -1,11 +1,17 @@
 #[cfg(test)]
 mod tests {
+  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::gtr::GTR;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
+  use crate::partition::marginal::sparse::alignment_indels::{assembled_edge_indels, sparse_alignment_groups};
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::placement::{Lengths, PartitionMessages, Placement, Placements, Walk};
+  use crate::partition::marginal::sparse::regraft::{Move, MoveBatch};
+  use crate::partition::marginal::sparse::sequences::fitch_sequence;
+  use crate::partition::resolve::{PartitionLayout, PartitionOrigin};
+  use crate::seq::composition::Composition;
   use crate::test_utils::{
     make_nonuniform_gtr, nuc_records, run_dense_marginal, run_dense_marginal_with_total_length,
     run_sparse_marginal_with_fold, run_sparse_marginal_with_total_length,
@@ -612,6 +618,266 @@ mod tests {
     Ok(())
   }
 
+  /// Every move the walk scores, at its starting and at its fitted lengths, applied to the tree and to the partitions in
+  /// place, gives the summed log-likelihood the walk predicted, as do partitions rebuilt from the leaves on the moved
+  /// tree: the move reuses the nodes and edges, and the events it rewrites describe the moved tree.
+  #[test]
+  fn test_applied_moves_give_their_predicted_log_lh() -> Result<(), Report> {
+    check_applied_moves(0..N_APPLIED_SEEDS, |_, length| length)
+  }
+
+  /// A joined edge spans the lengths its two edges propagate at, each no shorter than the shortest length, as the
+  /// scores of the moves take them.
+  #[test]
+  fn test_applied_moves_join_short_edges_at_their_propagated_lengths() -> Result<(), Report> {
+    check_applied_moves(0..N_SHORTENED_SEEDS, |index, length| match index % 3 {
+      0 => 0.0,
+      1 => 1e-6,
+      _ => length,
+    })
+  }
+
+  const N_SHORTENED_SEEDS: u64 = 8;
+
+  /// Rounds of moves, each searched on the partitions the round before rewrote in place: the best fitted place gives
+  /// its predicted log-likelihood when applied alone, and with a second move in the same batch the partitions
+  /// rewritten in place give the log-likelihood of partitions rebuilt from the leaves. Every round checks the
+  /// rewritten partitions against the rebuilt ones.
+  #[test]
+  fn test_moves_in_rounds_and_batches_match_a_rebuild() -> Result<(), Report> {
+    let mut expected = Scores::new();
+    let mut actual = Scores::new();
+    let mut batches = 0;
+    for seed in 0..N_ROUND_SEEDS {
+      let case = Case::random(seed)?;
+      let mut run = Partitioned::new(&case, &cuts(seed), &mixed_gtrs()?)?;
+      for round in 0..N_ROUNDS {
+        let candidates = best_moves(&run)?;
+        let Some(&(predicted, first)) = candidates.first() else {
+          break;
+        };
+        let key = format!("seed {seed}, round {round}");
+        let moved = run
+          .moved(&[first])
+          .map_err(|error| eyre::eyre!("{key}: {error}"))?
+          .ok_or_else(|| eyre::eyre!("{key}: the best move does not apply"))?;
+        check_vertex(&moved.graph, &moved.in_place, first).map_err(|error| eyre::eyre!("{key}: {error}"))?;
+        expected.insert(format!("{key}: one move in place"), predicted);
+        actual.insert(format!("{key}: one move in place"), moved.in_place_log_lh);
+        expected.insert(format!("{key}: one move rebuilt"), predicted);
+        actual.insert(format!("{key}: one move rebuilt"), moved.rebuilt_log_lh);
+        for &(_, second) in &candidates[1..] {
+          if let Some(both) = run
+            .moved(&[first, second])
+            .map_err(|error| eyre::eyre!("{key}, two moves: {error}"))?
+          {
+            expected.insert(format!("{key}: two moves"), both.rebuilt_log_lh);
+            actual.insert(format!("{key}: two moves"), both.in_place_log_lh);
+            batches += 1;
+            break;
+          }
+        }
+        run.advance(moved);
+      }
+    }
+    assert!(batches > N_ROUND_SEEDS, "only {batches} batches of two moves applied");
+    pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-9);
+    Ok(())
+  }
+
+  const N_ROUND_SEEDS: u64 = 12;
+  const N_ROUNDS: usize = 4;
+
+  /// The best fitted place of every subtree that has one, best first, with its predicted log-likelihood.
+  fn best_moves(run: &Partitioned) -> Result<Vec<(f64, Move)>, Report> {
+    let states = run.states()?;
+    let messages = run.messages(&states);
+    let mut best = vec![];
+    for edge in run.graph.get_edges() {
+      let placements = run.placements(&messages, edge.key())?;
+      if let Some(place) = placements.fitted(usize::MAX, usize::MAX, 3)?.into_iter().next() {
+        best.push((
+          place.log_lh.value(),
+          Move {
+            pruned: edge.key(),
+            target: place.target,
+            lengths: place.lengths,
+          },
+        ));
+      }
+    }
+    best.sort_by(|a, b| b.0.total_cmp(&a.0));
+    Ok(best)
+  }
+
+  /// Partitions cut from one alignment: every move gives the log-likelihood of the undivided sites under one model,
+  /// and the indels of every edge, assembled over the alignment, are those of the undivided sites.
+  #[test]
+  fn test_moves_on_partitions_of_one_alignment_keep_its_indels() -> Result<(), Report> {
+    // Seed 98 moves a subtree so that a deletion the move writes meets the rest of a deletion split across partitions.
+    for seed in (0..N_SHARED_SEEDS).chain([98]) {
+      let case = Case::random(seed)?;
+      let gtr = case.gtr()?;
+      let cuts = cuts(seed);
+      let contiguous = cuts
+        .iter()
+        .tuple_windows()
+        .map(|(&start, &end)| (start..end).collect_vec())
+        .collect_vec();
+      // Codon positions: consecutive columns of a partition lie apart in the alignment.
+      let interleaved = (0..3)
+        .map(|offset| (offset..N_SITES).step_by(3).collect_vec())
+        .collect_vec();
+      for (layout, columns) in [("contiguous", contiguous), ("interleaved", interleaved)] {
+        let seed = format!("{seed} {layout}");
+        // Compared per seed and layout, so that a failure shows a short diff.
+        let mut expected = Scores::new();
+        let mut actual = Scores::new();
+        let whole = Partitioned::new(&case, &[0, N_SITES], std::slice::from_ref(&gtr))?;
+        let three = [gtr.clone(), gtr.clone(), gtr.clone()];
+        let divided = Partitioned::from_columns(&case, &columns, &three)?.sharing_one_alignment(&columns);
+        let record = |scores: &mut Scores, key: &str, run: &Partitioned| -> Result<(), Report> {
+          let groups = sparse_alignment_groups(&run.recons)?;
+          let [group] = groups.as_slice() else {
+            return Err(eyre::eyre!("{key}: {} alignments", groups.len()));
+          };
+          for edge in run.graph.get_edges() {
+            let (_, child) = run.graph.edge_endpoints(edge.key())?;
+            let indels = assembled_edge_indels(group, &run.recons, edge.key())?
+              .iter()
+              .sorted_by_key(|indel| indel.range)
+              .map(|indel| format!("{indel}"))
+              .join(" ");
+            scores.insert(format!("{key}: {} indels {indels}", &run.names[child]), 0.0);
+          }
+          Ok(())
+        };
+        record(&mut expected, &format!("seed {seed} before"), &whole)?;
+        record(&mut actual, &format!("seed {seed} before"), &divided)?;
+        let states = whole.states()?;
+        let messages = whole.messages(&states);
+        for edge in whole.graph.get_edges() {
+          for place in whole.placements(&messages, edge.key())?.scores(usize::MAX)? {
+            let (_, target_child) = whole.graph.edge_endpoints(place.target)?;
+            let key = format!(
+              "seed {seed}: {} -> {}",
+              &whole.names[whole.graph.edge_endpoints(edge.key())?.1],
+              &whole.names[target_child]
+            );
+            let applied = Move {
+              pruned: edge.key(),
+              target: place.target,
+              lengths: place.lengths,
+            };
+            let moved_whole = whole
+              .moved(&[applied])
+              .map_err(|error| eyre::eyre!("{key}, undivided: {error}"))?
+              .ok_or_else(|| eyre::eyre!("{key}: no move"))?;
+            let moved_divided = divided
+              .moved(&[applied])
+              .map_err(|error| eyre::eyre!("{key}, divided: {error}"))?
+              .ok_or_else(|| eyre::eyre!("{key}: no move"))?;
+            expected.insert(format!("{key}: log_lh"), moved_whole.in_place_log_lh);
+            actual.insert(format!("{key}: log_lh"), moved_divided.in_place_log_lh);
+            let (mut after_whole, mut after_divided) = (whole.clone_shape(), divided.clone_shape());
+            after_whole.advance(moved_whole);
+            after_divided.advance(moved_divided);
+            record(&mut expected, &key, &after_whole)?;
+            record(&mut actual, &key, &after_divided)?;
+          }
+        }
+        // Rounds of batches of the best moves rewrite edges that earlier moves composed.
+        let (mut whole, mut divided) = (whole, divided);
+        for round in 0..N_ROUNDS {
+          let candidates = best_moves(&whole).map_err(|error| eyre::eyre!("seed {seed}, round {round}: {error}"))?;
+          let mut moves = vec![];
+          for &(_, next) in &candidates {
+            moves.push(next);
+            if moves.len() > 1
+              && whole
+                .moved(&moves)
+                .map_err(|error| eyre::eyre!("seed {seed}, round {round}: {error}"))?
+                .is_none()
+            {
+              moves.pop();
+            }
+          }
+          if moves.is_empty() {
+            break;
+          }
+          let key = format!("seed {seed}, round {round}");
+          let moved_whole = whole
+            .moved(&moves)
+            .map_err(|error| eyre::eyre!("{key}, undivided: {error}"))?
+            .ok_or_else(|| eyre::eyre!("{key}: no move"))?;
+          let moved_divided = divided
+            .moved(&moves)
+            .map_err(|error| eyre::eyre!("{key}, divided: {error}"))?
+            .ok_or_else(|| eyre::eyre!("{key}: no move"))?;
+          expected.insert(format!("{key}: log_lh"), moved_whole.in_place_log_lh);
+          actual.insert(format!("{key}: log_lh"), moved_divided.in_place_log_lh);
+          whole.advance(moved_whole);
+          divided.advance(moved_divided);
+          record(&mut expected, &key, &whole)?;
+          record(&mut actual, &key, &divided)?;
+        }
+        pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-9);
+      }
+    }
+    Ok(())
+  }
+
+  const N_SHARED_SEEDS: u64 = 16;
+
+  /// Applies every place and every fitted place of every pruned subtree, with the branch lengths of the tree changed
+  /// by `shorten` from the index of the edge, and checks the predicted log-likelihood against a pass over the moved
+  /// partitions and against a reconstruction of the moved tree.
+  fn check_applied_moves(
+    seeds: std::ops::Range<u64>,
+    shorten: impl Fn(usize, f64) -> f64 + Copy,
+  ) -> Result<(), Report> {
+    let mut expected = Scores::new();
+    let mut actual = Scores::new();
+    for seed in seeds {
+      let case = Case::random(seed)?;
+      let run = Partitioned::shortened(&case, &cuts(seed), &mixed_gtrs()?, shorten)?;
+      let states = run.states()?;
+      let messages = run.messages(&states);
+      for edge in run.graph.get_edges() {
+        let (_, subtree) = run.graph.edge_endpoints(edge.key())?;
+        let placements = run.placements(&messages, edge.key())?;
+        let starts = placements.scores(usize::MAX)?;
+        let fitted = placements.fitted(usize::MAX, usize::MAX, usize::MAX)?;
+        for (kind, places) in [("start", starts), ("fitted", fitted)] {
+          for place in places {
+            let (_, target_child) = run.graph.edge_endpoints(place.target)?;
+            let key = format!(
+              "seed {seed}: {} -> {} {kind}",
+              &run.names[subtree], &run.names[target_child]
+            );
+            let (in_place, rebuilt) = run
+              .applied(Move {
+                pruned: edge.key(),
+                target: place.target,
+                lengths: place.lengths,
+              })
+              .map_err(|error| eyre::eyre!("{key}: {error}"))?;
+            expected.insert(format!("{key} in place"), place.log_lh.value());
+            actual.insert(format!("{key} in place"), in_place);
+            expected.insert(format!("{key} rebuilt"), place.log_lh.value());
+            actual.insert(format!("{key} rebuilt"), rebuilt);
+          }
+        }
+      }
+    }
+    pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-9);
+    Ok(())
+  }
+
+  /// Seeds 16 and 21 are the first where a node left without data inherits states from above, below the joined edge
+  /// and above it.
+  const N_APPLIED_SEEDS: u64 = 22;
+
   /// The seeds of the tests of partitions, each cut into three partitions.
   const N_PARTITIONED_SEEDS: u64 = 16;
 
@@ -636,6 +902,125 @@ mod tests {
 
   /// A case with its sites cut into partitions, each under its own model and reconstructed on the tree of the case
   /// with the total length of all.
+  struct Moved {
+    graph: Graph,
+    lengths: EdgeMap<f64>,
+    names: NodeNames,
+    in_place: Vec<SparseReconstruction>,
+    in_place_log_lh: f64,
+    rebuilt_log_lh: f64,
+  }
+
+  /// The partitions rewritten in place against those rebuilt from the leaves on the same tree: every node has data at
+  /// the same positions, the composition of every internal node counts its states with its unknown ranges as unknown,
+  /// its gap ranges hold its gaps, those it inherits where it has no data included, and no edge carries an event where
+  /// its child has no data.
+  fn check_representation(
+    graph: &Graph,
+    in_place: &[SparseReconstruction],
+    rebuilt: &[SparseReconstruction],
+  ) -> Result<(), Report> {
+    let schedule = GraphSchedule::new(graph)?;
+    for (index, (moved, fresh)) in izip!(in_place, rebuilt).enumerate() {
+      let partition = &moved.partition;
+      for &node in schedule.preorder() {
+        let obs = &partition.obs_nodes[&node];
+        if obs.ranges.unknown != fresh.partition.obs_nodes[&node].ranges.unknown {
+          return Err(eyre::eyre!(
+            "partition {index}, node {node}: unknown {:?}, rebuilt {:?}",
+            obs.ranges.unknown,
+            fresh.partition.obs_nodes[&node].ranges.unknown
+          ));
+        }
+        if graph
+          .get_node(node)
+          .is_some_and(|node| graph.children_of(node).next().is_some())
+        {
+          let mut sequence = (*fitch_sequence(partition, &schedule, node)?).clone();
+          for &(start, end) in &obs.ranges.unknown {
+            sequence[start..end].fill(partition.alphabet.unknown());
+          }
+          if Composition::with_seq(&sequence, &partition.alphabet) != obs.composition {
+            return Err(eyre::eyre!(
+              "partition {index}, node {node}: the composition does not count its states"
+            ));
+          }
+          let gap = partition.alphabet.gap();
+          let states = fitch_sequence(partition, &schedule, node)?;
+          for (pos, &state) in states.iter().enumerate() {
+            let in_gaps = obs.ranges.gaps.iter().any(|&(start, end)| (start..end).contains(&pos));
+            if (state == gap) != in_gaps {
+              return Err(eyre::eyre!(
+                "partition {index}, node {node}: state {state} at {pos}, gap ranges {:?}",
+                obs.ranges.gaps
+              ));
+            }
+          }
+        }
+        if let Some((_, edge)) = graph.node_parent(node)?
+          && let Some(edge_obs) = partition.obs_edges.get(edge)
+        {
+          let positions = edge_obs
+            .fitch_subs()
+            .iter()
+            .map(|sub| sub.pos())
+            .chain(edge_obs.indels.iter().flat_map(|indel| indel.range.0..indel.range.1));
+          for pos in positions {
+            if obs
+              .ranges
+              .unknown
+              .iter()
+              .any(|&(start, end)| (start..end).contains(&pos))
+            {
+              return Err(eyre::eyre!(
+                "partition {index}: edge {edge} has an event at {pos}, where node {node} has no data"
+              ));
+            }
+          }
+        }
+      }
+    }
+    Ok(())
+  }
+
+  /// No position where the target child and the subtree share a canonical state that the vertex lacks, against a
+  /// canonical state or a gap: there the vertex takes the shared state. Where the subtree has no data, the tie keeps the
+  /// state of the parent, so the upper half carries no substitution there.
+  fn check_vertex(graph: &Graph, partitions: &[SparseReconstruction], applied: Move) -> Result<(), Report> {
+    let schedule = GraphSchedule::new(graph)?;
+    let (vertex, subtree) = graph.edge_endpoints(applied.pruned)?;
+    let (_, target_child) = graph.edge_endpoints(applied.target)?;
+    for (index, part) in partitions.iter().enumerate() {
+      let partition = &part.partition;
+      let alphabet = &partition.alphabet;
+      let [at_vertex, at_child, at_subtree] =
+        [vertex, target_child, subtree].map(|node| fitch_sequence(partition, &schedule, node));
+      let (at_vertex, at_child, at_subtree) = (at_vertex?, at_child?, at_subtree?);
+      let unknown = &partition.obs_nodes[&subtree].ranges.unknown;
+      if let Some((_, upper)) = graph.node_parent(vertex)?
+        && let Some(sub) = partition.obs_edges.get(upper).and_then(|obs| {
+          obs
+            .fitch_subs()
+            .iter()
+            .find(|sub| unknown.iter().any(|&(start, end)| (start..end).contains(&sub.pos())))
+        })
+      {
+        return Err(eyre::eyre!(
+          "partition {index}: the upper half carries {sub}, where the subtree has no data"
+        ));
+      }
+      for (pos, (&v, &c, &s)) in izip!(at_vertex.iter(), at_child.iter(), at_subtree.iter()).enumerate() {
+        let shared = c == s && c != v && alphabet.is_canonical(c) && (alphabet.is_canonical(v) || v == alphabet.gap());
+        if shared && !unknown.iter().any(|&(start, end)| (start..end).contains(&pos)) {
+          return Err(eyre::eyre!(
+            "partition {index}: the target child and the subtree share {c} at {pos}, the vertex has {v}"
+          ));
+        }
+      }
+    }
+    Ok(())
+  }
+
   struct Partitioned {
     total_length: usize,
     newick: String,
@@ -649,10 +1034,37 @@ mod tests {
 
   impl Partitioned {
     fn new(case: &Case, cuts: &[usize], gtrs: &[GTR]) -> Result<Self, Report> {
+      Self::shortened(case, cuts, gtrs, |_, length| length)
+    }
+
+    /// The case with each partition taking the columns of the alignment listed for it, in order.
+    fn from_columns(case: &Case, columns: &[Vec<usize>], gtrs: &[GTR]) -> Result<Self, Report> {
+      let parts = izip!(columns, gtrs)
+        .map(|(columns, gtr)| (case.fasta_of_columns(columns), gtr.clone()))
+        .collect();
+      Self::from_parts(case, parts, columns.iter().map(Vec::len).sum(), |_, length| length)
+    }
+
+    /// The case with the length of every edge changed by `shorten`, from the index of the edge.
+    fn shortened(
+      case: &Case,
+      cuts: &[usize],
+      gtrs: &[GTR],
+      shorten: impl Fn(usize, f64) -> f64,
+    ) -> Result<Self, Report> {
       let total_length = cuts.last().copied().unwrap_or(0);
       let parts = izip!(cuts.iter().tuple_windows(), gtrs)
         .map(|((&start, &end), gtr)| (case.fasta_of(start, end), gtr.clone()))
         .collect::<Vec<_>>();
+      Self::from_parts(case, parts, total_length, shorten)
+    }
+
+    fn from_parts(
+      case: &Case,
+      parts: Vec<(String, GTR)>,
+      total_length: usize,
+      shorten: impl Fn(usize, f64) -> f64,
+    ) -> Result<Self, Report> {
       let newick = case.tree.newick();
       let NwkParse {
         graph,
@@ -660,6 +1072,11 @@ mod tests {
         names,
         ..
       } = nwk_read(newick.as_bytes())?;
+      let branch_lengths: EdgeMap<Option<f64>> = branch_lengths
+        .iter()
+        .enumerate()
+        .map(|(index, (key, length))| (key, length.map(|length| shorten(index, length))))
+        .collect();
       let tree = Tree::from_graph(&graph, &names, &branch_lengths)?;
       let lengths: EdgeMap<f64> = branch_lengths
         .iter()
@@ -721,6 +1138,127 @@ mod tests {
       pruned: GraphEdgeKey,
     ) -> Result<Placements<'s>, Report> {
       Placements::new(&self.graph, &self.lengths, pruned, messages)
+    }
+
+    /// The summed log-likelihood after the move, of the partitions rewritten in place and of partitions rebuilt from
+    /// the leaves on the moved tree, after checking the partitions rewritten in place against those rebuilt and the
+    /// states around the vertex.
+    fn applied(&self, applied: Move) -> Result<(f64, f64), Report> {
+      let moved = self
+        .moved(&[applied])?
+        .ok_or_else(|| eyre::eyre!("the move does not apply to the tree"))?;
+      check_vertex(&moved.graph, &moved.in_place, applied)?;
+      Ok((moved.in_place_log_lh, moved.rebuilt_log_lh))
+    }
+
+    /// The moves applied one after another in one batch to copies of the tree and the partitions, whose messages the
+    /// passes then rebuild once, next to partitions rebuilt from the leaves on the moved tree, which the partitions
+    /// rewritten in place must agree with (`fn check_representation()`). `None` where a move does not apply to the
+    /// tree the moves before it left (`MoveBatch::applies()`); any other failure is an error, naming the move.
+    fn moved(&self, moves: &[Move]) -> Result<Option<Moved>, Report> {
+      let mut graph = self.graph.clone();
+      let mut lengths = self.lengths.clone();
+      let mut batch = MoveBatch::new(self.recons.clone())?;
+      for (number, &next) in moves.iter().enumerate() {
+        if !MoveBatch::applies(&graph, next)? {
+          return Ok(None);
+        }
+        let (_, subtree) = graph.edge_endpoints(next.pruned)?;
+        let (_, target_child) = graph.edge_endpoints(next.target)?;
+        // A node that an earlier move of the batch added has no name yet.
+        let name = |node| match self.graph.get_node(node) {
+          Some(_) => self.names[node].to_owned(),
+          None => format!("{node}"),
+        };
+        let described = format!(
+          "move {number} of {}, {} -> {}",
+          moves.len(),
+          name(subtree),
+          name(target_child)
+        );
+        batch
+          .apply(&mut graph, &mut lengths, next)
+          .map_err(|error| eyre::eyre!("{described}: {error}"))?;
+      }
+      let finished = batch.finish(&mut graph)?;
+      let branch_lengths: EdgeMap<Option<f64>> = lengths.iter().map(|(key, &length)| (key, Some(length))).collect();
+      let mut names = self.names.clone();
+      for node in graph.get_nodes() {
+        if self.graph.get_node(node.key()).is_none() {
+          names.name_new_node(node.key());
+        }
+      }
+      let mut rebuilt = vec![];
+      let mut rebuilt_log_lh = 0.0;
+      for (fasta, gtr) in &self.parts {
+        let (log_lh, partition) = run_sparse_marginal_with_total_length(
+          &graph,
+          &branch_lengths,
+          &names,
+          &nuc_records(fasta)?,
+          gtr.clone(),
+          FoldTolerance::EXACT,
+          Some(self.total_length),
+        )?;
+        rebuilt_log_lh += log_lh;
+        rebuilt.push(partition);
+      }
+      check_representation(&graph, &rebuilt, &rebuilt).map_err(|error| eyre::eyre!("rebuilt: {error}"))?;
+      check_representation(&graph, &finished, &rebuilt)?;
+      let mut in_place = vec![];
+      let mut in_place_log_lh = 0.0;
+      for partition in finished {
+        let (partition, log_lh) = partition.marginal_update(&graph, &lengths, &NoopCancel)?;
+        in_place_log_lh += log_lh.value();
+        in_place.push(partition);
+      }
+      Ok(Some(Moved {
+        graph,
+        lengths,
+        names,
+        in_place,
+        in_place_log_lh,
+        rebuilt_log_lh,
+      }))
+    }
+
+    /// The run without its tree and partitions, for `fn advance()` to fill.
+    fn clone_shape(&self) -> Self {
+      Self {
+        total_length: self.total_length,
+        newick: self.newick.clone(),
+        graph: self.graph.clone(),
+        names: self.names.clone(),
+        tree: self.tree.clone(),
+        lengths: self.lengths.clone(),
+        parts: self.parts.clone(),
+        recons: vec![],
+      }
+    }
+
+    /// Takes the tree and the partitions after the moves, for the next round.
+    fn advance(&mut self, moved: Moved) {
+      self.graph = moved.graph;
+      self.lengths = moved.lengths;
+      self.names = moved.names;
+      self.recons = moved.in_place;
+    }
+
+    /// The partitions as parts of one alignment, each at the columns listed for it.
+    fn sharing_one_alignment(mut self, columns: &[Vec<usize>]) -> Self {
+      let recons = std::mem::take(&mut self.recons);
+      self.recons = izip!(0.., recons, columns)
+        .map(|(number, recon, columns)| {
+          recon.keeping_layout(Some(PartitionLayout {
+            number,
+            name: None,
+            alignment: 0,
+            columns: columns.clone(),
+            origin: PartitionOrigin::default(),
+          }))
+        })
+        .collect();
+      self
     }
 
     /// The dense log-likelihood of the tree, summed over the partitions.
@@ -1007,6 +1545,17 @@ mod tests {
     }
 
     /// The alignment of the sites from `start` to `end`.
+    fn fasta_of_columns(&self, columns: &[usize]) -> String {
+      self
+        .seqs
+        .iter()
+        .map(|(name, seq)| {
+          let states = columns.iter().map(|&column| seq[column]).collect_vec();
+          format!(">{name}\n{}\n", String::from_utf8_lossy(&states))
+        })
+        .join("")
+    }
+
     fn fasta_of(&self, start: usize, end: usize) -> String {
       self
         .seqs

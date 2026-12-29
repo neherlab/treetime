@@ -13,6 +13,9 @@ pub(crate) mod path_states;
 #[cfg(test)]
 pub(crate) mod placement;
 pub(crate) mod reconstruct;
+// Applying a move of the placement walk; used by its tests until the walk lands.
+#[cfg(test)]
+pub(crate) mod regraft;
 pub(crate) mod reroot;
 pub(crate) mod sequences;
 pub(crate) mod transition_counts;
