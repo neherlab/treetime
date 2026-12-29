@@ -76,6 +76,25 @@ The merge, hoist, and retire steps form one per-polytomy routine (`fn resolve_po
 - [x] Best iteration on one topology: the loop returns the branch lengths, partition rates, and indel rates of the best iteration of the final topology, and excludes the evaluation immediately after post-fit cleanup from the best iteration because new edges still have their start lengths
 - [x] Final branch-length step: when the iteration limit ends the loop directly after a topology change, one more branch-length optimization and marginal update run without topology cleanup. Every edge of the result is then optimized on the final topology at least once, except that the post-loop collapse adds lengths below $0.1/L$ to child edges
 
+## SPR Refinement (v1-only, experimental)
+
+`--spr` refines the topology by subtree prune-and-regraft moves before the final phase of the loop ([kb/proposals/spr-in-optimize.md](../proposals/spr-in-optimize.md), measurements in [kb/reports/2026-12-29-spr-rounds.md](../reports/2026-12-29-spr-rounds.md)). Off by default; without it the loop is unchanged.
+
+- [x] Flags: `--spr`, `--spr-min-gain` (least gain of a move over the tree, default 1e-3), `--spr-radius` (edges from the pruned subtree that the search scores, default 10), `--spr-max-cycles` (default 10). Carried as `SprSettings` in `OptimizeLoopSettings::spr`
+- [x] Control flow (`fn spr_refinement()`): branch-length and rate optimisation by the iterations of the loop, then cycles. A cycle settles the state, runs rounds until one accepts nothing, at most 10 (`SPR_ROUNDS_PER_CYCLE`), adopts the new tree and optimises lengths and rates again. The refinement stops when a cycle accepts no move or after `--spr-max-cycles`. The existing final phase follows with the requested indel policy and topology operations
+- [x] One objective: scoring, fitting, acceptance and the length fits between cycles use the sequence likelihood alone, with topology operations off. The trace rows of the refinement have objective `sequence`. The requested indel policy comes back for the final phase, its indels counted and its indel rates estimated on the refined tree
+- [x] A round (`fn Refined::round()`): candidates of every subtree within the radius at parsimony slack 0, the best 3 places of each fitted loosely, compatible moves chosen greedily, the batch accepted when it reaches the best single gain less 1e-3 and halved otherwise ([kb/proposals/spr-move-selection.md](../proposals/spr-move-selection.md))
+- [x] Consistent start (`fn settle()`): the best evaluated lengths and rates of the current topology are restored and one pass gives the messages and log-likelihood the search uses, also when the iterations stopped at `--max-iter` after changing lengths
+- [x] History: after an accepted cycle, `fn TopologyHistory::restart()` starts the history afresh without excluding the next evaluation, so the accepted configuration, with its fitted attachment lengths, can stay the best iteration; unlike `fn topology_changed_after_fit()`
+- [x] Partition rates: estimated by the first optimisation, fixed during the rounds of a cycle, updated by the optimisation between cycles; the next settle rebuilds the messages
+- [x] Names: nodes a move adds get generated names (`fn adopt()`)
+- [x] Zero lengths with indels: a move can leave an edge that carries an indel at length zero, where the indel log-likelihood is $-\infty$. Before the final phase such edges get the initial guess with `ExistingBranchLengths::Keep`, as an input tree's would
+- [x] Refused with the dense representation (argument and parameter error) and on a graph of several segment trees or any node with several parents; skipped with a warning at `--max-iter 0`
+- [x] Measured through the CLI from branch-length-optimised parsimony trees under `--no-indels`: ebola −37032.82 → −37021.93 (37 s), rsv −248840.47 → −248817.83 (66 s), one thread
+- [ ] Parallel search across subtrees
+- [ ] Indels in the branch-length fits of the refinement, then possibly in scoring and acceptance
+- [ ] A test where partitions of different rates prefer a topology that parsimony scores the same
+
 ## GTR Integration
 
 - [x] `--model` and `--model-params` wired through `GtrModel` for all named models and inference
