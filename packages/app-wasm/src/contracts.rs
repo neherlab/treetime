@@ -39,8 +39,6 @@ const SCHEMA_LISTS: &[&str] = &["anyOf", "oneOf", "allOf", "prefixItems"];
 
 const SCHEMA_SINGLES: &[&str] = &["items", "additionalProperties", "not", "if", "then", "else"];
 
-type AddType = fn(&mut Map<String, Value>, &SchemaSettings) -> Result<(), Report>;
-
 const REQUEST_TYPES: &[AddType] = &[
   add_type::<CheckConfigRequest>,
   add_type::<CheckInputsRequest>,
@@ -63,6 +61,8 @@ const REPLY_TYPES: &[AddType] = &[
   add_type::<SettingCatalog>,
   add_type::<DataIndex>,
 ];
+
+type AddType = fn(&mut Map<String, Value>, &SchemaSettings) -> Result<(), Report>;
 
 pub fn contracts_document() -> Result<Value, Report> {
   let mut components = Map::new();
