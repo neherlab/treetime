@@ -255,7 +255,7 @@ function DifferenceRow({ run, difference }: { run: Run; difference: SettingDiffe
         {spec?.label ?? difference.key} <code className="text-muted-foreground font-mono text-xs">{spec?.flag}</code>
         {difference.kind === "input" && (
           <span className="text-muted-foreground block text-xs">
-            {difference.same_content ? "Same file contents" : "Different file contents"}
+            {difference.same_content ? "Same attached files" : "Different attached files"}
           </span>
         )}
       </TableCell>
