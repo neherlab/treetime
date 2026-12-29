@@ -50,6 +50,16 @@ mod tests {
   }
 
   fn fixture_named(tree: &str, names_of: &[&str], seqs: &[&str], nonuniform: bool) -> Result<Fixture, Report> {
+    fixture_folded(tree, names_of, seqs, nonuniform, FoldTolerance::EXACT)
+  }
+
+  fn fixture_folded(
+    tree: &str,
+    names_of: &[&str],
+    seqs: &[&str],
+    nonuniform: bool,
+    fold: FoldTolerance,
+  ) -> Result<Fixture, Report> {
     let NwkParse {
       graph,
       branch_lengths,
@@ -66,14 +76,8 @@ mod tests {
     } else {
       jc69(JC69Params::default())?
     };
-    let (log_lh, recon) = run_sparse_marginal_with_fold(
-      &graph,
-      &branch_lengths,
-      &names,
-      &nuc_records(&fasta)?,
-      gtr,
-      FoldTolerance::EXACT,
-    )?;
+    let (log_lh, recon) =
+      run_sparse_marginal_with_fold(&graph, &branch_lengths, &names, &nuc_records(&fasta)?, gtr, fold)?;
     let lengths = branch_lengths
       .iter()
       .map(|(key, length)| (key, length.unwrap_or(0.0)))
@@ -623,6 +627,63 @@ mod tests {
       BTreeMap::from([("log_lh", place.log_lh.value())]),
       epsilon = 1e-9
     );
+    Ok(())
+  }
+
+  /// The walk on a binary tree gives the log-likelihood of the rebuilt tree: below the binary root, where the walk
+  /// starts with nothing on the far side of the root, through nodes where a single side remains, and with internal
+  /// subtrees with missing data crossing the root, at exact and at default folding. Where the pruning leaves the root
+  /// with one child, the rebuilt tree drops the root and its edge, which leaves the likelihood unchanged under a
+  /// reversible model with the stationary prior at the root.
+  #[rustfmt::skip]
+  #[rstest]
+  //                               pruned, target edge into, rebuilt tree
+  #[case::ab_to_cde( "AB",  "CDE", "((A:0.3,B:0.4)AB:0.2,(C:0.35,(D:0.25,E:0.3)DE:0.2)CDE:0.125)NEW;")]
+  #[case::ab_to_c(   "AB",  "C",   "(((A:0.3,B:0.4)AB:0.2,C:0.175)NEW:0.175,(D:0.25,E:0.3)DE:0.2)CDE;")]
+  #[case::ab_to_de(  "AB",  "DE",  "(C:0.35,((A:0.3,B:0.4)AB:0.2,(D:0.25,E:0.3)DE:0.1)NEW:0.1)CDE;")]
+  #[case::cde_to_a(  "CDE", "A",   "(((C:0.35,(D:0.25,E:0.3)DE:0.2)CDE:0.25,A:0.15)NEW:0.15,B:0.4)AB;")]
+  #[case::de_to_b(   "DE",  "B",   "((A:0.3,((D:0.25,E:0.3)DE:0.2,B:0.2)NEW:0.2)AB:0.2,(C:0.35)CDE:0.25)root;")]
+  #[case::de_to_ab(  "DE",  "AB",  "(((D:0.25,E:0.3)DE:0.2,(A:0.3,B:0.4)AB:0.1)NEW:0.1,(C:0.35)CDE:0.25)root;")]
+  #[case::a_to_d(    "A",   "D",   "((B:0.4)AB:0.2,(C:0.35,((A:0.3,D:0.125)NEW:0.125,E:0.3)DE:0.2)CDE:0.25)root;")]
+  #[trace]
+  fn test_the_walk_on_a_binary_tree_scores_places_as_the_rebuilt_tree(
+    #[case] pruned_name: &str,
+    #[case] target_name: &str,
+    #[case] rebuilt: &str,
+    #[values(false, true)] nonuniform: bool,
+    #[values(false, true)] exact: bool,
+  ) -> Result<(), Report> {
+    let fold = if exact { FoldTolerance::EXACT } else { FoldTolerance::default() };
+    let names = &["A", "B", "C", "D", "E"];
+    let mut expected = BTreeMap::new();
+    let mut actual = BTreeMap::new();
+    for &(case, tree, seqs) in CASES {
+      if tree != TREE {
+        continue;
+      }
+      let fx = fixture_folded(tree, names, seqs, nonuniform, fold)?;
+      let schedule = GraphSchedule::new(&fx.graph)?;
+      let states = PathStates::new(&fx.recon.partition, &schedule)?;
+      let walk = Walk {
+        graph: &fx.graph,
+        partition: &fx.recon.partition,
+        states: &states,
+        gtr: &fx.recon.gtr,
+        lengths: &fx.lengths,
+        backward: &fx.recon.edges.backward,
+        forward: &fx.recon.edges.forward,
+        pruned: edge_into(&fx, pruned_name)?,
+      };
+      let target = edge_into(&fx, target_name)?;
+      let place = walk
+        .scores(4)?
+        .into_iter()
+        .find(|place| place.target == target)
+        .ok_or_else(|| eyre::eyre!("{case}: the walk did not reach the edge into {target_name}"))?;
+      expected.insert(case, fixture_folded(rebuilt, names, seqs, nonuniform, fold)?.log_lh);
+      actual.insert(case, place.log_lh.value());
+    }
+    pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-9);
     Ok(())
   }
 
