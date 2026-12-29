@@ -4,7 +4,7 @@ use crate::partition::marginal::sparse::message::{
   GroupSpec, Operand, Operation, ProfileSpace, combine_messages, group_specs,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::marginal::sparse::path_states::PathStates;
+use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
 use crate::partition::storage::sparse::{RangedTables, SparseNodeObs, SparseSeqDistribution};
 use eyre::Report;
 use itertools::Itertools;
@@ -116,6 +116,34 @@ pub(crate) struct OutputLayout<'a> {
 /// space says whether the product holds probabilities or log-probabilities.
 pub(crate) fn vertex_product(
   vertex: &Vertex<'_>,
+  factors: &[VertexFactor<'_>],
+  layout: Option<OutputLayout<'_>>,
+  gtr_weight: Option<&Array1<f64>>,
+  output: ProfileSpace,
+) -> Result<SparseSeqDistribution, Report> {
+  let sequence = vertex.states.node(vertex.key);
+  vertex_product_inner(vertex, &sequence, factors, layout, gtr_weight, output)
+}
+
+/// The same product, with the states of the vertex read by something other than the node itself. A placement reads
+/// the states a node inherits where it has none of its own.
+#[cfg_attr(
+  not(test),
+  expect(dead_code, reason = "the walk of the placement prototype will build it")
+)]
+pub(crate) fn vertex_product_with_sequence(
+  vertex: &Vertex<'_>,
+  sequence: &dyn NodeSeq,
+  factors: &[VertexFactor<'_>],
+  gtr_weight: Option<&Array1<f64>>,
+  output: ProfileSpace,
+) -> Result<SparseSeqDistribution, Report> {
+  vertex_product_inner(vertex, sequence, factors, None, gtr_weight, output)
+}
+
+fn vertex_product_inner(
+  vertex: &Vertex<'_>,
+  sequence: &dyn NodeSeq,
   factors: &[VertexFactor<'_>],
   layout: Option<OutputLayout<'_>>,
   gtr_weight: Option<&Array1<f64>>,
@@ -282,7 +310,7 @@ pub(crate) fn vertex_product(
     &sites,
     alphabet,
     gtr_weight,
-    &states.node(key),
+    sequence,
     specs,
     partition.fold,
     output,

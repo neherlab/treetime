@@ -7,75 +7,60 @@
 //! message of `s` keeps the states of `s` as its reference, translated by the key: the positions where the states of
 //! `s` and `a` differ.
 
+use crate::alphabet::alphabet::Alphabet;
 use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
-use crate::partition::marginal::shared::normalize::forward_log_lh_add_normalization;
-use crate::partition::marginal::sparse::forward::unobserved_log_lh;
-use crate::partition::marginal::sparse::message::normalize_1d_inplace;
 use crate::partition::marginal::sparse::message::{ProfileSpace, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
+use crate::partition::marginal::sparse::path_states::PathSeq;
 use crate::partition::marginal::sparse::path_states::PathStates;
-use crate::partition::marginal::sparse::vertex::{FactorSide, Vertex, VertexFactor, vertex_product};
+use crate::partition::marginal::sparse::vertex::{FactorSide, Vertex, VertexFactor, vertex_product_with_sequence};
 use crate::partition::storage::observation_ranges::ObservationRanges;
-use crate::partition::storage::sparse::{
-  FitchSeqDistribution, MissingRows, SharedTables, SiteProfile, SparseNodeObs, SparseSeqDistribution,
-};
+use crate::partition::storage::sparse::INLINE_STATES;
+use crate::partition::storage::sparse::{FitchSeqDistribution, SparseNodeObs, SparseSeqDistribution};
+use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward};
 use eyre::Report;
-use ndarray::{Array1, aview_mut1};
+use ndarray::Array1;
+use smallvec::SmallVec;
 use treetime_graph::edge::GraphEdgeKey;
+use treetime_graph::graph::Graph;
+use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, LogLh};
-use treetime_utils::cast::ToF64Exact;
-use treetime_utils::interval::range_difference::range_difference;
-use treetime_utils::interval::range_intersection::range_intersection_iter;
+use treetime_utils::make_internal_report;
 
 /// A message arriving at the vertex of an attachment, with its side and the length that separates it from the vertex.
 pub(crate) struct Arm<'a> {
   pub(crate) message: &'a SparseSeqDistribution,
   pub(crate) side: FactorSide<'a>,
   pub(crate) length: f64,
-  /// Whether the message holds rows over every position, inherited from above where the side below it has no data,
-  /// as `msg_to_child` does. At most one arm of a product is such a message, and it is the one that carries the
-  /// likelihood of the ranges the product leaves out.
-  pub(crate) from_above: bool,
 }
 
-impl Arm<'_> {
-  /// The ranges where the side of the arm has no data. A message from above has rows everywhere.
-  fn no_data(&self) -> &[(usize, usize)] {
-    match self.side {
-      _ if self.from_above => &[],
-      FactorSide::Child { no_data, .. } | FactorSide::Remote { no_data, .. } => no_data,
-      FactorSide::Parent { .. } | FactorSide::Vertex => &[],
-    }
-  }
+/// The vertex of an attachment: the node whose states index the product.
+pub(crate) struct Frame<'a> {
+  pub(crate) partition: &'a PartitionMarginalSparse,
+  pub(crate) states: &'a PathStates<'a>,
+  pub(crate) gtr: &'a GTR,
+  pub(crate) key: GraphNodeKey,
 }
 
-/// The product of the arms at the vertex of the frame, and the ranges where no arm below has data.
+/// The product of the arms at the vertex of the frame.
+///
+/// Nothing is left out: where an arm has no data the product takes it as the identity, so a position that only one
+/// side has data at keeps that side's evidence, and a position that no side has data at gives the prior and no
+/// likelihood. The rows of the result therefore stand for every position, whichever side the walk later uses them on.
 fn product_of_arms(
   frame: &Frame<'_>,
   arms: &[Arm<'_>],
   weight: Option<&Array1<f64>>,
-) -> Result<(SparseSeqDistribution, Vec<SparseSeqDistribution>, Vec<(usize, usize)>), Report> {
+) -> Result<SparseSeqDistribution, Report> {
   let Frame {
     partition,
     states,
     gtr,
     key,
   } = *frame;
-  // Where every arm below the vertex lacks data, the vertex has none: the product leaves those ranges out, and the
-  // message from above carries them, as the passes do at a node whose subtree has no data.
-  let below = arms
-    .iter()
-    .filter(|arm| !arm.from_above)
-    .map(|arm| arm.no_data().to_vec())
-    .collect::<Vec<_>>();
-  let no_data: Vec<(usize, usize)> = if below.is_empty() {
-    vec![]
-  } else {
-    range_intersection_iter(below.iter()).collect()
-  };
   let propagated = arms
     .iter()
     .map(|arm| {
@@ -88,104 +73,83 @@ fn product_of_arms(
     .zip(&propagated)
     .map(|(arm, message)| VertexFactor::new(message, arm.side))
     .collect::<Vec<_>>();
-  let obs = collecting_obs(frame, &no_data)?;
+  let obs = collecting_obs(frame)?;
   let vertex = Vertex {
     partition,
     states,
     key,
     obs: &obs,
-    no_data: &no_data,
+    no_data: &[],
   };
-  let product = vertex_product(&vertex, &factors, None, weight, ProfileSpace::Probability)?;
-  Ok((product, propagated, no_data))
-}
-
-/// The vertex of an attachment: the node whose states index the product.
-pub(crate) struct Frame<'a> {
-  pub(crate) partition: &'a PartitionMarginalSparse,
-  pub(crate) states: &'a PathStates<'a>,
-  pub(crate) gtr: &'a GTR,
-  pub(crate) key: GraphNodeKey,
+  vertex_product_with_sequence(
+    &vertex,
+    &ReferenceSeq(states.node(key)),
+    &factors,
+    weight,
+    ProfileSpace::Probability,
+  )
 }
 
 /// The log-likelihood of the tree whose messages arrive at the vertex: the product of the propagated arms with the
 /// prior.
 pub(crate) fn vertex_log_lh(frame: &Frame<'_>, arms: &[Arm<'_>]) -> Result<LogLh, Report> {
-  let (product, propagated, no_data) = product_of_arms(frame, arms, Some(frame.gtr.pi()))?;
-  let unobserved = match arms.iter().zip(&propagated).find(|(arm, _)| arm.from_above) {
-    Some((_, message)) => unobserved_log_lh(message, &no_data, frame.gtr.pi()),
-    None => LogLh::ZERO,
-  };
-  Ok(product.log_lh + unobserved)
+  Ok(product_of_arms(frame, arms, Some(frame.gtr.pi()))?.log_lh)
 }
 
-/// The message at the vertex of the frame of everything its arms describe, with the rows it inherits from above over
-/// the ranges where no arm below has data, as `fn SparseForwardPass::msg_to_child()` builds them. Without a message
-/// from above, those ranges stay empty and the message is one of a subtree, like `msg_to_parent`.
-pub(crate) fn outgoing(
-  frame: &Frame<'_>,
-  arms: &[Arm<'_>],
-) -> Result<(SparseSeqDistribution, Vec<(usize, usize)>), Report> {
-  let (mut message, propagated, no_data) = product_of_arms(frame, arms, None)?;
-  let above = arms.iter().zip(&propagated).find(|(arm, _)| arm.from_above);
-  if let Some((_, from_above)) = above
-    && !no_data.is_empty()
-  {
-    let rows = MissingRows::within(from_above, &no_data)?;
-    let mut log_lh = LogLh::ZERO;
-    // Every row is normalized with the number of positions it stands for, so that the message keeps the likelihood
-    // of these ranges.
-    let rows = rows.map_rows(|dis, count| {
-      let mut dis = SiteProfile::from(dis);
-      let normalization = normalize_1d_inplace(aview_mut1(&mut dis), count.to_f64_exact());
-      log_lh = forward_log_lh_add_normalization(log_lh, normalization);
-      dis
-    });
-    if rows.variable.len() > 0 || !rows.ranged.tables().is_empty() {
-      message.variable.merge(&rows.variable);
-      let default = std::mem::take(&mut message.shared.default);
-      let ranged = message
-        .shared
-        .ranged
-        .tables()
-        .iter()
-        .chain(rows.ranged.tables())
-        .cloned()
-        .collect::<Vec<_>>();
-      message.shared = SharedTables::new(default, ranged);
-    }
-    message.log_lh += log_lh;
+/// The message at the vertex of the frame of everything its arms describe, without the prior.
+pub(crate) fn outgoing(frame: &Frame<'_>, arms: &[Arm<'_>]) -> Result<SparseSeqDistribution, Report> {
+  product_of_arms(frame, arms, None)
+}
+
+/// The states of a node as a vertex of a placement reads them: where the node has no state of its own but the
+/// product covers the position, the state it inherits from its ancestors stands for it, so that the counts of the
+/// product and the composition of the vertex agree.
+struct ReferenceSeq<'s, 'a>(PathSeq<'s, 'a>);
+
+impl NodeSeq for ReferenceSeq<'_, '_> {
+  fn count_states(
+    &self,
+    alphabet: &Alphabet,
+    ranges: &[(usize, usize)],
+    listed: &[usize],
+  ) -> SmallVec<[usize; INLINE_STATES]> {
+    self.0.count_reference_states(alphabet, ranges, listed)
   }
-  Ok((message, no_data))
+
+  fn count_reference_states(
+    &self,
+    alphabet: &Alphabet,
+    ranges: &[(usize, usize)],
+    listed: &[usize],
+  ) -> SmallVec<[usize; INLINE_STATES]> {
+    self.0.count_reference_states(alphabet, ranges, listed)
+  }
+
+  fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
+    self.0.for_each_state(ranges, visit);
+  }
 }
 
-/// The observation of a vertex that collects every message of the tree: unknown only where no message has data, and
-/// on the unknown ranges of the frame node with the reference states that it inherits from its ancestors.
-fn collecting_obs(frame: &Frame<'_>, no_data: &[(usize, usize)]) -> Result<SparseNodeObs, Report> {
+/// The observation of a vertex that collects the messages of the whole tree: it has a state at every position that
+/// the tree has data at, so the positions where the node itself has none count with the state it inherits.
+fn collecting_obs(frame: &Frame<'_>) -> Result<SparseNodeObs, Report> {
   let alphabet = &frame.partition.alphabet;
   let own = &frame.partition.obs_nodes[&frame.key];
-  let sequence = frame.states.node(frame.key);
   let mut composition = own.composition.clone();
-  // The product covers the positions the node has no state of its own at and some arm has data at: they count with
-  // the state the node inherits from its ancestors.
-  let gained = range_difference(&own.ranges.unknown, no_data);
-  if !gained.is_empty() {
-    for (state, count) in alphabet
-      .canonical()
-      .zip(sequence.count_reference_states(alphabet, &gained, &[]))
+  if !own.ranges.unknown.is_empty() {
+    for (state, count) in
+      alphabet.canonical().zip(
+        frame
+          .states
+          .node(frame.key)
+          .count_reference_states(alphabet, &own.ranges.unknown, &[]),
+      )
     {
       composition.adjust_count(state, isize::try_from(count)?);
     }
   }
-  // The product leaves out the positions no arm has data at, so the states the node has there do not count.
-  let lost = range_difference(no_data, &own.ranges.unknown);
-  if !lost.is_empty() {
-    for (state, count) in alphabet.canonical().zip(sequence.count_states(alphabet, &lost, &[])) {
-      composition.adjust_count(state, -isize::try_from(count)?);
-    }
-  }
   Ok(SparseNodeObs {
-    ranges: ObservationRanges::new(no_data.to_vec(), own.ranges.gaps.clone()),
+    ranges: ObservationRanges::new(vec![], own.ranges.gaps.clone()),
     composition,
     fitch: FitchSeqDistribution::default(),
   })
@@ -199,7 +163,9 @@ pub(crate) fn cross_key(
 ) -> Vec<(usize, AsciiChar, AsciiChar)> {
   // `changes` give (position, state before crossing, state after crossing).
   let mut changes = changes.into_iter().collect::<Vec<_>>();
-  changes.sort_unstable_by_key(|&(pos, _, _)| pos);
+  // Stable, so that an indel keeps precedence over a substitution at the same position.
+  changes.sort_by_key(|&(pos, _, _)| pos);
+  changes.dedup_by_key(|&mut (pos, _, _)| pos);
   let mut merged = Vec::with_capacity(key.len() + changes.len());
   let (mut i, mut j) = (0, 0);
   while i < key.len() || j < changes.len() {
@@ -240,9 +206,262 @@ pub(crate) fn up_changes(
   partition: &PartitionMarginalSparse,
   edge: GraphEdgeKey,
 ) -> Vec<(usize, AsciiChar, AsciiChar)> {
-  partition.obs_edges[&edge]
-    .fitch_subs()
-    .iter()
-    .map(|sub| (sub.pos(), sub.qry(), sub.reff()))
+  edge_changes(partition, edge)
+    .map(|(pos, parent, child)| (pos, child, parent))
     .collect()
+}
+
+/// The changes of the states when crossing an edge from the parent to the child, as `fn cross_key()` takes them.
+pub(crate) fn down_changes(
+  partition: &PartitionMarginalSparse,
+  edge: GraphEdgeKey,
+) -> Vec<(usize, AsciiChar, AsciiChar)> {
+  edge_changes(partition, edge).collect()
+}
+
+/// Every position where the states of the two ends of an edge differ, as `(position, parent state, child state)`:
+/// its substitutions, and the gap an indel leaves at one of its ends, as `PathStates` reads them.
+fn edge_changes(
+  partition: &PartitionMarginalSparse,
+  edge: GraphEdgeKey,
+) -> impl Iterator<Item = (usize, AsciiChar, AsciiChar)> + '_ {
+  let obs = &partition.obs_edges[&edge];
+  let gap = partition.alphabet.gap();
+  let subs = obs.fitch_subs().iter().map(|sub| (sub.pos(), sub.reff(), sub.qry()));
+  let indels = obs.indels.iter().flat_map(move |indel| {
+    (indel.range.0..indel.range.1).map(move |pos| {
+      let letter = indel.seq[pos - indel.range.0];
+      if indel.is_deletion() {
+        (pos, letter, gap)
+      } else {
+        (pos, gap, letter)
+      }
+    })
+  });
+  // An indel takes precedence, as `fn PathStates::edge_event()` gives it.
+  indels.chain(subs)
+}
+
+/// A walk over the places a pruned subtree can be attached at, scoring each from the messages of the fitted tree.
+///
+/// The subtree below the edge `pruned` is taken out. At every node it reaches, the walk builds the message of
+/// everything on the side it came from (`fn outgoing()`), scores the attachment at the middle of the edge it is about
+/// to cross, and crosses it. The messages of the sides it does not enter are those of the fitted tree, which the
+/// pruning leaves unchanged.
+pub(crate) struct Walk<'a> {
+  pub(crate) graph: &'a Graph,
+  pub(crate) partition: &'a PartitionMarginalSparse,
+  pub(crate) states: &'a PathStates<'a>,
+  pub(crate) gtr: &'a GTR,
+  pub(crate) lengths: &'a EdgeMap<f64>,
+  pub(crate) backward: &'a EdgeMap<SparseEdgeBackward>,
+  pub(crate) forward: &'a EdgeMap<SparseEdgeForward>,
+  pub(crate) pruned: GraphEdgeKey,
+}
+
+/// A place the walk scored: the edge it splits and the log-likelihood of the tree it gives.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Placement {
+  pub(crate) target: GraphEdgeKey,
+  pub(crate) log_lh: LogLh,
+}
+
+/// A neighbour of a node, and the edge that leads to it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+  /// The parent of the node, whose message holds rows over every position.
+  Up(GraphEdgeKey),
+  /// A child of the node.
+  Down(GraphNodeKey, GraphEdgeKey),
+}
+
+impl Step {
+  const fn edge(self) -> GraphEdgeKey {
+    match self {
+      Self::Up(edge) | Self::Down(_, edge) => edge,
+    }
+  }
+}
+
+/// The message the walk carries: it describes everything behind the node it reached.
+struct Carried {
+  message: SparseSeqDistribution,
+  /// The node whose states index its rows.
+  at: GraphNodeKey,
+  /// The positions where the states of the node the walk reached and of `at` differ.
+  key: Vec<(usize, AsciiChar, AsciiChar)>,
+}
+
+impl Walk<'_> {
+  /// The places within `radius` edges of the place the subtree was pruned from, each scored at the middle of the edge
+  /// it splits, with the pendant length of the pruned edge.
+  pub(crate) fn scores(&self, radius: usize) -> Result<Vec<Placement>, Report> {
+    let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
+    let key = cross_key(&[], up_changes(self.partition, self.pruned));
+    let pendant = self.lengths[&self.pruned];
+    let mut places = vec![];
+    self.visit(parent, None, None, &key, subtree, pendant, radius, &mut places)?;
+    Ok(places)
+  }
+
+  /// Scores every edge out of `node` but the one the walk came from, then crosses each of them.
+  #[expect(clippy::too_many_arguments, reason = "one frame of the walk")]
+  fn visit(
+    &self,
+    node: GraphNodeKey,
+    came_from: Option<Step>,
+    carried: Option<&Carried>,
+    key: &[(usize, AsciiChar, AsciiChar)],
+    subtree: GraphNodeKey,
+    pendant: f64,
+    radius: usize,
+    places: &mut Vec<Placement>,
+  ) -> Result<(), Report> {
+    if radius == 0 {
+      return Ok(());
+    }
+    let steps = self.steps(node)?;
+    for &target in &steps {
+      if Some(target) == came_from || target.edge() == self.pruned {
+        continue;
+      }
+      let half = self.lengths[&target.edge()] / 2.0;
+      let outside = {
+        let mut arms = vec![];
+        if let Some(carried) = carried {
+          arms.push(self.carried_arm(carried, node, came_from, 1.0)?);
+        }
+        for &step in &steps {
+          if step == target || Some(step) == came_from || step.edge() == self.pruned {
+            continue;
+          }
+          arms.push(self.fitted_arm(step, 1.0));
+        }
+        outgoing(&self.frame(node), &arms)?
+      };
+      let pruned_back = &self.backward[&self.pruned];
+      let arms = vec![
+        Arm {
+          message: &outside,
+          side: FactorSide::Remote {
+            key: &[],
+            no_data: &[],
+            gaps: &self.partition.obs_nodes[&node].ranges.gaps,
+          },
+          length: half,
+        },
+        self.fitted_arm(target, 0.5),
+        Arm {
+          message: &pruned_back.msg_to_parent,
+          side: FactorSide::Remote {
+            key,
+            no_data: &pruned_back.child_no_data,
+            gaps: &self.partition.obs_nodes[&subtree].ranges.gaps,
+          },
+          length: pendant,
+        },
+      ];
+      places.push(Placement {
+        target: target.edge(),
+        log_lh: vertex_log_lh(&self.frame(node), &arms)?,
+      });
+
+      let (next, back) = match target {
+        Step::Up(edge) => (self.graph.get_source_node_key(edge)?, Step::Down(node, edge)),
+        Step::Down(child, edge) => (child, Step::Up(edge)),
+      };
+      // The states of the node the walk leaves, read through the states of the one it reaches. Every message built
+      // before the step is keyed through them.
+      let crossed: Vec<_> = match target {
+        Step::Up(edge) => up_changes(self.partition, edge),
+        Step::Down(_, edge) => down_changes(self.partition, edge),
+      };
+      let carried = Carried {
+        message: outside,
+        at: node,
+        key: cross_key(&[], crossed.iter().copied()),
+      };
+      let key = cross_key(key, crossed);
+      self.visit(
+        next,
+        Some(back),
+        Some(&carried),
+        &key,
+        subtree,
+        pendant,
+        radius - 1,
+        places,
+      )?;
+    }
+    Ok(())
+  }
+
+  fn frame(&self, key: GraphNodeKey) -> Frame<'_> {
+    Frame {
+      partition: self.partition,
+      states: self.states,
+      gtr: self.gtr,
+      key,
+    }
+  }
+
+  fn steps(&self, node: GraphNodeKey) -> Result<Vec<Step>, Report> {
+    let mut steps = vec![];
+    if let Some((_, edge)) = self.graph.node_parent(node)? {
+      steps.push(Step::Up(edge));
+    }
+    let node = self
+      .graph
+      .get_node(node)
+      .ok_or_else(|| make_internal_report!("Node {node} is not in the graph"))?;
+    steps.extend(
+      self
+        .graph
+        .children_keys_of(node)
+        .map(|(child, edge)| Step::Down(child, edge)),
+    );
+    Ok(steps)
+  }
+
+  /// The message of the side the step leads to, as the fitted tree holds it.
+  fn fitted_arm(&self, step: Step, fraction: f64) -> Arm<'_> {
+    match step {
+      Step::Up(edge) => Arm {
+        message: &self.forward[&edge].msg_to_child,
+        side: FactorSide::Parent { edge },
+        length: self.lengths[&edge] * fraction,
+      },
+      Step::Down(child, edge) => Arm {
+        message: &self.backward[&edge].msg_to_parent,
+        side: FactorSide::Child {
+          child,
+          edge,
+          no_data: &self.backward[&edge].child_no_data,
+        },
+        length: self.lengths[&edge] * fraction,
+      },
+    }
+  }
+
+  /// The carried message, propagated from the node it was built at to the node the walk reached.
+  fn carried_arm<'c>(
+    &'c self,
+    carried: &'c Carried,
+    node: GraphNodeKey,
+    came_from: Option<Step>,
+    fraction: f64,
+  ) -> Result<Arm<'c>, Report> {
+    let edge = came_from
+      .ok_or_else(|| make_internal_report!("A carried message reached node {node} without an edge"))?
+      .edge();
+    Ok(Arm {
+      message: &carried.message,
+      side: FactorSide::Remote {
+        key: &carried.key,
+        no_data: &[],
+        gaps: &self.partition.obs_nodes[&carried.at].ranges.gaps,
+      },
+      length: self.lengths[&edge] * fraction,
+    })
+  }
 }

@@ -4,7 +4,9 @@ mod tests {
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
-  use crate::partition::marginal::sparse::placement::{Arm, Frame, cross_key, outgoing, up_changes, vertex_log_lh};
+  use crate::partition::marginal::sparse::placement::{
+    Arm, Frame, Walk, cross_key, outgoing, up_changes, vertex_log_lh,
+  };
   use crate::partition::marginal::sparse::vertex::FactorSide;
   use crate::test_utils::{make_nonuniform_gtr, nuc_records, run_sparse_marginal_with_fold};
   use eyre::Report;
@@ -43,16 +45,19 @@ mod tests {
   }
 
   fn fixture(tree: &str, seqs: &[&str], nonuniform: bool) -> Result<Fixture, Report> {
+    fixture_named(tree, &["A", "B", "C", "D", "E", "F"], seqs, nonuniform)
+  }
+
+  fn fixture_named(tree: &str, names_of: &[&str], seqs: &[&str], nonuniform: bool) -> Result<Fixture, Report> {
     let NwkParse {
       graph,
       branch_lengths,
       names,
       ..
     } = nwk_read(tree.as_bytes())?;
-    let leaf_names = ["A", "B", "C", "D", "E", "F"];
     let fasta = seqs
       .iter()
-      .zip(leaf_names)
+      .zip(names_of.iter().copied())
       .map(|(seq, name)| format!(">{name}\n{seq}\n"))
       .join("");
     let gtr = if nonuniform {
@@ -110,7 +115,6 @@ mod tests {
             message: &forward[&parent_edge].msg_to_child,
             side: FactorSide::Parent { edge: parent_edge },
             length: fx.lengths[&parent_edge],
-            from_above: true,
           });
         }
         let p_node = fx.graph.get_node(p).ok_or_else(|| eyre::eyre!("no node"))?;
@@ -127,7 +131,6 @@ mod tests {
               no_data: &back.child_no_data,
             },
             length: fx.lengths[&child_edge.key()],
-            from_above: false,
           });
         }
         let back = &backward[&pruned];
@@ -139,7 +142,6 @@ mod tests {
             gaps: &partition.obs_nodes[&s].ranges.gaps,
           },
           length: fx.lengths[&pruned],
-          from_above: false,
         });
         let frame = Frame {
           partition,
@@ -215,7 +217,6 @@ mod tests {
           message: &forward[&parent_edge].msg_to_child,
           side: FactorSide::Parent { edge: parent_edge },
           length: fx.lengths[&parent_edge],
-          from_above: true,
         });
       }
       let frame_node = fx.graph.get_node(frame_key).ok_or_else(|| eyre::eyre!("no node"))?;
@@ -233,7 +234,6 @@ mod tests {
             no_data: &back.child_no_data,
           },
           length: fx.lengths[&edge],
-          from_above: false,
         });
       }
       let frame = Frame {
@@ -242,8 +242,7 @@ mod tests {
         gtr: &fx.recon.gtr,
         key: frame_key,
       };
-      let has_above = out_arms.iter().any(|arm| arm.from_above);
-      let (outside, outside_no_data) = outgoing(&frame, &out_arms)?;
+      let outside = outgoing(&frame, &out_arms)?;
 
       // The three messages that meet at the new vertex, with the frame as their reference.
       let pruned_key = cross_key(&[], up_changes(partition, pruned_edge));
@@ -252,11 +251,10 @@ mod tests {
         message: &outside,
         side: FactorSide::Remote {
           key: &[],
-          no_data: if has_above { &[] } else { &outside_no_data },
+          no_data: &[],
           gaps: &partition.obs_nodes[&frame_key].ranges.gaps,
         },
         length: half,
-        from_above: has_above,
       }];
       let (_, target_child) = fx.graph.edge_endpoints(target)?;
       if target_child == frame_key {
@@ -265,7 +263,6 @@ mod tests {
           message: &forward[&target].msg_to_child,
           side: FactorSide::Parent { edge: target },
           length: half,
-          from_above: true,
         });
       } else {
         let back = &backward[&target];
@@ -277,7 +274,6 @@ mod tests {
             no_data: &back.child_no_data,
           },
           length: half,
-          from_above: false,
         });
       }
       arms.push(Arm {
@@ -288,7 +284,6 @@ mod tests {
           gaps: &partition.obs_nodes[&node_of(pruned_name)?].ranges.gaps,
         },
         length: pendant,
-        from_above: false,
       });
       let actual = vertex_log_lh(&frame, &arms)?.value();
 
@@ -296,6 +291,75 @@ mod tests {
       pretty_assert_map_abs_diff_eq!(
         BTreeMap::from([(case.to_owned(), expected)]),
         BTreeMap::from([(case.to_owned(), actual)]),
+        epsilon = 1e-9
+      );
+    }
+    Ok(())
+  }
+
+  /// The walk crosses edges away from the place the subtree was pruned from, and every place it scores must give the
+  /// log-likelihood of the tree that place describes, written out by hand and fitted from scratch.
+  #[rustfmt::skip]
+  #[rstest]
+  //                               pruned, target edge into, rebuilt tree
+  #[case::sibling_b(  "A", "B",   "(((A:0.3,B:0.2)NEW:0.2,C:0.1)ABC:0.2,(D:0.25,E:0.3)DE:0.2,F:0.05)root;")]
+  #[case::above_abc(  "A", "ABC", "((A:0.3,(B:0.4,C:0.1)ABC:0.1)NEW:0.1,(D:0.25,E:0.3)DE:0.2,F:0.05)root;")]
+  #[case::across_de(  "A", "DE",  "((B:0.4,C:0.1)ABC:0.2,(A:0.3,(D:0.25,E:0.3)DE:0.1)NEW:0.1,F:0.05)root;")]
+  #[case::across_f(   "A", "F",   "((B:0.4,C:0.1)ABC:0.2,(D:0.25,E:0.3)DE:0.2,(A:0.3,F:0.025)NEW:0.025)root;")]
+  #[case::into_d(     "A", "D",   "((B:0.4,C:0.1)ABC:0.2,((A:0.3,D:0.125)NEW:0.125,E:0.3)DE:0.2,F:0.05)root;")]
+  #[case::into_e(     "A", "E",   "((B:0.4,C:0.1)ABC:0.2,(D:0.25,(A:0.3,E:0.15)NEW:0.15)DE:0.2,F:0.05)root;")]
+  #[case::from_d(     "D", "E",   "((A:0.3,B:0.4,C:0.1)ABC:0.2,((D:0.25,E:0.15)NEW:0.15)DE:0.2,F:0.05)root;")]
+  #[case::from_d_abc( "D", "ABC", "((D:0.25,(A:0.3,B:0.4,C:0.1)ABC:0.1)NEW:0.1,(E:0.3)DE:0.2,F:0.05)root;")]
+  #[trace]
+  fn test_the_walk_scores_every_place_as_the_rebuilt_tree(
+    #[case] pruned_name: &str,
+    #[case] target_name: &str,
+    #[case] rebuilt: &str,
+    #[values(false, true)] nonuniform: bool,
+  ) -> Result<(), Report> {
+    for &(case, tree, seqs) in CASES {
+      if tree != POLYTOMY {
+        continue;
+      }
+      let fx = fixture(tree, seqs, nonuniform)?;
+      let schedule = GraphSchedule::new(&fx.graph)?;
+      let states = PathStates::new(&fx.recon.partition, &schedule)?;
+      let node_of = |name: &str| -> Result<_, Report> {
+        fx.graph
+          .get_nodes()
+          .find(|node| &fx.names[node.key()] == name)
+          .map(|node| node.key())
+          .ok_or_else(|| eyre::eyre!("no node {name}"))
+      };
+      let edge_into = |name: &str| -> Result<_, Report> {
+        Ok(
+          fx.graph
+            .node_parent(node_of(name)?)?
+            .ok_or_else(|| eyre::eyre!("node {name} has no parent edge"))?
+            .1,
+        )
+      };
+      let walk = Walk {
+        graph: &fx.graph,
+        partition: &fx.recon.partition,
+        states: &states,
+        gtr: &fx.recon.gtr,
+        lengths: &fx.lengths,
+        backward: &fx.recon.edges.backward,
+        forward: &fx.recon.edges.forward,
+        pruned: edge_into(pruned_name)?,
+      };
+      let places = walk.scores(4)?;
+      let target = edge_into(target_name)?;
+      let place = places
+        .iter()
+        .find(|place| place.target == target)
+        .ok_or_else(|| eyre::eyre!("the walk did not reach the edge into {target_name}"))?;
+
+      let expected = fixture(rebuilt, seqs, nonuniform)?.log_lh;
+      pretty_assert_map_abs_diff_eq!(
+        BTreeMap::from([(case.to_owned(), expected)]),
+        BTreeMap::from([(case.to_owned(), place.log_lh.value())]),
         epsilon = 1e-9
       );
     }
