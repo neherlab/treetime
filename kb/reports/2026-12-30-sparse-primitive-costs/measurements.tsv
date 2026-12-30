@@ -1,0 +1,3242 @@
+dataset	mode	kind	arity	operation	calls	units	median_ns	median_percent
+ebola_362	summary	search	0	Other	0	0	105056380	5.55806
+ebola_362	summary	search	0	Propagate	21857	45503	70781904	3.74475
+ebola_362	summary	search	0	Trials	2368	154440	60649878	3.14983
+ebola_362	summary	search	0	Ridge	1995	127973	47132056	2.4987
+ebola_362	summary	search	0	Transition	21857	21857	16029642	0.84138
+ebola_362	summary	search	0	Frame	1472	1472	42165596	2.22662
+ebola_362	summary	search	0	Parsimony	513	513	93882880	4.96692
+ebola_362	summary	search	0	Fit	626	840	5971168	0.31591
+ebola_362	summary	search	0	FitScore	575	575	1076045	0.05693
+ebola_362	summary	search	0	Contributions	1080	1080	43477901	2.31566
+ebola_362	summary	search	0	Solver	1080	1080	23782333	1.24461
+ebola_362	summary	narrow product	1	Product	364	364	141258	0.00745
+ebola_362	summary	narrow product	1	Candidates	364	364	240057	0.0127
+ebola_362	summary	narrow product	1	Sort	364	364	186408	0.00986
+ebola_362	summary	narrow product	1	Labels	364	2132	524236	0.02773
+ebola_362	summary	narrow product	1	References	364	2132	133472	0.00696
+ebola_362	summary	narrow product	1	Events	364	4132	0	0.0
+ebola_362	summary	narrow product	1	Layout	364	364	689436	0.03647
+ebola_362	summary	narrow product	1	Enumerate	364	364	27904	0.00143
+ebola_362	summary	narrow product	1	Boundaries	364	364	626308	0.03314
+ebola_362	summary	narrow product	1	Sweep	364	37573	3960059	0.20951
+ebola_362	summary	narrow product	1	Endpoints	364	38504	0	0.0
+ebola_362	summary	narrow product	1	Grouped	364	2320	0	0.0
+ebola_362	summary	narrow product	1	Setup	364	364	212820	0.01087
+ebola_362	summary	narrow product	1	LogTables	364	364	643821	0.03406
+ebola_362	summary	narrow product	1	Defaults	364	1456	367211	0.01943
+ebola_362	summary	narrow product	1	Groups	364	364	9787337	0.5178
+ebola_362	summary	narrow product	1	Specs	364	2320	0	0.0
+ebola_362	summary	narrow product	1	Index	364	2248	320816	0.01681
+ebola_362	summary	narrow product	1	Explicit	364	2132	606141	0.0318
+ebola_362	summary	narrow product	1	Finish	364	1800	165379	0.00875
+ebola_362	summary	full product	8	Product	168	2809	224728	0.01173
+ebola_362	summary	full product	8	Candidates	168	2809	306646	0.01622
+ebola_362	summary	full product	8	Sort	168	168	598832	0.03173
+ebola_362	summary	full product	8	Labels	168	8647	1215555	0.06448
+ebola_362	summary	full product	8	References	168	158325	3417351	0.18016
+ebola_362	summary	full product	8	Events	168	14911	0	0.0
+ebola_362	summary	full product	8	Layout	168	2809	4102048	0.21845
+ebola_362	summary	full product	8	Enumerate	168	168	14741	0.00078
+ebola_362	summary	full product	8	Boundaries	168	2809	7969708	0.42195
+ebola_362	summary	full product	8	Sweep	168	290389	22909622	1.19134
+ebola_362	summary	full product	8	Endpoints	168	293836	0	0.0
+ebola_362	summary	full product	8	Grouped	168	9462	0	0.0
+ebola_362	summary	full product	8	Setup	168	2809	126216	0.00649
+ebola_362	summary	full product	8	LogTables	168	2809	2907628	0.15402
+ebola_362	summary	full product	8	Defaults	168	672	410158	0.0217
+ebola_362	summary	full product	8	Groups	168	168	18488801	0.97816
+ebola_362	summary	full product	8	Specs	168	9462	0	0.0
+ebola_362	summary	full product	8	Index	168	9337	1115350	0.05901
+ebola_362	summary	full product	8	Explicit	168	8647	6307166	0.33557
+ebola_362	summary	full product	8	Finish	168	8420	267098	0.01402
+ebola_362	summary	division	2	Product	3687	7374	1222139	0.06466
+ebola_362	summary	division	2	Candidates	3687	7374	3117202	0.16326
+ebola_362	summary	division	2	Sort	3687	3687	5578805	0.29393
+ebola_362	summary	division	2	Labels	3687	170262	20651586	1.09566
+ebola_362	summary	division	2	References	3687	340524	4719268	0.24987
+ebola_362	summary	division	2	Events	3687	195080	0	0.0
+ebola_362	summary	division	2	Layout	3687	7374	7078778	0.37451
+ebola_362	summary	division	2	Enumerate	3687	3687	252854	0.01296
+ebola_362	summary	division	2	Boundaries	3687	7374	41759211	2.2128
+ebola_362	summary	division	2	Sweep	3687	1531351	159592972	8.44334
+ebola_362	summary	division	2	Endpoints	3687	1804372	0	0.0
+ebola_362	summary	division	2	Grouped	3687	177533	0	0.0
+ebola_362	summary	division	2	Setup	3687	7374	2087528	0.10693
+ebola_362	summary	division	2	LogTables	3687	7374	27162258	1.43703
+ebola_362	summary	division	2	Defaults	3687	14748	3686135	0.19639
+ebola_362	summary	division	2	Groups	3687	3687	300530985	16.00689
+ebola_362	summary	division	2	Specs	3687	177533	0	0.0
+ebola_362	summary	division	2	Index	3687	88770	4954403	0.2594
+ebola_362	summary	division	2	Explicit	3687	170262	36921029	1.95333
+ebola_362	summary	division	2	Finish	3687	6447	3829442	0.19916
+ebola_362	summary	attachment	3	Product	4077	12231	1340506	0.07092
+ebola_362	summary	attachment	3	Candidates	4077	12231	3392208	0.17792
+ebola_362	summary	attachment	3	Sort	4077	4077	2755072	0.14576
+ebola_362	summary	attachment	3	Labels	4077	37725	7126812	0.37705
+ebola_362	summary	attachment	3	References	4077	113175	2416199	0.12783
+ebola_362	summary	attachment	3	Events	4077	79572	0	0.0
+ebola_362	summary	attachment	3	Layout	4077	12231	14722961	0.77893
+ebola_362	summary	attachment	3	Enumerate	4077	4077	272645	0.01411
+ebola_362	summary	attachment	3	Boundaries	4077	12231	28948490	1.53153
+ebola_362	summary	attachment	3	Sweep	4077	1227208	98324625	5.20191
+ebola_362	summary	attachment	3	Endpoints	4077	1254610	0	0.0
+ebola_362	summary	attachment	3	Grouped	4077	112899	0	0.0
+ebola_362	summary	attachment	3	Setup	4077	12231	2587746	0.13214
+ebola_362	summary	attachment	3	LogTables	4077	12231	28367679	1.49652
+ebola_362	summary	attachment	3	Defaults	4077	16308	4442481	0.23503
+ebola_362	summary	attachment	3	Groups	4077	4077	218025112	11.52414
+ebola_362	summary	attachment	3	Specs	4077	112899	0	0.0
+ebola_362	summary	attachment	3	Index	4077	101889	5852322	0.30844
+ebola_362	summary	attachment	3	Explicit	4077	37725	11765187	0.61964
+ebola_362	summary	attachment	3	Finish	4077	12726	3291882	0.17403
+ebola_362	summary	narrow product	8	Product	127	2361	193585	0.01035
+ebola_362	summary	narrow product	8	Candidates	127	2361	254715	0.01332
+ebola_362	summary	narrow product	8	Sort	127	127	423372	0.02244
+ebola_362	summary	narrow product	8	Labels	127	6240	773475	0.04137
+ebola_362	summary	narrow product	8	References	127	127404	2681354	0.14186
+ebola_362	summary	narrow product	8	Events	127	10407	0	0.0
+ebola_362	summary	narrow product	8	Layout	127	2361	3445603	0.1843
+ebola_362	summary	narrow product	8	Enumerate	127	127	10809	0.00057
+ebola_362	summary	narrow product	8	Boundaries	127	2361	6407451	0.33786
+ebola_362	summary	narrow product	8	Sweep	127	232000	18025271	0.93519
+ebola_362	summary	narrow product	8	Endpoints	127	234328	0	0.0
+ebola_362	summary	narrow product	8	Grouped	127	7040	0	0.0
+ebola_362	summary	narrow product	8	Setup	127	2361	93703	0.00487
+ebola_362	summary	narrow product	8	LogTables	127	2361	2150059	0.11374
+ebola_362	summary	narrow product	8	Defaults	127	508	363395	0.01923
+ebola_362	summary	narrow product	8	Groups	127	127	14265482	0.7554
+ebola_362	summary	narrow product	8	Specs	127	7040	0	0.0
+ebola_362	summary	narrow product	8	Index	127	3351	241343	0.01275
+ebola_362	summary	narrow product	8	Explicit	127	6240	4827203	0.25539
+ebola_362	summary	narrow product	8	Finish	127	161	200941	0.01075
+ebola_362	summary	shortlist	3	Product	575	1725	299108	0.01582
+ebola_362	summary	shortlist	3	Candidates	575	1725	514333	0.02708
+ebola_362	summary	shortlist	3	Sort	575	575	500092	0.02646
+ebola_362	summary	shortlist	3	Labels	575	6871	1407132	0.07445
+ebola_362	summary	shortlist	3	References	575	20613	399433	0.02113
+ebola_362	summary	shortlist	3	Events	575	15668	0	0.0
+ebola_362	summary	shortlist	3	Layout	575	1725	2224174	0.11767
+ebola_362	summary	shortlist	3	Enumerate	575	575	53263	0.00282
+ebola_362	summary	shortlist	3	Boundaries	575	1725	4616224	0.24369
+ebola_362	summary	shortlist	3	Sweep	575	191743	16049216	0.84909
+ebola_362	summary	shortlist	3	Endpoints	575	197112	0	0.0
+ebola_362	summary	shortlist	3	Grouped	575	18140	0	0.0
+ebola_362	summary	shortlist	3	Gather	575	6871	24773890	1.30768
+ebola_362	summary	full product	4	Product	238	1174	108614	0.00575
+ebola_362	summary	full product	4	Candidates	238	1174	305501	0.01561
+ebola_362	summary	full product	4	Sort	238	238	432345	0.02297
+ebola_362	summary	full product	4	Labels	238	5185	1145478	0.0606
+ebola_362	summary	full product	4	References	238	27891	726409	0.03761
+ebola_362	summary	full product	4	Events	238	9792	0	0.0
+ebola_362	summary	full product	4	Layout	238	1174	1456423	0.07705
+ebola_362	summary	full product	4	Enumerate	238	238	18620	0.00096
+ebola_362	summary	full product	4	Boundaries	238	1174	3189968	0.16722
+ebola_362	summary	full product	4	Sweep	238	118042	9270452	0.48753
+ebola_362	summary	full product	4	Endpoints	238	120872	0	0.0
+ebola_362	summary	full product	4	Grouped	238	8345	0	0.0
+ebola_362	summary	full product	4	Setup	238	1174	153923	0.00801
+ebola_362	summary	full product	4	LogTables	238	1174	2224751	0.11731
+ebola_362	summary	full product	4	Defaults	238	952	299073	0.0158
+ebola_362	summary	full product	4	Groups	238	238	15463861	0.81784
+ebola_362	summary	full product	4	Specs	238	8345	0	0.0
+ebola_362	summary	full product	4	Index	238	8273	635553	0.03362
+ebola_362	summary	full product	4	Explicit	238	5185	2037611	0.10754
+ebola_362	summary	full product	4	Finish	238	5034	244515	0.01256
+ebola_362	summary	narrow product	3	Product	105	315	39945	0.00211
+ebola_362	summary	narrow product	3	Candidates	105	315	102555	0.00536
+ebola_362	summary	narrow product	3	Sort	105	105	102212	0.00529
+ebola_362	summary	narrow product	3	Labels	105	1270	323131	0.0171
+ebola_362	summary	narrow product	3	References	105	3810	96889	0.00513
+ebola_362	summary	narrow product	3	Events	105	2778	0	0.0
+ebola_362	summary	narrow product	3	Layout	105	315	358510	0.01897
+ebola_362	summary	narrow product	3	Enumerate	105	105	7398	0.00038
+ebola_362	summary	narrow product	3	Boundaries	105	315	768481	0.04056
+ebola_362	summary	narrow product	3	Sweep	105	30636	2474620	0.13054
+ebola_362	summary	narrow product	3	Endpoints	105	31410	0	0.0
+ebola_362	summary	narrow product	3	Grouped	105	2855	0	0.0
+ebola_362	summary	narrow product	3	Setup	105	315	60428	0.00309
+ebola_362	summary	narrow product	3	LogTables	105	315	694295	0.0362
+ebola_362	summary	narrow product	3	Defaults	105	420	122602	0.00649
+ebola_362	summary	narrow product	3	Groups	105	105	5811533	0.30395
+ebola_362	summary	narrow product	3	Specs	105	2855	0	0.0
+ebola_362	summary	narrow product	3	Index	105	2610	169889	0.00868
+ebola_362	summary	narrow product	3	Explicit	105	1270	413722	0.02134
+ebola_362	summary	narrow product	3	Finish	105	647	87747	0.00451
+ebola_362	summary	narrow product	2	Product	583	1166	203013	0.0107
+ebola_362	summary	narrow product	2	Candidates	583	1166	505722	0.0265
+ebola_362	summary	narrow product	2	Sort	583	583	472522	0.02457
+ebola_362	summary	narrow product	2	Labels	583	6173	1537860	0.08136
+ebola_362	summary	narrow product	2	References	583	12346	318036	0.01693
+ebola_362	summary	narrow product	2	Events	583	14366	0	0.0
+ebola_362	summary	narrow product	2	Layout	583	1166	1316157	0.06963
+ebola_362	summary	narrow product	2	Enumerate	583	583	39554	0.00204
+ebola_362	summary	narrow product	2	Boundaries	583	1166	2948008	0.15597
+ebola_362	summary	narrow product	2	Sweep	583	120636	10548471	0.55807
+ebola_362	summary	narrow product	2	Endpoints	583	124398	0	0.0
+ebola_362	summary	narrow product	2	Grouped	583	12553	0	0.0
+ebola_362	summary	narrow product	2	Setup	583	1166	316961	0.01619
+ebola_362	summary	narrow product	2	LogTables	583	1166	2861032	0.15136
+ebola_362	summary	narrow product	2	Defaults	583	2332	591403	0.03129
+ebola_362	summary	narrow product	2	Groups	583	583	27482894	1.454
+ebola_362	summary	narrow product	2	Specs	583	12553	0	0.0
+ebola_362	summary	narrow product	2	Index	583	12125	961330	0.05086
+ebola_362	summary	narrow product	2	Explicit	583	6173	1784400	0.09432
+ebola_362	summary	narrow product	2	Finish	583	4308	389052	0.02042
+ebola_362	summary	narrow product	4	Product	173	919	79636	0.00421
+ebola_362	summary	narrow product	4	Candidates	173	919	216989	0.01158
+ebola_362	summary	narrow product	4	Sort	173	173	366580	0.01956
+ebola_362	summary	narrow product	4	Labels	173	4963	849845	0.04496
+ebola_362	summary	narrow product	4	References	173	29335	642887	0.0339
+ebola_362	summary	narrow product	4	Events	173	8624	0	0.0
+ebola_362	summary	narrow product	4	Layout	173	919	1126408	0.05959
+ebola_362	summary	narrow product	4	Enumerate	173	173	12298	0.00063
+ebola_362	summary	narrow product	4	Boundaries	173	919	2442361	0.12863
+ebola_362	summary	narrow product	4	Sweep	173	90088	6952098	0.36605
+ebola_362	summary	narrow product	4	Endpoints	173	92746	0	0.0
+ebola_362	summary	narrow product	4	Grouped	173	5895	0	0.0
+ebola_362	summary	narrow product	4	Setup	173	919	107012	0.00548
+ebola_362	summary	narrow product	4	LogTables	173	919	1474301	0.07669
+ebola_362	summary	narrow product	4	Defaults	173	692	250601	0.01326
+ebola_362	summary	narrow product	4	Groups	173	173	11764105	0.61778
+ebola_362	summary	narrow product	4	Specs	173	5895	0	0.0
+ebola_362	summary	narrow product	4	Index	173	4338	264029	0.01397
+ebola_362	summary	narrow product	4	Explicit	173	4963	1978894	0.10469
+ebola_362	summary	narrow product	4	Finish	173	228	178556	0.00937
+ebola_362	detail	search	0	Other	0	0	109432003	5.656
+ebola_362	detail	search	0	Propagate	21857	45503	68944050	3.58926
+ebola_362	detail	search	0	Trials	2368	154440	59652787	3.04347
+ebola_362	detail	search	0	Ridge	1995	127973	47335513	2.41092
+ebola_362	detail	search	0	Transition	21857	21857	15740779	0.80625
+ebola_362	detail	search	0	Frame	1472	1472	41806258	2.15962
+ebola_362	detail	search	0	Parsimony	513	513	92148050	4.77571
+ebola_362	detail	search	0	Fit	626	840	5861562	0.30296
+ebola_362	detail	search	0	FitScore	575	575	1073589	0.05511
+ebola_362	detail	search	0	Contributions	1080	1080	42972040	2.22101
+ebola_362	detail	search	0	Solver	1080	1080	23484368	1.20272
+ebola_362	detail	search	0	PathNodes	3176	16580	0	0.0
+ebola_362	detail	search	0	Fragments	1472	70324	0	0.0
+ebola_362	detail	search	0	Literal	1472	70170	0	0.0
+ebola_362	detail	narrow product	1	Product	364	364	138901	0.00716
+ebola_362	detail	narrow product	1	Candidates	364	364	235595	0.01229
+ebola_362	detail	narrow product	1	Sort	364	364	181252	0.0096
+ebola_362	detail	narrow product	1	Labels	364	2132	520553	0.02686
+ebola_362	detail	narrow product	1	References	364	2132	121628	0.00636
+ebola_362	detail	narrow product	1	Events	364	4132	0	0.0
+ebola_362	detail	narrow product	1	Layout	364	364	691863	0.03487
+ebola_362	detail	narrow product	1	Enumerate	364	364	25984	0.00137
+ebola_362	detail	narrow product	1	Boundaries	364	364	627308	0.03224
+ebola_362	detail	narrow product	1	Sweep	364	37573	3901385	0.20146
+ebola_362	detail	narrow product	1	Endpoints	364	38504	0	0.0
+ebola_362	detail	narrow product	1	Grouped	364	2320	0	0.0
+ebola_362	detail	narrow product	1	Setup	364	364	202869	0.01049
+ebola_362	detail	narrow product	1	LogTables	364	364	639411	0.03292
+ebola_362	detail	narrow product	1	Defaults	364	1456	375168	0.01917
+ebola_362	detail	narrow product	1	Groups	364	364	394611	0.0204
+ebola_362	detail	narrow product	1	Specs	364	2320	0	0.0
+ebola_362	detail	narrow product	1	Evaluate	2320	9280	1569051	0.08077
+ebola_362	detail	narrow product	1	Retain	2320	2320	643920	0.03328
+ebola_362	detail	narrow product	1	Singleton	1138	1138	0	0.0
+ebola_362	detail	narrow product	1	Multiple	1182	165353	0	0.0
+ebola_362	detail	narrow product	1	Kept	2248	4162	0	0.0
+ebola_362	detail	narrow product	1	Folded	72	202	0	0.0
+ebola_362	detail	narrow product	1	Counts	2320	18828	7556395	0.39055
+ebola_362	detail	narrow product	1	Index	364	2248	312336	0.01614
+ebola_362	detail	narrow product	1	Explicit	364	2132	587766	0.03039
+ebola_362	detail	narrow product	1	Finish	364	1800	173270	0.00868
+ebola_362	detail	narrow product	1	PathNodes	2598	15128	0	0.0
+ebola_362	detail	narrow product	1	Fragments	2320	20124	0	0.0
+ebola_362	detail	narrow product	1	Literal	2320	17246	0	0.0
+ebola_362	detail	full product	8	Product	168	2809	215314	0.01111
+ebola_362	detail	full product	8	Candidates	168	2809	297628	0.01564
+ebola_362	detail	full product	8	Sort	168	168	587842	0.03066
+ebola_362	detail	full product	8	Labels	168	8647	1206504	0.06238
+ebola_362	detail	full product	8	References	168	158325	3335823	0.17412
+ebola_362	detail	full product	8	Events	168	14911	0	0.0
+ebola_362	detail	full product	8	Layout	168	2809	4160491	0.21081
+ebola_362	detail	full product	8	Enumerate	168	168	14247	0.00075
+ebola_362	detail	full product	8	Boundaries	168	2809	7869911	0.40676
+ebola_362	detail	full product	8	Sweep	168	290389	22211940	1.15024
+ebola_362	detail	full product	8	Endpoints	168	293836	0	0.0
+ebola_362	detail	full product	8	Grouped	168	9462	0	0.0
+ebola_362	detail	full product	8	Setup	168	2809	126209	0.0065
+ebola_362	detail	full product	8	LogTables	168	2809	2847814	0.14878
+ebola_362	detail	full product	8	Defaults	168	672	403548	0.02086
+ebola_362	detail	full product	8	Groups	168	168	1381917	0.07201
+ebola_362	detail	full product	8	Specs	168	9462	0	0.0
+ebola_362	detail	full product	8	Evaluate	9462	37848	8515476	0.44012
+ebola_362	detail	full product	8	Retain	9462	9462	2592577	0.134
+ebola_362	detail	full product	8	Empty	64	0	0	0.0
+ebola_362	detail	full product	8	Singleton	4793	4793	0	0.0
+ebola_362	detail	full product	8	Multiple	4605	522378	0	0.0
+ebola_362	detail	full product	8	Kept	9337	16343	0	0.0
+ebola_362	detail	full product	8	Folded	125	108	0	0.0
+ebola_362	detail	full product	8	Counts	9462	34810	7539676	0.3914
+ebola_362	detail	full product	8	Index	168	9337	1080195	0.0564
+ebola_362	detail	full product	8	Explicit	168	8647	6250663	0.32353
+ebola_362	detail	full product	8	Finish	168	8420	268787	0.01366
+ebola_362	detail	full product	8	PathNodes	9630	31757	0	0.0
+ebola_362	detail	full product	8	Fragments	9462	35035	0	0.0
+ebola_362	detail	full product	8	Literal	9462	7962	0	0.0
+ebola_362	detail	division	2	Product	3687	7374	1200843	0.06207
+ebola_362	detail	division	2	Candidates	3687	7374	3003506	0.15481
+ebola_362	detail	division	2	Sort	3687	3687	5465583	0.28502
+ebola_362	detail	division	2	Labels	3687	170262	20532347	1.05945
+ebola_362	detail	division	2	References	3687	340524	4627799	0.23919
+ebola_362	detail	division	2	Events	3687	195080	0	0.0
+ebola_362	detail	division	2	Layout	3687	7374	7047087	0.3565
+ebola_362	detail	division	2	Enumerate	3687	3687	244019	0.01275
+ebola_362	detail	division	2	Boundaries	3687	7374	41285064	2.13382
+ebola_362	detail	division	2	Sweep	3687	1531351	157573974	8.14422
+ebola_362	detail	division	2	Endpoints	3687	1804372	0	0.0
+ebola_362	detail	division	2	Grouped	3687	177533	0	0.0
+ebola_362	detail	division	2	Setup	3687	7374	2030032	0.10488
+ebola_362	detail	division	2	LogTables	3687	7374	26754539	1.38426
+ebola_362	detail	division	2	Defaults	3687	14748	3652800	0.1888
+ebola_362	detail	division	2	Groups	3687	3687	23100682	1.19925
+ebola_362	detail	division	2	Specs	3687	177533	0	0.0
+ebola_362	detail	division	2	Evaluate	177533	710132	123852209	6.40131
+ebola_362	detail	division	2	Retain	177533	177533	37555239	1.95846
+ebola_362	detail	division	2	Empty	586	0	0	0.0
+ebola_362	detail	division	2	Singleton	85927	85927	0	0.0
+ebola_362	detail	division	2	Multiple	91020	11541144	0	0.0
+ebola_362	detail	division	2	Kept	88770	122538	0	0.0
+ebola_362	detail	division	2	Folded	88763	191560	0	0.0
+ebola_362	detail	division	2	Counts	177533	707945	146246603	7.58868
+ebola_362	detail	division	2	Index	3687	88770	4861251	0.25125
+ebola_362	detail	division	2	Explicit	3687	170262	36299488	1.8781
+ebola_362	detail	division	2	Finish	3687	6447	3690864	0.19303
+ebola_362	detail	division	2	PathNodes	181220	541122	0	0.0
+ebola_362	detail	division	2	Fragments	177533	711301	0	0.0
+ebola_362	detail	division	2	Literal	177533	174733	0	0.0
+ebola_362	detail	attachment	3	Product	4077	12231	1287824	0.0676
+ebola_362	detail	attachment	3	Candidates	4077	12231	3323254	0.17246
+ebola_362	detail	attachment	3	Sort	4077	4077	2696623	0.14024
+ebola_362	detail	attachment	3	Labels	4077	37725	7051941	0.36431
+ebola_362	detail	attachment	3	References	4077	113175	2373498	0.12285
+ebola_362	detail	attachment	3	Events	4077	79572	0	0.0
+ebola_362	detail	attachment	3	Layout	4077	12231	14773329	0.74961
+ebola_362	detail	attachment	3	Enumerate	4077	4077	261814	0.01353
+ebola_362	detail	attachment	3	Boundaries	4077	12231	28532938	1.47616
+ebola_362	detail	attachment	3	Sweep	4077	1227208	96657987	4.99577
+ebola_362	detail	attachment	3	Endpoints	4077	1254610	0	0.0
+ebola_362	detail	attachment	3	Grouped	4077	112899	0	0.0
+ebola_362	detail	attachment	3	Setup	4077	12231	2499635	0.12878
+ebola_362	detail	attachment	3	LogTables	4077	12231	27732040	1.4372
+ebola_362	detail	attachment	3	Defaults	4077	16308	4408425	0.22785
+ebola_362	detail	attachment	3	Groups	4077	4077	14841190	0.76143
+ebola_362	detail	attachment	3	Specs	4077	112899	0	0.0
+ebola_362	detail	attachment	3	Evaluate	112899	451596	80595020	4.16556
+ebola_362	detail	attachment	3	Retain	112899	112899	26914533	1.40494
+ebola_362	detail	attachment	3	Empty	31	0	0	0.0
+ebola_362	detail	attachment	3	Singleton	63163	63163	0	0.0
+ebola_362	detail	attachment	3	Multiple	49705	2577649	0	0.0
+ebola_362	detail	attachment	3	Kept	101889	143575	0	0.0
+ebola_362	detail	attachment	3	Folded	11010	31358	0	0.0
+ebola_362	detail	attachment	3	Counts	112899	275995	112759935	5.82801
+ebola_362	detail	attachment	3	Index	4077	101889	5785078	0.30022
+ebola_362	detail	attachment	3	Explicit	4077	37725	11555031	0.59722
+ebola_362	detail	attachment	3	Finish	4077	12726	3212409	0.16689
+ebola_362	detail	attachment	3	PathNodes	116786	446258	0	0.0
+ebola_362	detail	attachment	3	Fragments	112899	278677	0	0.0
+ebola_362	detail	attachment	3	Literal	112899	193263	0	0.0
+ebola_362	detail	narrow product	8	Product	127	2361	206252	0.01034
+ebola_362	detail	narrow product	8	Candidates	127	2361	242138	0.01251
+ebola_362	detail	narrow product	8	Sort	127	127	414850	0.02151
+ebola_362	detail	narrow product	8	Labels	127	6240	760245	0.03939
+ebola_362	detail	narrow product	8	References	127	127404	2629901	0.13634
+ebola_362	detail	narrow product	8	Events	127	10407	0	0.0
+ebola_362	detail	narrow product	8	Layout	127	2361	3495328	0.17576
+ebola_362	detail	narrow product	8	Enumerate	127	127	10601	0.00055
+ebola_362	detail	narrow product	8	Boundaries	127	2361	6290185	0.32511
+ebola_362	detail	narrow product	8	Sweep	127	232000	17254085	0.89412
+ebola_362	detail	narrow product	8	Endpoints	127	234328	0	0.0
+ebola_362	detail	narrow product	8	Grouped	127	7040	0	0.0
+ebola_362	detail	narrow product	8	Setup	127	2361	91715	0.00474
+ebola_362	detail	narrow product	8	LogTables	127	2361	2111430	0.10952
+ebola_362	detail	narrow product	8	Defaults	127	508	361300	0.01837
+ebola_362	detail	narrow product	8	Groups	127	127	1061081	0.05484
+ebola_362	detail	narrow product	8	Specs	127	7040	0	0.0
+ebola_362	detail	narrow product	8	Evaluate	7040	28160	7781133	0.40217
+ebola_362	detail	narrow product	8	Retain	7040	7040	1582536	0.08179
+ebola_362	detail	narrow product	8	Empty	51	0	0	0.0
+ebola_362	detail	narrow product	8	Singleton	3523	3523	0	0.0
+ebola_362	detail	narrow product	8	Multiple	3466	291815	0	0.0
+ebola_362	detail	narrow product	8	Kept	3351	4645	0	0.0
+ebola_362	detail	narrow product	8	Folded	3689	7410	0	0.0
+ebola_362	detail	narrow product	8	Counts	7040	22310	5118419	0.26455
+ebola_362	detail	narrow product	8	Index	127	3351	233110	0.01216
+ebola_362	detail	narrow product	8	Explicit	127	6240	4725244	0.24503
+ebola_362	detail	narrow product	8	Finish	127	161	194982	0.01015
+ebola_362	detail	narrow product	8	PathNodes	7167	20017	0	0.0
+ebola_362	detail	narrow product	8	Fragments	7040	22446	0	0.0
+ebola_362	detail	narrow product	8	Literal	7040	5984	0	0.0
+ebola_362	detail	shortlist	3	Product	575	1725	281209	0.01453
+ebola_362	detail	shortlist	3	Candidates	575	1725	504114	0.02624
+ebola_362	detail	shortlist	3	Sort	575	575	490368	0.02534
+ebola_362	detail	shortlist	3	Labels	575	6871	1390544	0.07187
+ebola_362	detail	shortlist	3	References	575	20613	392519	0.02029
+ebola_362	detail	shortlist	3	Events	575	15668	0	0.0
+ebola_362	detail	shortlist	3	Layout	575	1725	2226316	0.11317
+ebola_362	detail	shortlist	3	Enumerate	575	575	52419	0.00275
+ebola_362	detail	shortlist	3	Boundaries	575	1725	4555584	0.23561
+ebola_362	detail	shortlist	3	Sweep	575	191743	15863420	0.8199
+ebola_362	detail	shortlist	3	Endpoints	575	197112	0	0.0
+ebola_362	detail	shortlist	3	Grouped	575	18140	0	0.0
+ebola_362	detail	shortlist	3	Counts	18140	49607	17751477	0.92336
+ebola_362	detail	shortlist	3	Gather	575	6871	8285549	0.4291
+ebola_362	detail	shortlist	3	PathNodes	18702	97049	0	0.0
+ebola_362	detail	shortlist	3	Fragments	18140	50164	0	0.0
+ebola_362	detail	shortlist	3	Literal	18140	27429	0	0.0
+ebola_362	detail	full product	4	Product	238	1174	105764	0.0054
+ebola_362	detail	full product	4	Candidates	238	1174	299111	0.01546
+ebola_362	detail	full product	4	Sort	238	238	424910	0.02196
+ebola_362	detail	full product	4	Labels	238	5185	1133367	0.05868
+ebola_362	detail	full product	4	References	238	27891	692386	0.03586
+ebola_362	detail	full product	4	Events	238	9792	0	0.0
+ebola_362	detail	full product	4	Layout	238	1174	1467462	0.07469
+ebola_362	detail	full product	4	Enumerate	238	238	17531	0.00094
+ebola_362	detail	full product	4	Boundaries	238	1174	3135166	0.16204
+ebola_362	detail	full product	4	Sweep	238	118042	9139086	0.47093
+ebola_362	detail	full product	4	Endpoints	238	120872	0	0.0
+ebola_362	detail	full product	4	Grouped	238	8345	0	0.0
+ebola_362	detail	full product	4	Setup	238	1174	149331	0.00772
+ebola_362	detail	full product	4	LogTables	238	1174	2192440	0.11369
+ebola_362	detail	full product	4	Defaults	238	952	292343	0.01511
+ebola_362	detail	full product	4	Groups	238	238	1159403	0.06048
+ebola_362	detail	full product	4	Specs	238	8345	0	0.0
+ebola_362	detail	full product	4	Evaluate	8345	33380	5432964	0.2808
+ebola_362	detail	full product	4	Retain	8345	8345	2263030	0.11688
+ebola_362	detail	full product	4	Empty	8	0	0	0.0
+ebola_362	detail	full product	4	Singleton	4744	4744	0	0.0
+ebola_362	detail	full product	4	Multiple	3593	171538	0	0.0
+ebola_362	detail	full product	4	Kept	8273	13210	0	0.0
+ebola_362	detail	full product	4	Folded	72	150	0	0.0
+ebola_362	detail	full product	4	Counts	8345	19689	7943624	0.41057
+ebola_362	detail	full product	4	Index	238	8273	626251	0.03261
+ebola_362	detail	full product	4	Explicit	238	5185	1999093	0.10332
+ebola_362	detail	full product	4	Finish	238	5034	233877	0.01209
+ebola_362	detail	full product	4	PathNodes	8583	44858	0	0.0
+ebola_362	detail	full product	4	Fragments	8345	19956	0	0.0
+ebola_362	detail	full product	4	Literal	8345	11408	0	0.0
+ebola_362	detail	narrow product	3	Product	105	315	38808	0.00201
+ebola_362	detail	narrow product	3	Candidates	105	315	100115	0.00519
+ebola_362	detail	narrow product	3	Sort	105	105	100034	0.00517
+ebola_362	detail	narrow product	3	Labels	105	1270	337500	0.01692
+ebola_362	detail	narrow product	3	References	105	3810	95352	0.00493
+ebola_362	detail	narrow product	3	Events	105	2778	0	0.0
+ebola_362	detail	narrow product	3	Layout	105	315	358817	0.01825
+ebola_362	detail	narrow product	3	Enumerate	105	105	7087	0.00037
+ebola_362	detail	narrow product	3	Boundaries	105	315	769632	0.03978
+ebola_362	detail	narrow product	3	Sweep	105	30636	2420067	0.12508
+ebola_362	detail	narrow product	3	Endpoints	105	31410	0	0.0
+ebola_362	detail	narrow product	3	Grouped	105	2855	0	0.0
+ebola_362	detail	narrow product	3	Setup	105	315	57698	0.00294
+ebola_362	detail	narrow product	3	LogTables	105	315	675321	0.03539
+ebola_362	detail	narrow product	3	Defaults	105	420	124578	0.00624
+ebola_362	detail	narrow product	3	Groups	105	105	376766	0.01947
+ebola_362	detail	narrow product	3	Specs	105	2855	0	0.0
+ebola_362	detail	narrow product	3	Evaluate	2855	11420	2079338	0.10747
+ebola_362	detail	narrow product	3	Retain	2855	2855	677502	0.03539
+ebola_362	detail	narrow product	3	Singleton	1666	1666	0	0.0
+ebola_362	detail	narrow product	3	Multiple	1189	50109	0	0.0
+ebola_362	detail	narrow product	3	Kept	2610	3727	0	0.0
+ebola_362	detail	narrow product	3	Folded	245	674	0	0.0
+ebola_362	detail	narrow product	3	Counts	2855	6652	3078493	0.15906
+ebola_362	detail	narrow product	3	Index	105	2610	164656	0.00853
+ebola_362	detail	narrow product	3	Explicit	105	1270	397833	0.02056
+ebola_362	detail	narrow product	3	Finish	105	647	84740	0.00442
+ebola_362	detail	narrow product	3	PathNodes	2959	18289	0	0.0
+ebola_362	detail	narrow product	3	Fragments	2855	6761	0	0.0
+ebola_362	detail	narrow product	3	Literal	2855	5013	0	0.0
+ebola_362	detail	narrow product	2	Product	583	1166	198280	0.01025
+ebola_362	detail	narrow product	2	Candidates	583	1166	488988	0.02539
+ebola_362	detail	narrow product	2	Sort	583	583	461556	0.02386
+ebola_362	detail	narrow product	2	Labels	583	6173	1541830	0.07951
+ebola_362	detail	narrow product	2	References	583	12346	318635	0.01651
+ebola_362	detail	narrow product	2	Events	583	14366	0	0.0
+ebola_362	detail	narrow product	2	Layout	583	1166	1331673	0.06769
+ebola_362	detail	narrow product	2	Enumerate	583	583	38265	0.00198
+ebola_362	detail	narrow product	2	Boundaries	583	1166	2920316	0.15094
+ebola_362	detail	narrow product	2	Sweep	583	120636	10453161	0.54027
+ebola_362	detail	narrow product	2	Endpoints	583	124398	0	0.0
+ebola_362	detail	narrow product	2	Grouped	583	12553	0	0.0
+ebola_362	detail	narrow product	2	Setup	583	1166	309433	0.01599
+ebola_362	detail	narrow product	2	LogTables	583	1166	2818337	0.14648
+ebola_362	detail	narrow product	2	Defaults	583	2332	591487	0.03057
+ebola_362	detail	narrow product	2	Groups	583	583	1662356	0.08599
+ebola_362	detail	narrow product	2	Specs	583	12553	0	0.0
+ebola_362	detail	narrow product	2	Evaluate	12553	50212	8857289	0.45779
+ebola_362	detail	narrow product	2	Retain	12553	12553	3060860	0.16103
+ebola_362	detail	narrow product	2	Singleton	7186	7186	0	0.0
+ebola_362	detail	narrow product	2	Multiple	5367	271375	0	0.0
+ebola_362	detail	narrow product	2	Kept	12125	18560	0	0.0
+ebola_362	detail	narrow product	2	Folded	428	1133	0	0.0
+ebola_362	detail	narrow product	2	Counts	12553	35926	15986780	0.82801
+ebola_362	detail	narrow product	2	Index	583	12125	949029	0.04905
+ebola_362	detail	narrow product	2	Explicit	583	6173	1763221	0.09113
+ebola_362	detail	narrow product	2	Finish	583	4308	383196	0.01993
+ebola_362	detail	narrow product	2	PathNodes	13122	85788	0	0.0
+ebola_362	detail	narrow product	2	Fragments	12553	36848	0	0.0
+ebola_362	detail	narrow product	2	Literal	12553	27836	0	0.0
+ebola_362	detail	narrow product	4	Product	173	919	80276	0.00414
+ebola_362	detail	narrow product	4	Candidates	173	919	216090	0.01122
+ebola_362	detail	narrow product	4	Sort	173	173	359447	0.01883
+ebola_362	detail	narrow product	4	Labels	173	4963	846720	0.04376
+ebola_362	detail	narrow product	4	References	173	29335	617874	0.03223
+ebola_362	detail	narrow product	4	Events	173	8624	0	0.0
+ebola_362	detail	narrow product	4	Layout	173	919	1134365	0.05737
+ebola_362	detail	narrow product	4	Enumerate	173	173	12124	0.00063
+ebola_362	detail	narrow product	4	Boundaries	173	919	2401318	0.1242
+ebola_362	detail	narrow product	4	Sweep	173	90088	6826466	0.35283
+ebola_362	detail	narrow product	4	Endpoints	173	92746	0	0.0
+ebola_362	detail	narrow product	4	Grouped	173	5895	0	0.0
+ebola_362	detail	narrow product	4	Setup	173	919	104155	0.0054
+ebola_362	detail	narrow product	4	LogTables	173	919	1427075	0.07433
+ebola_362	detail	narrow product	4	Defaults	173	692	241910	0.01258
+ebola_362	detail	narrow product	4	Groups	173	173	812944	0.04202
+ebola_362	detail	narrow product	4	Specs	173	5895	0	0.0
+ebola_362	detail	narrow product	4	Evaluate	5895	23580	4951564	0.25592
+ebola_362	detail	narrow product	4	Retain	5895	5895	1398559	0.0729
+ebola_362	detail	narrow product	4	Empty	17	0	0	0.0
+ebola_362	detail	narrow product	4	Singleton	3216	3216	0	0.0
+ebola_362	detail	narrow product	4	Multiple	2662	133298	0	0.0
+ebola_362	detail	narrow product	4	Kept	4338	6084	0	0.0
+ebola_362	detail	narrow product	4	Folded	1557	3679	0	0.0
+ebola_362	detail	narrow product	4	Counts	5895	13631	5476125	0.28279
+ebola_362	detail	narrow product	4	Index	173	4338	256648	0.01359
+ebola_362	detail	narrow product	4	Explicit	173	4963	1953556	0.10097
+ebola_362	detail	narrow product	4	Finish	173	228	174608	0.00902
+ebola_362	detail	narrow product	4	PathNodes	6067	28109	0	0.0
+ebola_362	detail	narrow product	4	Fragments	5895	13857	0	0.0
+ebola_362	detail	narrow product	4	Literal	5895	8294	0	0.0
+ebola_362	pass	passes	0	Other	0	0	1810399	1.90366
+ebola_362	pass	backward	0	Pass	1	0	4809776	5.05754
+ebola_362	pass	backward	0	Propagate	513	617	608009	0.63933
+ebola_362	pass	backward	0	PathNodes	242	1175	0	0.0
+ebola_362	pass	backward	0	Fragments	56	308	0	0.0
+ebola_362	pass	backward	0	Literal	56	348	0	0.0
+ebola_362	pass	backward	2	Product	85	170	26924	0.02831
+ebola_362	pass	backward	2	Candidates	85	170	178742	0.18795
+ebola_362	pass	backward	2	Sort	85	85	33437	0.03516
+ebola_362	pass	backward	2	Labels	85	556	19305	0.0203
+ebola_362	pass	backward	2	References	85	1112	29713	0.03124
+ebola_362	pass	backward	2	Events	85	954	0	0.0
+ebola_362	pass	backward	2	Layout	85	170	578587	0.60839
+ebola_362	pass	backward	2	Enumerate	85	85	4747	0.00499
+ebola_362	pass	backward	2	Boundaries	85	170	205283	0.21586
+ebola_362	pass	backward	2	Sweep	85	10100	308345	0.32423
+ebola_362	pass	backward	2	Endpoints	85	10178	0	0.0
+ebola_362	pass	backward	2	Grouped	85	257	0	0.0
+ebola_362	pass	backward	2	Setup	85	170	41577	0.04372
+ebola_362	pass	backward	2	LogTables	85	170	106930	0.11244
+ebola_362	pass	backward	2	Defaults	85	340	76884	0.08084
+ebola_362	pass	backward	2	Groups	85	85	44437	0.04673
+ebola_362	pass	backward	2	Specs	85	257	0	0.0
+ebola_362	pass	backward	2	Evaluate	257	1028	176127	0.1852
+ebola_362	pass	backward	2	Retain	257	257	75672	0.07957
+ebola_362	pass	backward	2	Empty	1	0	0	0.0
+ebola_362	pass	backward	2	Singleton	72	72	0	0.0
+ebola_362	pass	backward	2	Multiple	184	25077	0	0.0
+ebola_362	pass	backward	2	Kept	210	534	0	0.0
+ebola_362	pass	backward	2	Folded	47	114	0	0.0
+ebola_362	pass	backward	2	Counts	257	1167	301672	0.31721
+ebola_362	pass	backward	2	Index	85	210	42736	0.04494
+ebola_362	pass	backward	2	Explicit	85	556	143336	0.15072
+ebola_362	pass	backward	2	Finish	85	491	29855	0.03139
+ebola_362	pass	backward	2	PathNodes	257	1411	0	0.0
+ebola_362	pass	backward	2	Fragments	257	1228	0	0.0
+ebola_362	pass	backward	2	Literal	257	121	0	0.0
+ebola_362	pass	backward	3	Product	29	87	9213	0.00969
+ebola_362	pass	backward	3	Candidates	29	87	59971	0.06306
+ebola_362	pass	backward	3	Sort	29	29	12935	0.0136
+ebola_362	pass	backward	3	Labels	29	197	6671	0.00701
+ebola_362	pass	backward	3	References	29	591	15242	0.01603
+ebola_362	pass	backward	3	Events	29	337	0	0.0
+ebola_362	pass	backward	3	Layout	29	87	252118	0.26511
+ebola_362	pass	backward	3	Enumerate	29	29	1673	0.00176
+ebola_362	pass	backward	3	Boundaries	29	87	96787	0.10177
+ebola_362	pass	backward	3	Sweep	29	4490	207857	0.21856
+ebola_362	pass	backward	3	Endpoints	29	4518	0	0.0
+ebola_362	pass	backward	3	Grouped	29	139	0	0.0
+ebola_362	pass	backward	3	Setup	29	87	13671	0.01438
+ebola_362	pass	backward	3	LogTables	29	87	56899	0.05983
+ebola_362	pass	backward	3	Defaults	29	116	30274	0.03183
+ebola_362	pass	backward	3	Groups	29	29	21236	0.02233
+ebola_362	pass	backward	3	Specs	29	139	0	0.0
+ebola_362	pass	backward	3	Evaluate	139	556	99431	0.10455
+ebola_362	pass	backward	3	Retain	139	139	40772	0.04287
+ebola_362	pass	backward	3	Singleton	36	36	0	0.0
+ebola_362	pass	backward	3	Multiple	103	9014	0	0.0
+ebola_362	pass	backward	3	Kept	68	151	0	0.0
+ebola_362	pass	backward	3	Folded	71	200	0	0.0
+ebola_362	pass	backward	3	Counts	139	874	178462	0.18766
+ebola_362	pass	backward	3	Index	29	68	8020	0.00843
+ebola_362	pass	backward	3	Explicit	29	197	53940	0.05672
+ebola_362	pass	backward	3	Finish	29	107	12744	0.0134
+ebola_362	pass	backward	3	PathNodes	139	831	0	0.0
+ebola_362	pass	backward	3	Fragments	139	896	0	0.0
+ebola_362	pass	backward	3	Literal	139	55	0	0.0
+ebola_362	pass	backward	8	Product	8	116	5217	0.00549
+ebola_362	pass	backward	8	Candidates	8	116	23924	0.02516
+ebola_362	pass	backward	8	Sort	8	8	19276	0.02027
+ebola_362	pass	backward	8	Labels	8	321	7061	0.00742
+ebola_362	pass	backward	8	References	8	5582	113521	0.11937
+ebola_362	pass	backward	8	Events	8	535	0	0.0
+ebola_362	pass	backward	8	Layout	8	116	238214	0.25049
+ebola_362	pass	backward	8	Enumerate	8	8	581	0.00061
+ebola_362	pass	backward	8	Boundaries	8	116	159518	0.16774
+ebola_362	pass	backward	8	Sweep	8	5747	449960	0.47314
+ebola_362	pass	backward	8	Endpoints	8	5792	0	0.0
+ebola_362	pass	backward	8	Grouped	8	257	0	0.0
+ebola_362	pass	backward	8	Setup	8	116	5665	0.00596
+ebola_362	pass	backward	8	LogTables	8	116	85243	0.08963
+ebola_362	pass	backward	8	Defaults	8	32	17196	0.01808
+ebola_362	pass	backward	8	Groups	8	8	34012	0.03576
+ebola_362	pass	backward	8	Specs	8	257	0	0.0
+ebola_362	pass	backward	8	Evaluate	257	1028	253252	0.2663
+ebola_362	pass	backward	8	Retain	257	257	55368	0.05822
+ebola_362	pass	backward	8	Empty	3	0	0	0.0
+ebola_362	pass	backward	8	Singleton	121	121	0	0.0
+ebola_362	pass	backward	8	Multiple	133	18064	0	0.0
+ebola_362	pass	backward	8	Kept	50	68	0	0.0
+ebola_362	pass	backward	8	Folded	207	425	0	0.0
+ebola_362	pass	backward	8	Counts	257	1231	166623	0.17521
+ebola_362	pass	backward	8	Index	8	50	4635	0.00487
+ebola_362	pass	backward	8	Explicit	8	321	192940	0.20288
+ebola_362	pass	backward	8	Finish	8	2	7616	0.00801
+ebola_362	pass	backward	8	PathNodes	257	870	0	0.0
+ebola_362	pass	backward	8	Fragments	257	1237	0	0.0
+ebola_362	pass	backward	8	Literal	257	96	0	0.0
+ebola_362	pass	backward	4	Product	30	140	10821	0.01138
+ebola_362	pass	backward	4	Candidates	30	140	69262	0.07283
+ebola_362	pass	backward	4	Sort	30	30	30554	0.03213
+ebola_362	pass	backward	4	Labels	30	532	13032	0.0137
+ebola_362	pass	backward	4	References	30	2873	62072	0.06527
+ebola_362	pass	backward	4	Events	30	801	0	0.0
+ebola_362	pass	backward	4	Layout	30	140	345928	0.36375
+ebola_362	pass	backward	4	Enumerate	30	30	1866	0.00196
+ebola_362	pass	backward	4	Boundaries	30	140	141471	0.14876
+ebola_362	pass	backward	4	Sweep	30	5935	343062	0.36073
+ebola_362	pass	backward	4	Endpoints	30	6008	0	0.0
+ebola_362	pass	backward	4	Grouped	30	262	0	0.0
+ebola_362	pass	backward	4	Setup	30	140	17319	0.01821
+ebola_362	pass	backward	4	LogTables	30	140	100343	0.10551
+ebola_362	pass	backward	4	Defaults	30	120	37840	0.03979
+ebola_362	pass	backward	4	Groups	30	30	38628	0.04062
+ebola_362	pass	backward	4	Specs	30	262	0	0.0
+ebola_362	pass	backward	4	Evaluate	262	1048	204001	0.21451
+ebola_362	pass	backward	4	Retain	262	262	60994	0.06414
+ebola_362	pass	backward	4	Empty	1	0	0	0.0
+ebola_362	pass	backward	4	Singleton	103	103	0	0.0
+ebola_362	pass	backward	4	Multiple	158	19528	0	0.0
+ebola_362	pass	backward	4	Kept	70	136	0	0.0
+ebola_362	pass	backward	4	Folded	192	470	0	0.0
+ebola_362	pass	backward	4	Counts	262	1269	229458	0.24128
+ebola_362	pass	backward	4	Index	30	70	8292	0.00872
+ebola_362	pass	backward	4	Explicit	30	532	172331	0.18121
+ebola_362	pass	backward	4	Finish	30	10	14552	0.0153
+ebola_362	pass	backward	4	PathNodes	262	1222	0	0.0
+ebola_362	pass	backward	4	Fragments	262	1302	0	0.0
+ebola_362	pass	backward	4	Literal	262	81	0	0.0
+ebola_362	pass	forward	0	Pass	1	0	18504855	19.45809
+ebola_362	pass	forward	0	Events	513	11292	0	0.0
+ebola_362	pass	forward	0	Boundaries	513	1026	2565041	2.69717
+ebola_362	pass	forward	0	Sweep	513	114302	3183428	3.34741
+ebola_362	pass	forward	0	Endpoints	513	121694	0	0.0
+ebola_362	pass	forward	0	Grouped	513	707	0	0.0
+ebola_362	pass	forward	0	Setup	513	1026	316650	0.33296
+ebola_362	pass	forward	0	LogTables	513	1026	4472650	4.70305
+ebola_362	pass	forward	0	Defaults	513	2052	445926	0.4689
+ebola_362	pass	forward	0	Groups	513	513	183876	0.19335
+ebola_362	pass	forward	0	Specs	513	707	0	0.0
+ebola_362	pass	forward	0	Evaluate	707	2828	542077	0.57
+ebola_362	pass	forward	0	Retain	707	707	212532	0.22348
+ebola_362	pass	forward	0	Empty	1	0	0	0.0
+ebola_362	pass	forward	0	Singleton	245	245	0	0.0
+ebola_362	pass	forward	0	Multiple	461	40273	0	0.0
+ebola_362	pass	forward	0	Kept	214	379	0	0.0
+ebola_362	pass	forward	0	Folded	493	1270	0	0.0
+ebola_362	pass	forward	0	Counts	707	2149	682640	0.7178
+ebola_362	pass	forward	0	Index	513	214	89425	0.09403
+ebola_362	pass	forward	0	Explicit	513	3213	831462	0.87429
+ebola_362	pass	forward	0	Finish	513	585	415330	0.43672
+ebola_362	pass	forward	0	Propagate	1026	3938	5968774	6.27624
+ebola_362	pass	forward	0	PathNodes	1318	7080	0	0.0
+ebola_362	pass	forward	0	Fragments	764	2561	0	0.0
+ebola_362	pass	forward	0	Literal	764	706	0	0.0
+ebola_362	pass	forward	8	Product	11	147	7000	0.00736
+ebola_362	pass	forward	8	Candidates	11	147	44703	0.04701
+ebola_362	pass	forward	8	Sort	11	11	37615	0.03955
+ebola_362	pass	forward	8	Labels	11	555	12201	0.01283
+ebola_362	pass	forward	8	References	11	7828	181301	0.19064
+ebola_362	pass	forward	8	Events	11	941	0	0.0
+ebola_362	pass	forward	8	Layout	11	147	288285	0.30314
+ebola_362	pass	forward	8	Enumerate	11	11	864	0.00091
+ebola_362	pass	forward	8	Boundaries	11	147	217762	0.22898
+ebola_362	pass	forward	8	Sweep	11	8019	606517	0.63776
+ebola_362	pass	forward	8	Endpoints	11	8220	0	0.0
+ebola_362	pass	forward	8	Grouped	11	336	0	0.0
+ebola_362	pass	forward	8	Setup	11	147	8282	0.00871
+ebola_362	pass	forward	8	LogTables	11	147	167294	0.17591
+ebola_362	pass	forward	8	Defaults	11	44	20633	0.0217
+ebola_362	pass	forward	8	Groups	11	11	45222	0.04755
+ebola_362	pass	forward	8	Specs	11	336	0	0.0
+ebola_362	pass	forward	8	Evaluate	336	1344	281550	0.29605
+ebola_362	pass	forward	8	Retain	336	336	111719	0.11747
+ebola_362	pass	forward	8	Empty	4	0	0	0.0
+ebola_362	pass	forward	8	Singleton	161	161	0	0.0
+ebola_362	pass	forward	8	Multiple	171	23917	0	0.0
+ebola_362	pass	forward	8	Kept	327	638	0	0.0
+ebola_362	pass	forward	8	Folded	9	10	0	0.0
+ebola_362	pass	forward	8	Counts	336	1532	229954	0.2418
+ebola_362	pass	forward	8	Index	11	327	57618	0.06059
+ebola_362	pass	forward	8	Explicit	11	555	301412	0.31694
+ebola_362	pass	forward	8	Finish	11	534	15147	0.01593
+ebola_362	pass	forward	8	PathNodes	336	1178	0	0.0
+ebola_362	pass	forward	8	Fragments	336	1548	0	0.0
+ebola_362	pass	forward	8	Literal	336	120	0	0.0
+ebola_362	pass	forward	2	Product	426	852	144175	0.1516
+ebola_362	pass	forward	2	Candidates	426	852	1020969	1.07356
+ebola_362	pass	forward	2	Sort	426	426	361280	0.37989
+ebola_362	pass	forward	2	Labels	426	11170	251024	0.26395
+ebola_362	pass	forward	2	References	426	22340	325828	0.34261
+ebola_362	pass	forward	2	Events	426	16308	0	0.0
+ebola_362	pass	forward	2	Layout	426	852	2738535	2.8796
+ebola_362	pass	forward	2	Enumerate	426	426	27145	0.02854
+ebola_362	pass	forward	2	Boundaries	426	1278	2963475	3.11613
+ebola_362	pass	forward	2	Sweep	426	122774	7977673	8.38862
+ebola_362	pass	forward	2	Endpoints	426	135774	0	0.0
+ebola_362	pass	forward	2	Grouped	426	6723	0	0.0
+ebola_362	pass	forward	2	Setup	426	852	215072	0.22615
+ebola_362	pass	forward	2	LogTables	426	852	2150914	2.26171
+ebola_362	pass	forward	2	Defaults	426	1704	377734	0.39719
+ebola_362	pass	forward	2	Groups	426	426	825058	0.86756
+ebola_362	pass	forward	2	Specs	426	6723	0	0.0
+ebola_362	pass	forward	2	Evaluate	6723	26892	4305390	4.52717
+ebola_362	pass	forward	2	Retain	6723	6723	1460883	1.53614
+ebola_362	pass	forward	2	Empty	37	0	0	0.0
+ebola_362	pass	forward	2	Singleton	2992	2992	0	0.0
+ebola_362	pass	forward	2	Multiple	3694	532448	0	0.0
+ebola_362	pass	forward	2	Kept	3271	5728	0	0.0
+ebola_362	pass	forward	2	Folded	3452	7936	0	0.0
+ebola_362	pass	forward	2	Counts	6723	31931	4514728	4.74729
+ebola_362	pass	forward	2	Index	426	3271	301768	0.31731
+ebola_362	pass	forward	2	Explicit	426	11170	2282365	2.39994
+ebola_362	pass	forward	2	Finish	426	1274	294394	0.30956
+ebola_362	pass	forward	2	PathNodes	6723	23090	0	0.0
+ebola_362	pass	forward	2	Fragments	6723	32300	0	0.0
+ebola_362	pass	forward	2	Literal	6723	2455	0	0.0
+ebola_362	pass	forward	3	Product	87	261	29946	0.03149
+ebola_362	pass	forward	3	Candidates	87	261	223273	0.23477
+ebola_362	pass	forward	3	Sort	87	87	75019	0.07888
+ebola_362	pass	forward	3	Labels	87	1020	28665	0.03014
+ebola_362	pass	forward	3	References	87	3060	71295	0.07497
+ebola_362	pass	forward	3	Events	87	2720	0	0.0
+ebola_362	pass	forward	3	Layout	87	261	735239	0.77311
+ebola_362	pass	forward	3	Enumerate	87	87	5456	0.00574
+ebola_362	pass	forward	3	Boundaries	87	348	481967	0.50679
+ebola_362	pass	forward	3	Sweep	87	22188	993424	1.0446
+ebola_362	pass	forward	3	Endpoints	87	23004	0	0.0
+ebola_362	pass	forward	3	Grouped	87	495	0	0.0
+ebola_362	pass	forward	3	Setup	87	261	45363	0.0477
+ebola_362	pass	forward	3	LogTables	87	261	594372	0.62499
+ebola_362	pass	forward	3	Defaults	87	348	97269	0.10228
+ebola_362	pass	forward	3	Groups	87	87	77623	0.08162
+ebola_362	pass	forward	3	Specs	87	495	0	0.0
+ebola_362	pass	forward	3	Evaluate	495	1980	347887	0.36581
+ebola_362	pass	forward	3	Retain	495	495	134474	0.1414
+ebola_362	pass	forward	3	Empty	2	0	0	0.0
+ebola_362	pass	forward	3	Singleton	160	160	0	0.0
+ebola_362	pass	forward	3	Multiple	333	28924	0	0.0
+ebola_362	pass	forward	3	Kept	292	661	0	0.0
+ebola_362	pass	forward	3	Folded	203	522	0	0.0
+ebola_362	pass	forward	3	Counts	495	2688	524851	0.55189
+ebola_362	pass	forward	3	Index	87	292	61018	0.06416
+ebola_362	pass	forward	3	Explicit	87	1020	286347	0.3011
+ebola_362	pass	forward	3	Finish	87	376	71356	0.07503
+ebola_362	pass	forward	3	PathNodes	495	2967	0	0.0
+ebola_362	pass	forward	3	Fragments	495	2760	0	0.0
+ebola_362	pass	forward	3	Literal	495	174	0	0.0
+ebola_362	pass	forward	4	Product	27	146	10109	0.01063
+ebola_362	pass	forward	4	Candidates	27	146	82958	0.08723
+ebola_362	pass	forward	4	Sort	27	27	36804	0.0387
+ebola_362	pass	forward	4	Labels	27	463	11417	0.01201
+ebola_362	pass	forward	4	References	27	2515	89226	0.09382
+ebola_362	pass	forward	4	Events	27	905	0	0.0
+ebola_362	pass	forward	4	Layout	27	146	307066	0.32288
+ebola_362	pass	forward	4	Enumerate	27	27	1686	0.00177
+ebola_362	pass	forward	4	Boundaries	27	146	169006	0.17771
+ebola_362	pass	forward	4	Sweep	27	7481	384183	0.40397
+ebola_362	pass	forward	4	Endpoints	27	7724	0	0.0
+ebola_362	pass	forward	4	Grouped	27	222	0	0.0
+ebola_362	pass	forward	4	Setup	27	146	14536	0.01528
+ebola_362	pass	forward	4	LogTables	27	146	251682	0.26465
+ebola_362	pass	forward	4	Defaults	27	108	30378	0.03194
+ebola_362	pass	forward	4	Groups	27	27	34073	0.03583
+ebola_362	pass	forward	4	Specs	27	222	0	0.0
+ebola_362	pass	forward	4	Evaluate	222	888	150892	0.15866
+ebola_362	pass	forward	4	Retain	222	222	71178	0.07484
+ebola_362	pass	forward	4	Singleton	88	88	0	0.0
+ebola_362	pass	forward	4	Multiple	134	14695	0	0.0
+ebola_362	pass	forward	4	Kept	217	511	0	0.0
+ebola_362	pass	forward	4	Folded	5	13	0	0.0
+ebola_362	pass	forward	4	Counts	222	1096	195752	0.20584
+ebola_362	pass	forward	4	Index	27	217	36227	0.03809
+ebola_362	pass	forward	4	Explicit	27	463	155671	0.16369
+ebola_362	pass	forward	4	Finish	27	449	23193	0.02439
+ebola_362	pass	forward	4	PathNodes	222	1124	0	0.0
+ebola_362	pass	forward	4	Fragments	222	1121	0	0.0
+ebola_362	pass	forward	4	Literal	222	57	0	0.0
+ncov_500	summary	search	0	Other	0	0	136614601	5.25219
+ncov_500	summary	search	0	Propagate	34657	190012	80021088	3.11578
+ncov_500	summary	search	0	Trials	3805	337276	129322821	4.9587
+ncov_500	summary	search	0	Ridge	5165	562132	208610094	7.93304
+ncov_500	summary	search	0	Transition	34657	34657	24380680	0.92715
+ncov_500	summary	search	0	Frame	2207	2207	17971706	0.69093
+ncov_500	summary	search	0	Parsimony	694	694	118995514	4.58691
+ncov_500	summary	search	0	Fit	884	1246	12200347	0.46831
+ncov_500	summary	search	0	FitScore	833	833	1533775	0.05897
+ncov_500	summary	search	0	Contributions	1792	1792	107368302	4.08301
+ncov_500	summary	search	0	Solver	1792	1792	55443296	2.13153
+ncov_500	summary	narrow product	1	Product	518	518	186314	0.00716
+ncov_500	summary	narrow product	1	Candidates	518	518	448470	0.01724
+ncov_500	summary	narrow product	1	Sort	518	518	441678	0.01716
+ncov_500	summary	narrow product	1	Labels	518	10297	2291777	0.08821
+ncov_500	summary	narrow product	1	References	518	10297	133181	0.00513
+ncov_500	summary	narrow product	1	Events	518	20029	0	0.0
+ncov_500	summary	narrow product	1	Layout	518	518	443135	0.01704
+ncov_500	summary	narrow product	1	Enumerate	518	518	37608	0.00145
+ncov_500	summary	narrow product	1	Boundaries	518	518	397454	0.01516
+ncov_500	summary	narrow product	1	Sweep	518	11725	1725632	0.06625
+ncov_500	summary	narrow product	1	Endpoints	518	13194	0	0.0
+ncov_500	summary	narrow product	1	Grouped	518	2173	0	0.0
+ncov_500	summary	narrow product	1	Setup	518	518	293050	0.01127
+ncov_500	summary	narrow product	1	LogTables	518	518	684352	0.02634
+ncov_500	summary	narrow product	1	Defaults	518	2072	521196	0.01999
+ncov_500	summary	narrow product	1	Groups	518	518	6322098	0.24305
+ncov_500	summary	narrow product	1	Specs	518	2173	0	0.0
+ncov_500	summary	narrow product	1	Index	518	1934	261052	0.01004
+ncov_500	summary	narrow product	1	Explicit	518	10297	2383531	0.09164
+ncov_500	summary	narrow product	1	Finish	518	8648	219119	0.00843
+ncov_500	summary	full product	4	Product	318	1714	127252	0.00489
+ncov_500	summary	full product	4	Candidates	318	1714	534888	0.02034
+ncov_500	summary	full product	4	Sort	318	318	1074365	0.04122
+ncov_500	summary	full product	4	Labels	318	17726	4605427	0.17706
+ncov_500	summary	full product	4	References	318	97638	1540999	0.05923
+ncov_500	summary	full product	4	Events	318	32327	0	0.0
+ncov_500	summary	full product	4	Layout	318	1714	684799	0.02633
+ncov_500	summary	full product	4	Enumerate	318	318	22399	0.00088
+ncov_500	summary	full product	4	Boundaries	318	1714	1238007	0.0476
+ncov_500	summary	full product	4	Sweep	318	34844	4421924	0.1703
+ncov_500	summary	full product	4	Endpoints	318	40982	0	0.0
+ncov_500	summary	full product	4	Grouped	318	8052	0	0.0
+ncov_500	summary	full product	4	Setup	318	1714	192582	0.00759
+ncov_500	summary	full product	4	LogTables	318	1714	2150186	0.08266
+ncov_500	summary	full product	4	Defaults	318	1272	395333	0.0152
+ncov_500	summary	full product	4	Groups	318	318	15447506	0.59388
+ncov_500	summary	full product	4	Specs	318	8923	0	0.0
+ncov_500	summary	full product	4	Index	318	8572	502454	0.0193
+ncov_500	summary	full product	4	Explicit	318	17726	6523150	0.25078
+ncov_500	summary	full product	4	Finish	318	17378	261072	0.01016
+ncov_500	summary	division	2	Product	5815	11630	1891490	0.07193
+ncov_500	summary	division	2	Candidates	5815	11630	5902485	0.2245
+ncov_500	summary	division	2	Sort	5815	5815	10243476	0.39681
+ncov_500	summary	division	2	Labels	5815	526093	115810150	4.46238
+ncov_500	summary	division	2	References	5815	1052186	10825632	0.41619
+ncov_500	summary	division	2	Events	5815	596976	0	0.0
+ncov_500	summary	division	2	Layout	5815	11630	4780551	0.18379
+ncov_500	summary	division	2	Enumerate	5815	5815	375981	0.01445
+ncov_500	summary	division	2	Boundaries	5815	11630	33745452	1.3199
+ncov_500	summary	division	2	Sweep	5815	1009944	130239315	5.09
+ncov_500	summary	division	2	Endpoints	5815	1437836	0	0.0
+ncov_500	summary	division	2	Grouped	5815	284700	0	0.0
+ncov_500	summary	division	2	Setup	5815	11630	3097943	0.12061
+ncov_500	summary	division	2	LogTables	5815	11630	41338981	1.58162
+ncov_500	summary	division	2	Defaults	5815	23260	5645665	0.21694
+ncov_500	summary	division	2	Groups	5815	5815	462269015	18.00194
+ncov_500	summary	division	2	Specs	5815	284747	0	0.0
+ncov_500	summary	division	2	Index	5815	68425	2700486	0.10269
+ncov_500	summary	division	2	Explicit	5815	526093	106622384	4.09913
+ncov_500	summary	division	2	Finish	5815	20814	5964762	0.22932
+ncov_500	summary	attachment	3	Product	6292	18876	1949654	0.07496
+ncov_500	summary	attachment	3	Candidates	6292	18876	5583820	0.21234
+ncov_500	summary	attachment	3	Sort	6292	6292	6722300	0.25887
+ncov_500	summary	attachment	3	Labels	6292	119502	33250803	1.28361
+ncov_500	summary	attachment	3	References	6292	358506	5690060	0.21876
+ncov_500	summary	attachment	3	Events	6292	243394	0	0.0
+ncov_500	summary	attachment	3	Layout	6292	18876	8798154	0.33905
+ncov_500	summary	attachment	3	Enumerate	6292	6292	392463	0.01528
+ncov_500	summary	attachment	3	Boundaries	6292	18876	12833177	0.49612
+ncov_500	summary	attachment	3	Sweep	6292	382640	46818955	1.813
+ncov_500	summary	attachment	3	Endpoints	6292	449284	0	0.0
+ncov_500	summary	attachment	3	Grouped	6292	97987	0	0.0
+ncov_500	summary	attachment	3	Setup	6292	18876	3707497	0.14254
+ncov_500	summary	attachment	3	LogTables	6292	18876	25834306	1.00447
+ncov_500	summary	attachment	3	Defaults	6292	25168	6757551	0.25973
+ncov_500	summary	attachment	3	Groups	6292	6292	190290216	7.38409
+ncov_500	summary	attachment	3	Specs	6292	99213	0	0.0
+ncov_500	summary	attachment	3	Index	6292	75375	3380113	0.13128
+ncov_500	summary	attachment	3	Explicit	6292	119502	33817716	1.30013
+ncov_500	summary	attachment	3	Finish	6292	38910	3876123	0.14995
+ncov_500	summary	narrow product	4	Product	297	1539	110367	0.00424
+ncov_500	summary	narrow product	4	Candidates	297	1539	463460	0.01762
+ncov_500	summary	narrow product	4	Sort	297	297	998762	0.03809
+ncov_500	summary	narrow product	4	Labels	297	17169	4107490	0.15791
+ncov_500	summary	narrow product	4	References	297	94755	1466253	0.05622
+ncov_500	summary	narrow product	4	Events	297	29387	0	0.0
+ncov_500	summary	narrow product	4	Layout	297	1539	592885	0.02284
+ncov_500	summary	narrow product	4	Enumerate	297	297	19932	0.00077
+ncov_500	summary	narrow product	4	Boundaries	297	1539	1024307	0.0394
+ncov_500	summary	narrow product	4	Sweep	297	29425	3756654	0.14443
+ncov_500	summary	narrow product	4	Endpoints	297	34446	0	0.0
+ncov_500	summary	narrow product	4	Grouped	297	6729	0	0.0
+ncov_500	summary	narrow product	4	Setup	297	1539	167633	0.00661
+ncov_500	summary	narrow product	4	LogTables	297	1539	1604017	0.06142
+ncov_500	summary	narrow product	4	Defaults	297	1188	400228	0.01526
+ncov_500	summary	narrow product	4	Groups	297	297	13371586	0.51407
+ncov_500	summary	narrow product	4	Specs	297	7275	0	0.0
+ncov_500	summary	narrow product	4	Index	297	2882	139212	0.00529
+ncov_500	summary	narrow product	4	Explicit	297	17169	6145053	0.23625
+ncov_500	summary	narrow product	4	Finish	297	781	238192	0.00913
+ncov_500	summary	shortlist	3	Product	833	2499	376168	0.01453
+ncov_500	summary	shortlist	3	Candidates	833	2499	1029533	0.03915
+ncov_500	summary	shortlist	3	Sort	833	833	1408687	0.05387
+ncov_500	summary	shortlist	3	Labels	833	26665	6588422	0.25329
+ncov_500	summary	shortlist	3	References	833	79995	1112951	0.04273
+ncov_500	summary	shortlist	3	Events	833	59482	0	0.0
+ncov_500	summary	shortlist	3	Layout	833	2499	1228675	0.04735
+ncov_500	summary	shortlist	3	Enumerate	833	833	70786	0.00283
+ncov_500	summary	shortlist	3	Boundaries	833	2499	1878979	0.07234
+ncov_500	summary	shortlist	3	Sweep	833	55808	6987214	0.26862
+ncov_500	summary	shortlist	3	Endpoints	833	66746	0	0.0
+ncov_500	summary	shortlist	3	Grouped	833	15001	0	0.0
+ncov_500	summary	shortlist	3	Gather	833	26665	25297887	0.97255
+ncov_500	summary	narrow product	3	Product	85	255	26853	0.00103
+ncov_500	summary	narrow product	3	Candidates	85	255	96189	0.00366
+ncov_500	summary	narrow product	3	Sort	85	85	159042	0.00611
+ncov_500	summary	narrow product	3	Labels	85	2749	767428	0.02974
+ncov_500	summary	narrow product	3	References	85	8247	138872	0.00547
+ncov_500	summary	narrow product	3	Events	85	5467	0	0.0
+ncov_500	summary	narrow product	3	Layout	85	255	110599	0.00434
+ncov_500	summary	narrow product	3	Enumerate	85	85	5672	0.00022
+ncov_500	summary	narrow product	3	Boundaries	85	255	198734	0.00764
+ncov_500	summary	narrow product	3	Sweep	85	5540	699613	0.02686
+ncov_500	summary	narrow product	3	Endpoints	85	6626	0	0.0
+ncov_500	summary	narrow product	3	Grouped	85	1495	0	0.0
+ncov_500	summary	narrow product	3	Setup	85	255	42811	0.00166
+ncov_500	summary	narrow product	3	LogTables	85	255	350393	0.01347
+ncov_500	summary	narrow product	3	Defaults	85	340	95494	0.00366
+ncov_500	summary	narrow product	3	Groups	85	85	2750762	0.10575
+ncov_500	summary	narrow product	3	Specs	85	1532	0	0.0
+ncov_500	summary	narrow product	3	Index	85	1115	48852	0.00186
+ncov_500	summary	narrow product	3	Explicit	85	2749	782244	0.03012
+ncov_500	summary	narrow product	3	Finish	85	1424	55283	0.00213
+ncov_500	summary	full product	8	Product	294	4735	163614	0.00629
+ncov_500	summary	full product	8	Candidates	294	4735	653294	0.02494
+ncov_500	summary	full product	8	Sort	294	294	1655459	0.06333
+ncov_500	summary	full product	8	Labels	294	25852	6014083	0.23159
+ncov_500	summary	full product	8	References	294	488287	7723168	0.29824
+ncov_500	summary	full product	8	Events	294	47738	0	0.0
+ncov_500	summary	full product	8	Layout	294	4735	2202980	0.08658
+ncov_500	summary	full product	8	Enumerate	294	294	22724	0.00088
+ncov_500	summary	full product	8	Boundaries	294	4735	2840919	0.11061
+ncov_500	summary	full product	8	Sweep	294	100986	11289191	0.44093
+ncov_500	summary	full product	8	Endpoints	294	106072	0	0.0
+ncov_500	summary	full product	8	Grouped	294	12288	0	0.0
+ncov_500	summary	full product	8	Setup	294	4735	200239	0.00778
+ncov_500	summary	full product	8	LogTables	294	4735	3948162	0.15294
+ncov_500	summary	full product	8	Defaults	294	1176	685745	0.02625
+ncov_500	summary	full product	8	Groups	294	294	30574352	1.18823
+ncov_500	summary	full product	8	Specs	294	15195	0	0.0
+ncov_500	summary	full product	8	Index	294	14752	1027005	0.03948
+ncov_500	summary	full product	8	Explicit	294	25852	18780219	0.72201
+ncov_500	summary	full product	8	Finish	294	25768	409474	0.01564
+ncov_500	summary	narrow product	8	Product	274	4551	143488	0.00557
+ncov_500	summary	narrow product	8	Candidates	274	4551	622126	0.02392
+ncov_500	summary	narrow product	8	Sort	274	274	1522345	0.05853
+ncov_500	summary	narrow product	8	Labels	274	23442	5110406	0.19703
+ncov_500	summary	narrow product	8	References	274	469674	7506659	0.2886
+ncov_500	summary	narrow product	8	Events	274	42996	0	0.0
+ncov_500	summary	narrow product	8	Layout	274	4551	2137595	0.08392
+ncov_500	summary	narrow product	8	Enumerate	274	274	20065	0.0008
+ncov_500	summary	narrow product	8	Boundaries	274	4551	2651351	0.10444
+ncov_500	summary	narrow product	8	Sweep	274	96336	10861907	0.42667
+ncov_500	summary	narrow product	8	Endpoints	274	100576	0	0.0
+ncov_500	summary	narrow product	8	Grouped	274	11266	0	0.0
+ncov_500	summary	narrow product	8	Setup	274	4551	186217	0.00729
+ncov_500	summary	narrow product	8	LogTables	274	4551	3474904	0.13377
+ncov_500	summary	narrow product	8	Defaults	274	1096	697713	0.02709
+ncov_500	summary	narrow product	8	Groups	274	274	28890013	1.13299
+ncov_500	summary	narrow product	8	Specs	274	13987	0	0.0
+ncov_500	summary	narrow product	8	Index	274	2956	141981	0.00546
+ncov_500	summary	narrow product	8	Explicit	274	23442	17412087	0.66941
+ncov_500	summary	narrow product	8	Finish	274	669	387783	0.01498
+ncov_500	summary	narrow product	2	Product	757	1514	248662	0.00949
+ncov_500	summary	narrow product	2	Candidates	757	1514	1132111	0.04305
+ncov_500	summary	narrow product	2	Sort	757	757	1631298	0.06204
+ncov_500	summary	narrow product	2	Labels	757	32849	7499819	0.28669
+ncov_500	summary	narrow product	2	References	757	65698	818328	0.03134
+ncov_500	summary	narrow product	2	Events	757	71410	0	0.0
+ncov_500	summary	narrow product	2	Layout	757	1514	653221	0.02534
+ncov_500	summary	narrow product	2	Enumerate	757	757	50878	0.00193
+ncov_500	summary	narrow product	2	Boundaries	757	1514	1283881	0.04911
+ncov_500	summary	narrow product	2	Sweep	757	33494	4589395	0.17453
+ncov_500	summary	narrow product	2	Endpoints	757	40892	0	0.0
+ncov_500	summary	narrow product	2	Grouped	757	10173	0	0.0
+ncov_500	summary	narrow product	2	Setup	757	1514	398283	0.01531
+ncov_500	summary	narrow product	2	LogTables	757	1514	2414823	0.0922
+ncov_500	summary	narrow product	2	Defaults	757	3028	753258	0.02864
+ncov_500	summary	narrow product	2	Groups	757	757	19160711	0.72906
+ncov_500	summary	narrow product	2	Specs	757	10241	0	0.0
+ncov_500	summary	narrow product	2	Index	757	8797	563174	0.02146
+ncov_500	summary	narrow product	2	Explicit	757	32849	8515429	0.32719
+ncov_500	summary	narrow product	2	Finish	757	20271	440239	0.01685
+ncov_500	detail	search	0	Other	0	0	131902434	4.92901
+ncov_500	detail	search	0	Propagate	34657	190012	80604839	3.0239
+ncov_500	detail	search	0	Trials	3805	337276	126184161	4.73764
+ncov_500	detail	search	0	Ridge	5165	562132	202316029	7.59671
+ncov_500	detail	search	0	Transition	34657	34657	24058613	0.89587
+ncov_500	detail	search	0	Frame	2207	2207	18015534	0.67253
+ncov_500	detail	search	0	Parsimony	694	694	118880581	4.42676
+ncov_500	detail	search	0	Fit	884	1246	11931821	0.44278
+ncov_500	detail	search	0	FitScore	833	833	1514604	0.05619
+ncov_500	detail	search	0	Contributions	1792	1792	105776675	3.94608
+ncov_500	detail	search	0	Solver	1792	1792	54907529	2.04459
+ncov_500	detail	search	0	PathNodes	4464	31902	0	0.0
+ncov_500	detail	search	0	Fragments	2177	12769	0	0.0
+ncov_500	detail	search	0	Literal	2177	68631	0	0.0
+ncov_500	detail	narrow product	1	Product	518	518	183557	0.00688
+ncov_500	detail	narrow product	1	Candidates	518	518	435550	0.01629
+ncov_500	detail	narrow product	1	Sort	518	518	439149	0.01627
+ncov_500	detail	narrow product	1	Labels	518	10297	2291724	0.08508
+ncov_500	detail	narrow product	1	References	518	10297	133138	0.00495
+ncov_500	detail	narrow product	1	Events	518	20029	0	0.0
+ncov_500	detail	narrow product	1	Layout	518	518	438038	0.01653
+ncov_500	detail	narrow product	1	Enumerate	518	518	37247	0.00138
+ncov_500	detail	narrow product	1	Boundaries	518	518	389171	0.01457
+ncov_500	detail	narrow product	1	Sweep	518	11725	1701646	0.06305
+ncov_500	detail	narrow product	1	Endpoints	518	13194	0	0.0
+ncov_500	detail	narrow product	1	Grouped	518	2173	0	0.0
+ncov_500	detail	narrow product	1	Setup	518	518	284952	0.01064
+ncov_500	detail	narrow product	1	LogTables	518	518	678610	0.02527
+ncov_500	detail	narrow product	1	Defaults	518	2072	514935	0.01944
+ncov_500	detail	narrow product	1	Groups	518	518	420451	0.01579
+ncov_500	detail	narrow product	1	Specs	518	2173	0	0.0
+ncov_500	detail	narrow product	1	Evaluate	2173	8692	1468013	0.0544
+ncov_500	detail	narrow product	1	Retain	2173	2173	641126	0.02392
+ncov_500	detail	narrow product	1	Empty	42	0	0	0.0
+ncov_500	detail	narrow product	1	Singleton	645	645	0	0.0
+ncov_500	detail	narrow product	1	Multiple	1486	227741	0	0.0
+ncov_500	detail	narrow product	1	Kept	1934	4992	0	0.0
+ncov_500	detail	narrow product	1	Folded	239	426	0	0.0
+ncov_500	detail	narrow product	1	Counts	2173	6597	4101818	0.15298
+ncov_500	detail	narrow product	1	Index	518	1934	255547	0.00952
+ncov_500	detail	narrow product	1	Explicit	518	10297	2370363	0.08827
+ncov_500	detail	narrow product	1	Finish	518	8648	214737	0.00806
+ncov_500	detail	narrow product	1	PathNodes	2687	17637	0	0.0
+ncov_500	detail	narrow product	1	Fragments	2173	7920	0	0.0
+ncov_500	detail	narrow product	1	Literal	2173	15970	0	0.0
+ncov_500	detail	full product	4	Product	318	1714	126823	0.00473
+ncov_500	detail	full product	4	Candidates	318	1714	531748	0.01982
+ncov_500	detail	full product	4	Sort	318	318	1064817	0.03976
+ncov_500	detail	full product	4	Labels	318	17726	4565886	0.17097
+ncov_500	detail	full product	4	References	318	97638	1527736	0.057
+ncov_500	detail	full product	4	Events	318	32327	0	0.0
+ncov_500	detail	full product	4	Layout	318	1714	674748	0.02547
+ncov_500	detail	full product	4	Enumerate	318	318	23361	0.00087
+ncov_500	detail	full product	4	Boundaries	318	1714	1238935	0.04613
+ncov_500	detail	full product	4	Sweep	318	34844	4413894	0.16455
+ncov_500	detail	full product	4	Endpoints	318	40982	0	0.0
+ncov_500	detail	full product	4	Grouped	318	8052	0	0.0
+ncov_500	detail	full product	4	Setup	318	1714	191484	0.0072
+ncov_500	detail	full product	4	LogTables	318	1714	2142713	0.07999
+ncov_500	detail	full product	4	Defaults	318	1272	396886	0.01484
+ncov_500	detail	full product	4	Groups	318	318	1519826	0.05688
+ncov_500	detail	full product	4	Specs	318	8923	0	0.0
+ncov_500	detail	full product	4	Evaluate	8923	35692	6262116	0.23435
+ncov_500	detail	full product	4	Retain	8923	8923	2473293	0.09262
+ncov_500	detail	full product	4	Empty	211	0	0	0.0
+ncov_500	detail	full product	4	Singleton	2666	2666	0	0.0
+ncov_500	detail	full product	4	Multiple	6046	388782	0	0.0
+ncov_500	detail	full product	4	Kept	8572	19911	0	0.0
+ncov_500	detail	full product	4	Folded	351	468	0	0.0
+ncov_500	detail	full product	4	Counts	8923	14265	6717963	0.25016
+ncov_500	detail	full product	4	Index	318	8572	503448	0.01875
+ncov_500	detail	full product	4	Explicit	318	17726	6525831	0.24283
+ncov_500	detail	full product	4	Finish	318	17378	261905	0.0098
+ncov_500	detail	full product	4	PathNodes	9241	61926	0	0.0
+ncov_500	detail	full product	4	Fragments	8923	16191	0	0.0
+ncov_500	detail	full product	4	Literal	8923	9881	0	0.0
+ncov_500	detail	division	2	Product	5815	11630	1896131	0.07049
+ncov_500	detail	division	2	Candidates	5815	11630	5900679	0.22045
+ncov_500	detail	division	2	Sort	5815	5815	10323894	0.38443
+ncov_500	detail	division	2	Labels	5815	526093	116446874	4.36938
+ncov_500	detail	division	2	References	5815	1052186	10862576	0.40449
+ncov_500	detail	division	2	Events	5815	596976	0	0.0
+ncov_500	detail	division	2	Layout	5815	11630	4730744	0.17625
+ncov_500	detail	division	2	Enumerate	5815	5815	377769	0.01411
+ncov_500	detail	division	2	Boundaries	5815	11630	34303540	1.27714
+ncov_500	detail	division	2	Sweep	5815	1009944	132237463	4.92413
+ncov_500	detail	division	2	Endpoints	5815	1437836	0	0.0
+ncov_500	detail	division	2	Grouped	5815	284700	0	0.0
+ncov_500	detail	division	2	Setup	5815	11630	3098709	0.11625
+ncov_500	detail	division	2	LogTables	5815	11630	40967263	1.5255
+ncov_500	detail	division	2	Defaults	5815	23260	5683234	0.21163
+ncov_500	detail	division	2	Groups	5815	5815	35727553	1.36281
+ncov_500	detail	division	2	Specs	5815	284747	0	0.0
+ncov_500	detail	division	2	Evaluate	284747	1138988	200637619	7.47115
+ncov_500	detail	division	2	Retain	284747	284747	60185921	2.2682
+ncov_500	detail	division	2	Empty	3166	0	0	0.0
+ncov_500	detail	division	2	Singleton	54310	54310	0	0.0
+ncov_500	detail	division	2	Multiple	227271	20845893	0	0.0
+ncov_500	detail	division	2	Kept	68425	123589	0	0.0
+ncov_500	detail	division	2	Folded	216322	677077	0	0.0
+ncov_500	detail	division	2	Counts	284747	658340	227085012	8.49585
+ncov_500	detail	division	2	Index	5815	68425	2662704	0.10047
+ncov_500	detail	division	2	Explicit	5815	526093	106505875	3.96596
+ncov_500	detail	division	2	Finish	5815	20814	5860713	0.21824
+ncov_500	detail	division	2	PathNodes	290562	1737861	0	0.0
+ncov_500	detail	division	2	Fragments	284747	735402	0	0.0
+ncov_500	detail	division	2	Literal	284747	223480	0	0.0
+ncov_500	detail	attachment	3	Product	6292	18876	1970471	0.07489
+ncov_500	detail	attachment	3	Candidates	6292	18876	5649758	0.21051
+ncov_500	detail	attachment	3	Sort	6292	6292	6717451	0.25014
+ncov_500	detail	attachment	3	Labels	6292	119502	33344923	1.24555
+ncov_500	detail	attachment	3	References	6292	358506	5762935	0.21459
+ncov_500	detail	attachment	3	Events	6292	243394	0	0.0
+ncov_500	detail	attachment	3	Layout	6292	18876	8793475	0.32809
+ncov_500	detail	attachment	3	Enumerate	6292	6292	402522	0.01492
+ncov_500	detail	attachment	3	Boundaries	6292	18876	12975923	0.48318
+ncov_500	detail	attachment	3	Sweep	6292	382640	47175755	1.75669
+ncov_500	detail	attachment	3	Endpoints	6292	449284	0	0.0
+ncov_500	detail	attachment	3	Grouped	6292	97987	0	0.0
+ncov_500	detail	attachment	3	Setup	6292	18876	3696447	0.13829
+ncov_500	detail	attachment	3	LogTables	6292	18876	26013985	0.96868
+ncov_500	detail	attachment	3	Defaults	6292	25168	6804282	0.25286
+ncov_500	detail	attachment	3	Groups	6292	6292	13420078	0.51453
+ncov_500	detail	attachment	3	Specs	6292	99213	0	0.0
+ncov_500	detail	attachment	3	Evaluate	99213	396852	72489641	2.69344
+ncov_500	detail	attachment	3	Retain	99213	99213	24500919	0.92208
+ncov_500	detail	attachment	3	Empty	885	0	0	0.0
+ncov_500	detail	attachment	3	Singleton	39021	39021	0	0.0
+ncov_500	detail	attachment	3	Multiple	59307	5308849	0	0.0
+ncov_500	detail	attachment	3	Kept	75375	144795	0	0.0
+ncov_500	detail	attachment	3	Folded	23838	71556	0	0.0
+ncov_500	detail	attachment	3	Counts	99213	172692	99757673	3.72139
+ncov_500	detail	attachment	3	Index	6292	75375	3334119	0.12624
+ncov_500	detail	attachment	3	Explicit	6292	119502	33726978	1.25607
+ncov_500	detail	attachment	3	Finish	6292	38910	3888259	0.14479
+ncov_500	detail	attachment	3	PathNodes	105505	660155	0	0.0
+ncov_500	detail	attachment	3	Fragments	99213	199761	0	0.0
+ncov_500	detail	attachment	3	Literal	99213	228884	0	0.0
+ncov_500	detail	narrow product	4	Product	297	1539	108251	0.00411
+ncov_500	detail	narrow product	4	Candidates	297	1539	452975	0.01695
+ncov_500	detail	narrow product	4	Sort	297	297	979659	0.03648
+ncov_500	detail	narrow product	4	Labels	297	17169	4071701	0.15249
+ncov_500	detail	narrow product	4	References	297	94755	1464641	0.05448
+ncov_500	detail	narrow product	4	Events	297	29387	0	0.0
+ncov_500	detail	narrow product	4	Layout	297	1539	588403	0.02191
+ncov_500	detail	narrow product	4	Enumerate	297	297	20462	0.00076
+ncov_500	detail	narrow product	4	Boundaries	297	1539	1015686	0.03789
+ncov_500	detail	narrow product	4	Sweep	297	29425	3745746	0.13948
+ncov_500	detail	narrow product	4	Endpoints	297	34446	0	0.0
+ncov_500	detail	narrow product	4	Grouped	297	6729	0	0.0
+ncov_500	detail	narrow product	4	Setup	297	1539	168426	0.00626
+ncov_500	detail	narrow product	4	LogTables	297	1539	1604022	0.05973
+ncov_500	detail	narrow product	4	Defaults	297	1188	399565	0.01486
+ncov_500	detail	narrow product	4	Groups	297	297	1185752	0.0442
+ncov_500	detail	narrow product	4	Specs	297	7275	0	0.0
+ncov_500	detail	narrow product	4	Evaluate	7275	29100	6295658	0.23422
+ncov_500	detail	narrow product	4	Retain	7275	7275	1646834	0.06168
+ncov_500	detail	narrow product	4	Empty	157	0	0	0.0
+ncov_500	detail	narrow product	4	Singleton	1907	1907	0	0.0
+ncov_500	detail	narrow product	4	Multiple	5211	375544	0	0.0
+ncov_500	detail	narrow product	4	Kept	2882	5496	0	0.0
+ncov_500	detail	narrow product	4	Folded	4393	11909	0	0.0
+ncov_500	detail	narrow product	4	Counts	7275	12504	5587157	0.20805
+ncov_500	detail	narrow product	4	Index	297	2882	134379	0.005
+ncov_500	detail	narrow product	4	Explicit	297	17169	6117521	0.2278
+ncov_500	detail	narrow product	4	Finish	297	781	236485	0.00898
+ncov_500	detail	narrow product	4	PathNodes	7572	52221	0	0.0
+ncov_500	detail	narrow product	4	Fragments	7275	14378	0	0.0
+ncov_500	detail	narrow product	4	Literal	7275	7203	0	0.0
+ncov_500	detail	shortlist	3	Product	833	2499	375173	0.01397
+ncov_500	detail	shortlist	3	Candidates	833	2499	1010892	0.03767
+ncov_500	detail	shortlist	3	Sort	833	833	1398436	0.05207
+ncov_500	detail	shortlist	3	Labels	833	26665	6533381	0.24465
+ncov_500	detail	shortlist	3	References	833	79995	1110166	0.04134
+ncov_500	detail	shortlist	3	Events	833	59482	0	0.0
+ncov_500	detail	shortlist	3	Layout	833	2499	1212436	0.04539
+ncov_500	detail	shortlist	3	Enumerate	833	833	74088	0.00275
+ncov_500	detail	shortlist	3	Boundaries	833	2499	1878341	0.06994
+ncov_500	detail	shortlist	3	Sweep	833	55808	6986709	0.26097
+ncov_500	detail	shortlist	3	Endpoints	833	66746	0	0.0
+ncov_500	detail	shortlist	3	Grouped	833	15001	0	0.0
+ncov_500	detail	shortlist	3	Counts	15224	26343	13694181	0.51103
+ncov_500	detail	shortlist	3	Gather	833	26665	12725167	0.4735
+ncov_500	detail	shortlist	3	PathNodes	16057	106767	0	0.0
+ncov_500	detail	shortlist	3	Fragments	15224	30476	0	0.0
+ncov_500	detail	shortlist	3	Literal	15224	27551	0	0.0
+ncov_500	detail	narrow product	3	Product	85	255	27278	0.00103
+ncov_500	detail	narrow product	3	Candidates	85	255	96013	0.00357
+ncov_500	detail	narrow product	3	Sort	85	85	158395	0.00601
+ncov_500	detail	narrow product	3	Labels	85	2749	776457	0.02904
+ncov_500	detail	narrow product	3	References	85	8247	141968	0.00526
+ncov_500	detail	narrow product	3	Events	85	5467	0	0.0
+ncov_500	detail	narrow product	3	Layout	85	255	112597	0.00426
+ncov_500	detail	narrow product	3	Enumerate	85	85	5682	0.00021
+ncov_500	detail	narrow product	3	Boundaries	85	255	205203	0.00764
+ncov_500	detail	narrow product	3	Sweep	85	5540	703755	0.02627
+ncov_500	detail	narrow product	3	Endpoints	85	6626	0	0.0
+ncov_500	detail	narrow product	3	Grouped	85	1495	0	0.0
+ncov_500	detail	narrow product	3	Setup	85	255	43688	0.00163
+ncov_500	detail	narrow product	3	LogTables	85	255	354793	0.01327
+ncov_500	detail	narrow product	3	Defaults	85	340	95725	0.00361
+ncov_500	detail	narrow product	3	Groups	85	85	212837	0.00802
+ncov_500	detail	narrow product	3	Specs	85	1532	0	0.0
+ncov_500	detail	narrow product	3	Evaluate	1532	6128	1118619	0.04223
+ncov_500	detail	narrow product	3	Retain	1532	1532	377143	0.01405
+ncov_500	detail	narrow product	3	Empty	42	0	0	0.0
+ncov_500	detail	narrow product	3	Singleton	519	519	0	0.0
+ncov_500	detail	narrow product	3	Multiple	971	72195	0	0.0
+ncov_500	detail	narrow product	3	Kept	1115	2245	0	0.0
+ncov_500	detail	narrow product	3	Folded	417	1124	0	0.0
+ncov_500	detail	narrow product	3	Counts	1532	2603	1344418	0.0501
+ncov_500	detail	narrow product	3	Index	85	1115	48967	0.00184
+ncov_500	detail	narrow product	3	Explicit	85	2749	786469	0.02936
+ncov_500	detail	narrow product	3	Finish	85	1424	55533	0.00209
+ncov_500	detail	narrow product	3	PathNodes	1617	10898	0	0.0
+ncov_500	detail	narrow product	3	Fragments	1532	2960	0	0.0
+ncov_500	detail	narrow product	3	Literal	1532	3021	0	0.0
+ncov_500	detail	full product	8	Product	294	4735	162796	0.00609
+ncov_500	detail	full product	8	Candidates	294	4735	639747	0.02389
+ncov_500	detail	full product	8	Sort	294	294	1641418	0.06128
+ncov_500	detail	full product	8	Labels	294	25852	5998431	0.22433
+ncov_500	detail	full product	8	References	294	488287	7710437	0.28711
+ncov_500	detail	full product	8	Events	294	47738	0	0.0
+ncov_500	detail	full product	8	Layout	294	4735	2189176	0.08241
+ncov_500	detail	full product	8	Enumerate	294	294	23941	0.00089
+ncov_500	detail	full product	8	Boundaries	294	4735	2864178	0.10665
+ncov_500	detail	full product	8	Sweep	294	100986	11427942	0.42554
+ncov_500	detail	full product	8	Endpoints	294	106072	0	0.0
+ncov_500	detail	full product	8	Grouped	294	12288	0	0.0
+ncov_500	detail	full product	8	Setup	294	4735	199659	0.00747
+ncov_500	detail	full product	8	LogTables	294	4735	3940326	0.14687
+ncov_500	detail	full product	8	Defaults	294	1176	679085	0.02529
+ncov_500	detail	full product	8	Groups	294	294	4200530	0.15642
+ncov_500	detail	full product	8	Specs	294	15195	0	0.0
+ncov_500	detail	full product	8	Evaluate	15195	60780	12404216	0.4619
+ncov_500	detail	full product	8	Retain	15195	15195	4186364	0.15649
+ncov_500	detail	full product	8	Empty	300	0	0	0.0
+ncov_500	detail	full product	8	Singleton	3006	3006	0	0.0
+ncov_500	detail	full product	8	Multiple	11889	1135830	0	0.0
+ncov_500	detail	full product	8	Kept	14752	41820	0	0.0
+ncov_500	detail	full product	8	Folded	443	482	0	0.0
+ncov_500	detail	full product	8	Counts	15195	32916	12790734	0.47684
+ncov_500	detail	full product	8	Index	294	14752	1032401	0.03859
+ncov_500	detail	full product	8	Explicit	294	25852	18768740	0.70084
+ncov_500	detail	full product	8	Finish	294	25768	407883	0.01525
+ncov_500	detail	full product	8	PathNodes	15489	94662	0	0.0
+ncov_500	detail	full product	8	Fragments	15195	37524	0	0.0
+ncov_500	detail	full product	8	Literal	15195	10709	0	0.0
+ncov_500	detail	narrow product	8	Product	274	4551	149421	0.00554
+ncov_500	detail	narrow product	8	Candidates	274	4551	618209	0.02291
+ncov_500	detail	narrow product	8	Sort	274	274	1520820	0.05718
+ncov_500	detail	narrow product	8	Labels	274	23442	5119260	0.19285
+ncov_500	detail	narrow product	8	References	274	469674	7505929	0.2795
+ncov_500	detail	narrow product	8	Events	274	42996	0	0.0
+ncov_500	detail	narrow product	8	Layout	274	4551	2154167	0.08061
+ncov_500	detail	narrow product	8	Enumerate	274	274	21259	0.00079
+ncov_500	detail	narrow product	8	Boundaries	274	4551	2705742	0.10111
+ncov_500	detail	narrow product	8	Sweep	274	96336	11114312	0.41308
+ncov_500	detail	narrow product	8	Endpoints	274	100576	0	0.0
+ncov_500	detail	narrow product	8	Grouped	274	11266	0	0.0
+ncov_500	detail	narrow product	8	Setup	274	4551	190184	0.00705
+ncov_500	detail	narrow product	8	LogTables	274	4551	3455825	0.12868
+ncov_500	detail	narrow product	8	Defaults	274	1096	699994	0.02608
+ncov_500	detail	narrow product	8	Groups	274	274	3903678	0.14517
+ncov_500	detail	narrow product	8	Specs	274	13987	0	0.0
+ncov_500	detail	narrow product	8	Evaluate	13987	55948	13635579	0.50747
+ncov_500	detail	narrow product	8	Retain	13987	13987	3048353	0.11394
+ncov_500	detail	narrow product	8	Empty	289	0	0	0.0
+ncov_500	detail	narrow product	8	Singleton	2521	2521	0	0.0
+ncov_500	detail	narrow product	8	Multiple	11177	1023512	0	0.0
+ncov_500	detail	narrow product	8	Kept	2956	5428	0	0.0
+ncov_500	detail	narrow product	8	Folded	11031	34202	0	0.0
+ncov_500	detail	narrow product	8	Counts	13987	30896	11545087	0.43105
+ncov_500	detail	narrow product	8	Index	274	2956	139346	0.00521
+ncov_500	detail	narrow product	8	Explicit	274	23442	17353574	0.64916
+ncov_500	detail	narrow product	8	Finish	274	669	389544	0.01467
+ncov_500	detail	narrow product	8	PathNodes	14261	84944	0	0.0
+ncov_500	detail	narrow product	8	Fragments	13987	34853	0	0.0
+ncov_500	detail	narrow product	8	Literal	13987	10806	0	0.0
+ncov_500	detail	narrow product	2	Product	757	1514	238822	0.00897
+ncov_500	detail	narrow product	2	Candidates	757	1514	1110421	0.04135
+ncov_500	detail	narrow product	2	Sort	757	757	1610166	0.05985
+ncov_500	detail	narrow product	2	Labels	757	32849	7442236	0.27713
+ncov_500	detail	narrow product	2	References	757	65698	814680	0.03029
+ncov_500	detail	narrow product	2	Events	757	71410	0	0.0
+ncov_500	detail	narrow product	2	Layout	757	1514	648253	0.02416
+ncov_500	detail	narrow product	2	Enumerate	757	757	49943	0.00186
+ncov_500	detail	narrow product	2	Boundaries	757	1514	1281659	0.04749
+ncov_500	detail	narrow product	2	Sweep	757	33494	4558875	0.16893
+ncov_500	detail	narrow product	2	Endpoints	757	40892	0	0.0
+ncov_500	detail	narrow product	2	Grouped	757	10173	0	0.0
+ncov_500	detail	narrow product	2	Setup	757	1514	392026	0.01458
+ncov_500	detail	narrow product	2	LogTables	757	1514	2398452	0.09006
+ncov_500	detail	narrow product	2	Defaults	757	3028	747928	0.02771
+ncov_500	detail	narrow product	2	Groups	757	757	1403378	0.05229
+ncov_500	detail	narrow product	2	Specs	757	10241	0	0.0
+ncov_500	detail	narrow product	2	Evaluate	10241	40964	7531460	0.27908
+ncov_500	detail	narrow product	2	Retain	10241	10241	2582917	0.09632
+ncov_500	detail	narrow product	2	Empty	196	0	0	0.0
+ncov_500	detail	narrow product	2	Singleton	3465	3465	0	0.0
+ncov_500	detail	narrow product	2	Multiple	6580	428070	0	0.0
+ncov_500	detail	narrow product	2	Kept	8797	19322	0	0.0
+ncov_500	detail	narrow product	2	Folded	1444	3361	0	0.0
+ncov_500	detail	narrow product	2	Counts	10241	17599	9361607	0.34811
+ncov_500	detail	narrow product	2	Index	757	8797	558989	0.02079
+ncov_500	detail	narrow product	2	Explicit	757	32849	8412034	0.31324
+ncov_500	detail	narrow product	2	Finish	757	20271	435083	0.01616
+ncov_500	detail	narrow product	2	PathNodes	10998	79070	0	0.0
+ncov_500	detail	narrow product	2	Fragments	10241	19790	0	0.0
+ncov_500	detail	narrow product	2	Literal	10241	22538	0	0.0
+ncov_500	pass	passes	0	Other	0	0	2137711	1.76226
+ncov_500	pass	backward	0	Pass	1	0	4144784	3.41682
+ncov_500	pass	backward	0	Propagate	694	2727	1030592	0.84959
+ncov_500	pass	backward	0	PathNodes	169	831	0	0.0
+ncov_500	pass	backward	0	Fragments	50	122	0	0.0
+ncov_500	pass	backward	0	Literal	50	584	0	0.0
+ncov_500	pass	backward	2	Product	120	240	39900	0.03289
+ncov_500	pass	backward	2	Candidates	120	240	138651	0.1143
+ncov_500	pass	backward	2	Sort	120	120	106730	0.08798
+ncov_500	pass	backward	2	Labels	120	2594	75405	0.06216
+ncov_500	pass	backward	2	References	120	5188	99178	0.08176
+ncov_500	pass	backward	2	Events	120	3970	0	0.0
+ncov_500	pass	backward	2	Layout	120	240	249597	0.20576
+ncov_500	pass	backward	2	Enumerate	120	120	6838	0.00564
+ncov_500	pass	backward	2	Boundaries	120	240	146045	0.12039
+ncov_500	pass	backward	2	Sweep	120	4813	434778	0.35842
+ncov_500	pass	backward	2	Endpoints	120	5028	0	0.0
+ncov_500	pass	backward	2	Grouped	120	472	0	0.0
+ncov_500	pass	backward	2	Setup	120	240	67750	0.05585
+ncov_500	pass	backward	2	LogTables	120	240	198962	0.16402
+ncov_500	pass	backward	2	Defaults	120	480	106421	0.08773
+ncov_500	pass	backward	2	Groups	120	120	80515	0.06637
+ncov_500	pass	backward	2	Specs	120	472	0	0.0
+ncov_500	pass	backward	2	Evaluate	472	1888	332023	0.27371
+ncov_500	pass	backward	2	Retain	472	472	138298	0.11401
+ncov_500	pass	backward	2	Empty	6	0	0	0.0
+ncov_500	pass	backward	2	Singleton	68	68	0	0.0
+ncov_500	pass	backward	2	Multiple	398	82699	0	0.0
+ncov_500	pass	backward	2	Kept	358	1118	0	0.0
+ncov_500	pass	backward	2	Folded	114	332	0	0.0
+ncov_500	pass	backward	2	Counts	472	1805	740958	0.61082
+ncov_500	pass	backward	2	Index	120	358	56196	0.04633
+ncov_500	pass	backward	2	Explicit	120	2594	613486	0.50574
+ncov_500	pass	backward	2	Finish	120	2120	44570	0.03674
+ncov_500	pass	backward	2	PathNodes	487	3141	0	0.0
+ncov_500	pass	backward	2	Fragments	472	2227	0	0.0
+ncov_500	pass	backward	2	Literal	472	387	0	0.0
+ncov_500	pass	backward	4	Product	37	188	13433	0.01107
+ncov_500	pass	backward	4	Candidates	37	188	45206	0.03727
+ncov_500	pass	backward	4	Sort	37	37	80817	0.06662
+ncov_500	pass	backward	4	Labels	37	1502	35490	0.02926
+ncov_500	pass	backward	4	References	37	8181	134215	0.11064
+ncov_500	pass	backward	4	Events	37	2276	0	0.0
+ncov_500	pass	backward	4	Layout	37	188	132979	0.10962
+ncov_500	pass	backward	4	Enumerate	37	37	2225	0.00183
+ncov_500	pass	backward	4	Boundaries	37	188	91563	0.07548
+ncov_500	pass	backward	4	Sweep	37	2883	330773	0.27268
+ncov_500	pass	backward	4	Endpoints	37	3120	0	0.0
+ncov_500	pass	backward	4	Grouped	37	502	0	0.0
+ncov_500	pass	backward	4	Setup	37	188	20832	0.01717
+ncov_500	pass	backward	4	LogTables	37	188	132944	0.10959
+ncov_500	pass	backward	4	Defaults	37	148	45584	0.03758
+ncov_500	pass	backward	4	Groups	37	37	72987	0.06017
+ncov_500	pass	backward	4	Specs	37	508	0	0.0
+ncov_500	pass	backward	4	Evaluate	508	2032	417611	0.34426
+ncov_500	pass	backward	4	Retain	508	508	112998	0.09315
+ncov_500	pass	backward	4	Empty	4	0	0	0.0
+ncov_500	pass	backward	4	Singleton	53	53	0	0.0
+ncov_500	pass	backward	4	Multiple	451	52488	0	0.0
+ncov_500	pass	backward	4	Kept	103	266	0	0.0
+ncov_500	pass	backward	4	Folded	405	1257	0	0.0
+ncov_500	pass	backward	4	Counts	508	1225	436850	0.36012
+ncov_500	pass	backward	4	Index	37	103	10125	0.00835
+ncov_500	pass	backward	4	Explicit	37	1502	524682	0.43253
+ncov_500	pass	backward	4	Finish	37	32	20156	0.01662
+ncov_500	pass	backward	4	PathNodes	516	3662	0	0.0
+ncov_500	pass	backward	4	Fragments	508	1465	0	0.0
+ncov_500	pass	backward	4	Literal	508	127	0	0.0
+ncov_500	pass	backward	8	Product	14	194	6524	0.00538
+ncov_500	pass	backward	8	Candidates	14	194	27026	0.02228
+ncov_500	pass	backward	8	Sort	14	14	53891	0.04443
+ncov_500	pass	backward	8	Labels	14	850	19998	0.01649
+ncov_500	pass	backward	8	References	14	13785	210982	0.17393
+ncov_500	pass	backward	8	Events	14	1471	0	0.0
+ncov_500	pass	backward	8	Layout	14	194	129148	0.10647
+ncov_500	pass	backward	8	Enumerate	14	14	1029	0.00085
+ncov_500	pass	backward	8	Boundaries	14	194	90495	0.0746
+ncov_500	pass	backward	8	Sweep	14	3145	397512	0.3277
+ncov_500	pass	backward	8	Endpoints	14	3204	0	0.0
+ncov_500	pass	backward	8	Grouped	14	422	0	0.0
+ncov_500	pass	backward	8	Setup	14	194	9204	0.00759
+ncov_500	pass	backward	8	LogTables	14	194	128965	0.10631
+ncov_500	pass	backward	8	Defaults	14	56	29187	0.02406
+ncov_500	pass	backward	8	Groups	14	14	73503	0.06059
+ncov_500	pass	backward	8	Specs	14	433	0	0.0
+ncov_500	pass	backward	8	Evaluate	433	1732	384912	0.31731
+ncov_500	pass	backward	8	Retain	433	433	90152	0.07432
+ncov_500	pass	backward	8	Empty	1	0	0	0.0
+ncov_500	pass	backward	8	Singleton	35	35	0	0.0
+ncov_500	pass	backward	8	Multiple	397	50636	0	0.0
+ncov_500	pass	backward	8	Kept	34	88	0	0.0
+ncov_500	pass	backward	8	Folded	399	1331	0	0.0
+ncov_500	pass	backward	8	Counts	433	1251	395276	0.32585
+ncov_500	pass	backward	8	Index	14	34	3855	0.00318
+ncov_500	pass	backward	8	Explicit	14	850	505642	0.41683
+ncov_500	pass	backward	8	Finish	14	10	15000	0.01237
+ncov_500	pass	backward	8	PathNodes	437	2777	0	0.0
+ncov_500	pass	backward	8	Fragments	433	1453	0	0.0
+ncov_500	pass	backward	8	Literal	433	104	0	0.0
+ncov_500	pass	backward	3	Product	24	72	8267	0.00682
+ncov_500	pass	backward	3	Candidates	24	72	28753	0.0237
+ncov_500	pass	backward	3	Sort	24	24	38690	0.03189
+ncov_500	pass	backward	3	Labels	24	755	14637	0.01207
+ncov_500	pass	backward	3	References	24	2265	40710	0.03356
+ncov_500	pass	backward	3	Events	24	1190	0	0.0
+ncov_500	pass	backward	3	Layout	24	72	61257	0.0505
+ncov_500	pass	backward	3	Enumerate	24	24	1416	0.00117
+ncov_500	pass	backward	3	Boundaries	24	72	38051	0.03137
+ncov_500	pass	backward	3	Sweep	24	1145	116839	0.09632
+ncov_500	pass	backward	3	Endpoints	24	1206	0	0.0
+ncov_500	pass	backward	3	Grouped	24	168	0	0.0
+ncov_500	pass	backward	3	Setup	24	72	13990	0.01153
+ncov_500	pass	backward	3	LogTables	24	72	74753	0.06162
+ncov_500	pass	backward	3	Defaults	24	96	24937	0.02056
+ncov_500	pass	backward	3	Groups	24	24	24963	0.02058
+ncov_500	pass	backward	3	Specs	24	168	0	0.0
+ncov_500	pass	backward	3	Evaluate	168	672	126122	0.10397
+ncov_500	pass	backward	3	Retain	168	168	43807	0.03611
+ncov_500	pass	backward	3	Empty	3	0	0	0.0
+ncov_500	pass	backward	3	Singleton	28	28	0	0.0
+ncov_500	pass	backward	3	Multiple	137	16620	0	0.0
+ncov_500	pass	backward	3	Kept	81	246	0	0.0
+ncov_500	pass	backward	3	Folded	87	236	0	0.0
+ncov_500	pass	backward	3	Counts	168	440	163467	0.13476
+ncov_500	pass	backward	3	Index	24	81	9559	0.00788
+ncov_500	pass	backward	3	Explicit	24	755	192631	0.1588
+ncov_500	pass	backward	3	Finish	24	496	13078	0.01078
+ncov_500	pass	backward	3	PathNodes	170	1168	0	0.0
+ncov_500	pass	backward	3	Fragments	168	512	0	0.0
+ncov_500	pass	backward	3	Literal	168	52	0	0.0
+ncov_500	pass	forward	0	Pass	1	0	17226433	14.2009
+ncov_500	pass	forward	0	Events	694	41433	0	0.0
+ncov_500	pass	forward	0	Boundaries	694	1388	1593381	1.31353
+ncov_500	pass	forward	0	Sweep	694	42561	2194543	1.80911
+ncov_500	pass	forward	0	Endpoints	694	56334	0	0.0
+ncov_500	pass	forward	0	Grouped	694	1392	0	0.0
+ncov_500	pass	forward	0	Setup	694	1388	432386	0.35644
+ncov_500	pass	forward	0	LogTables	694	1388	4335154	3.57376
+ncov_500	pass	forward	0	Defaults	694	2776	625958	0.51602
+ncov_500	pass	forward	0	Groups	694	694	299836	0.24717
+ncov_500	pass	forward	0	Specs	694	1392	0	0.0
+ncov_500	pass	forward	0	Evaluate	1392	5568	1092782	0.90085
+ncov_500	pass	forward	0	Retain	1392	1392	383890	0.31647
+ncov_500	pass	forward	0	Empty	13	0	0	0.0
+ncov_500	pass	forward	0	Singleton	319	319	0	0.0
+ncov_500	pass	forward	0	Multiple	1060	136799	0	0.0
+ncov_500	pass	forward	0	Kept	269	548	0	0.0
+ncov_500	pass	forward	0	Folded	1123	3139	0	0.0
+ncov_500	pass	forward	0	Counts	1392	3523	1575162	1.29851
+ncov_500	pass	forward	0	Index	694	269	101371	0.08357
+ncov_500	pass	forward	0	Explicit	694	11991	2955040	2.43604
+ncov_500	pass	forward	0	Finish	694	2377	485504	0.40023
+ncov_500	pass	forward	0	Propagate	1388	16512	6885401	5.67609
+ncov_500	pass	forward	0	PathNodes	2268	16022	0	0.0
+ncov_500	pass	forward	0	Fragments	1442	4370	0	0.0
+ncov_500	pass	forward	0	Literal	1442	1355	0	0.0
+ncov_500	pass	forward	2	Product	625	1250	222358	0.1833
+ncov_500	pass	forward	2	Candidates	625	1250	1066954	0.87956
+ncov_500	pass	forward	2	Sort	625	625	1108806	0.91406
+ncov_500	pass	forward	2	Labels	625	37406	1041973	0.85897
+ncov_500	pass	forward	2	References	625	74812	800953	0.66028
+ncov_500	pass	forward	2	Events	625	56270	0	0.0
+ncov_500	pass	forward	2	Layout	625	1250	1376598	1.13482
+ncov_500	pass	forward	2	Enumerate	625	625	40108	0.03306
+ncov_500	pass	forward	2	Boundaries	625	1875	2422413	1.99696
+ncov_500	pass	forward	2	Sweep	625	73217	8135365	6.70652
+ncov_500	pass	forward	2	Endpoints	625	95504	0	0.0
+ncov_500	pass	forward	2	Grouped	625	13077	0	0.0
+ncov_500	pass	forward	2	Setup	625	1250	356191	0.29363
+ncov_500	pass	forward	2	LogTables	625	1250	2924844	2.41114
+ncov_500	pass	forward	2	Defaults	625	2500	571367	0.47102
+ncov_500	pass	forward	2	Groups	625	625	1742309	1.4363
+ncov_500	pass	forward	2	Specs	625	13085	0	0.0
+ncov_500	pass	forward	2	Evaluate	13085	52340	9059920	7.4687
+ncov_500	pass	forward	2	Retain	13085	13085	2875360	2.37035
+ncov_500	pass	forward	2	Empty	137	0	0	0.0
+ncov_500	pass	forward	2	Singleton	1884	1884	0	0.0
+ncov_500	pass	forward	2	Multiple	11064	1283952	0	0.0
+ncov_500	pass	forward	2	Kept	5713	14097	0	0.0
+ncov_500	pass	forward	2	Folded	7372	24655	0	0.0
+ncov_500	pass	forward	2	Counts	13085	34185	10684264	8.80775
+ncov_500	pass	forward	2	Index	625	5713	427758	0.35263
+ncov_500	pass	forward	2	Explicit	625	37406	7894100	6.50763
+ncov_500	pass	forward	2	Finish	625	5782	467950	0.38576
+ncov_500	pass	forward	2	PathNodes	13265	83995	0	0.0
+ncov_500	pass	forward	2	Fragments	13085	39376	0	0.0
+ncov_500	pass	forward	2	Literal	13085	3778	0	0.0
+ncov_500	pass	forward	8	Product	19	248	9958	0.00821
+ncov_500	pass	forward	8	Candidates	19	248	49945	0.04117
+ncov_500	pass	forward	8	Sort	19	19	94395	0.07782
+ncov_500	pass	forward	8	Labels	19	1455	40471	0.03336
+ncov_500	pass	forward	8	References	19	21231	346078	0.2853
+ncov_500	pass	forward	8	Events	19	2631	0	0.0
+ncov_500	pass	forward	8	Layout	19	248	160196	0.13206
+ncov_500	pass	forward	8	Enumerate	19	19	1365	0.00113
+ncov_500	pass	forward	8	Boundaries	19	248	124331	0.10249
+ncov_500	pass	forward	8	Sweep	19	4138	522898	0.43106
+ncov_500	pass	forward	8	Endpoints	19	4458	0	0.0
+ncov_500	pass	forward	8	Grouped	19	585	0	0.0
+ncov_500	pass	forward	8	Setup	19	248	14704	0.01212
+ncov_500	pass	forward	8	LogTables	19	248	253245	0.20877
+ncov_500	pass	forward	8	Defaults	19	76	36094	0.02975
+ncov_500	pass	forward	8	Groups	19	19	109773	0.09049
+ncov_500	pass	forward	8	Specs	19	612	0	0.0
+ncov_500	pass	forward	8	Evaluate	612	2448	492518	0.40602
+ncov_500	pass	forward	8	Retain	612	612	186236	0.15353
+ncov_500	pass	forward	8	Empty	10	0	0	0.0
+ncov_500	pass	forward	8	Singleton	82	82	0	0.0
+ncov_500	pass	forward	8	Multiple	520	61056	0	0.0
+ncov_500	pass	forward	8	Kept	595	1794	0	0.0
+ncov_500	pass	forward	8	Folded	17	26	0	0.0
+ncov_500	pass	forward	8	Counts	612	1552	536116	0.44196
+ncov_500	pass	forward	8	Index	19	595	62434	0.05147
+ncov_500	pass	forward	8	Explicit	19	1455	867201	0.71489
+ncov_500	pass	forward	8	Finish	19	1452	21965	0.01811
+ncov_500	pass	forward	8	PathNodes	619	4003	0	0.0
+ncov_500	pass	forward	8	Fragments	612	1809	0	0.0
+ncov_500	pass	forward	8	Literal	612	121	0	0.0
+ncov_500	pass	forward	4	Product	32	185	13478	0.01111
+ncov_500	pass	forward	4	Candidates	32	185	74044	0.06104
+ncov_500	pass	forward	4	Sort	32	32	96070	0.0792
+ncov_500	pass	forward	4	Labels	32	1545	40671	0.03353
+ncov_500	pass	forward	4	References	32	9097	155982	0.12859
+ncov_500	pass	forward	4	Events	32	2736	0	0.0
+ncov_500	pass	forward	4	Layout	32	185	121978	0.10055
+ncov_500	pass	forward	4	Enumerate	32	32	2200	0.00181
+ncov_500	pass	forward	4	Boundaries	32	185	111352	0.09179
+ncov_500	pass	forward	4	Sweep	32	3208	368335	0.30364
+ncov_500	pass	forward	4	Endpoints	32	3792	0	0.0
+ncov_500	pass	forward	4	Grouped	32	475	0	0.0
+ncov_500	pass	forward	4	Setup	32	185	20433	0.01684
+ncov_500	pass	forward	4	LogTables	32	185	241665	0.19922
+ncov_500	pass	forward	4	Defaults	32	128	38907	0.03207
+ncov_500	pass	forward	4	Groups	32	32	72797	0.06001
+ncov_500	pass	forward	4	Specs	32	479	0	0.0
+ncov_500	pass	forward	4	Evaluate	479	1916	340201	0.28045
+ncov_500	pass	forward	4	Retain	479	479	152352	0.12559
+ncov_500	pass	forward	4	Empty	4	0	0	0.0
+ncov_500	pass	forward	4	Singleton	78	78	0	0.0
+ncov_500	pass	forward	4	Multiple	397	45441	0	0.0
+ncov_500	pass	forward	4	Kept	467	1336	0	0.0
+ncov_500	pass	forward	4	Folded	12	28	0	0.0
+ncov_500	pass	forward	4	Counts	479	1121	420688	0.3468
+ncov_500	pass	forward	4	Index	32	467	45758	0.03772
+ncov_500	pass	forward	4	Explicit	32	1545	568977	0.46905
+ncov_500	pass	forward	4	Finish	32	1511	24422	0.02013
+ncov_500	pass	forward	4	PathNodes	487	3395	0	0.0
+ncov_500	pass	forward	4	Fragments	479	1316	0	0.0
+ncov_500	pass	forward	4	Literal	479	119	0	0.0
+ncov_500	pass	forward	3	Product	69	207	24545	0.02023
+ncov_500	pass	forward	3	Candidates	69	207	152787	0.12595
+ncov_500	pass	forward	3	Sort	69	69	166715	0.13743
+ncov_500	pass	forward	3	Labels	69	2621	63518	0.05236
+ncov_500	pass	forward	3	References	69	7863	113924	0.09392
+ncov_500	pass	forward	3	Events	69	6834	0	0.0
+ncov_500	pass	forward	3	Layout	69	207	208946	0.17225
+ncov_500	pass	forward	3	Enumerate	69	69	4409	0.00363
+ncov_500	pass	forward	3	Boundaries	69	276	169579	0.1398
+ncov_500	pass	forward	3	Sweep	69	4980	441955	0.36433
+ncov_500	pass	forward	3	Endpoints	69	6048	0	0.0
+ncov_500	pass	forward	3	Grouped	69	558	0	0.0
+ncov_500	pass	forward	3	Setup	69	207	39158	0.03228
+ncov_500	pass	forward	3	LogTables	69	207	351491	0.28976
+ncov_500	pass	forward	3	Defaults	69	276	73105	0.06027
+ncov_500	pass	forward	3	Groups	69	69	87904	0.07247
+ncov_500	pass	forward	3	Specs	69	558	0	0.0
+ncov_500	pass	forward	3	Evaluate	558	2232	412958	0.34043
+ncov_500	pass	forward	3	Retain	558	558	151799	0.12514
+ncov_500	pass	forward	3	Empty	9	0	0	0.0
+ncov_500	pass	forward	3	Singleton	107	107	0	0.0
+ncov_500	pass	forward	3	Multiple	442	47556	0	0.0
+ncov_500	pass	forward	3	Kept	353	898	0	0.0
+ncov_500	pass	forward	3	Folded	205	642	0	0.0
+ncov_500	pass	forward	3	Counts	558	1272	517511	0.42662
+ncov_500	pass	forward	3	Index	69	353	44114	0.03637
+ncov_500	pass	forward	3	Explicit	69	2621	721240	0.59457
+ncov_500	pass	forward	3	Finish	69	1046	53840	0.04438
+ncov_500	pass	forward	3	PathNodes	567	4587	0	0.0
+ncov_500	pass	forward	3	Fragments	558	1506	0	0.0
+ncov_500	pass	forward	3	Literal	558	156	0	0.0
+mpox_500	summary	search	0	Other	0	0	678807431	4.80999
+mpox_500	summary	search	0	Propagate	109912	398248	380624723	2.70013
+mpox_500	summary	search	0	Trials	3842	587738	209045289	1.48637
+mpox_500	summary	search	0	Ridge	4857	1084574	371572829	2.63078
+mpox_500	summary	search	0	Transition	109912	109912	72106147	0.51282
+mpox_500	summary	search	0	Frame	2113	2113	264579950	1.88171
+mpox_500	summary	search	0	Parsimony	697	697	359834984	2.54979
+mpox_500	summary	search	0	Fit	885	1263	13283808	0.09405
+mpox_500	summary	search	0	FitScore	841	841	1452239	0.01028
+mpox_500	summary	search	0	Contributions	1825	1825	175200441	1.24175
+mpox_500	summary	search	0	Solver	1825	1825	67605997	0.48082
+mpox_500	summary	narrow product	1	Product	536	536	225055	0.00159
+mpox_500	summary	narrow product	1	Candidates	536	536	826756	0.00588
+mpox_500	summary	narrow product	1	Sort	536	536	682758	0.00486
+mpox_500	summary	narrow product	1	Labels	536	22221	7552983	0.05356
+mpox_500	summary	narrow product	1	References	536	22221	226664	0.0016
+mpox_500	summary	narrow product	1	Events	536	46887	0	0.0
+mpox_500	summary	narrow product	1	Layout	536	536	978092	0.00694
+mpox_500	summary	narrow product	1	Enumerate	536	536	41317	0.00029
+mpox_500	summary	narrow product	1	Boundaries	536	536	1113938	0.00789
+mpox_500	summary	narrow product	1	Sweep	536	68895	6986394	0.04942
+mpox_500	summary	narrow product	1	Endpoints	536	73840	0	0.0
+mpox_500	summary	narrow product	1	Grouped	536	3104	0	0.0
+mpox_500	summary	narrow product	1	Setup	536	536	311071	0.0022
+mpox_500	summary	narrow product	1	LogTables	536	536	885259	0.00626
+mpox_500	summary	narrow product	1	Defaults	536	2144	568261	0.00404
+mpox_500	summary	narrow product	1	Groups	536	536	62606175	0.44326
+mpox_500	summary	narrow product	1	Specs	536	3104	0	0.0
+mpox_500	summary	narrow product	1	Index	536	2532	601274	0.00428
+mpox_500	summary	narrow product	1	Explicit	536	22221	4832637	0.03422
+mpox_500	summary	narrow product	1	Finish	536	20379	241852	0.00172
+mpox_500	summary	full product	8	Product	330	23031	803116	0.00569
+mpox_500	summary	full product	8	Candidates	330	23031	2123960	0.01504
+mpox_500	summary	full product	8	Sort	330	330	6099606	0.04315
+mpox_500	summary	full product	8	Labels	330	93630	5767020	0.04083
+mpox_500	summary	full product	8	References	330	10002005	164784645	1.16984
+mpox_500	summary	full product	8	Events	330	153052	0	0.0
+mpox_500	summary	full product	8	Layout	330	23031	26845912	0.1899
+mpox_500	summary	full product	8	Enumerate	330	330	39085	0.00028
+mpox_500	summary	full product	8	Boundaries	330	23031	62895996	0.44535
+mpox_500	summary	full product	8	Sweep	330	2436162	282303611	1.9988
+mpox_500	summary	full product	8	Endpoints	330	2503188	0	0.0
+mpox_500	summary	full product	8	Grouped	330	214648	0	0.0
+mpox_500	summary	full product	8	Setup	330	23031	468648	0.00332
+mpox_500	summary	full product	8	LogTables	330	23031	13719856	0.09736
+mpox_500	summary	full product	8	Defaults	330	1320	2438013	0.01727
+mpox_500	summary	full product	8	Groups	330	330	1575962457	11.1825
+mpox_500	summary	full product	8	Specs	330	1048838	0	0.0
+mpox_500	summary	full product	8	Index	330	1045970	50294353	0.35606
+mpox_500	summary	full product	8	Explicit	330	93630	301634173	2.13363
+mpox_500	summary	full product	8	Finish	330	93621	2087439	0.01485
+mpox_500	summary	division	2	Product	20606	41212	6896098	0.04878
+mpox_500	summary	division	2	Candidates	20606	41212	55007486	0.39113
+mpox_500	summary	division	2	Sort	20606	20606	107655089	0.76204
+mpox_500	summary	division	2	Labels	20606	8545197	333764112	2.36499
+mpox_500	summary	division	2	References	20606	17090394	163041809	1.15436
+mpox_500	summary	division	2	Events	20606	8704249	0	0.0
+mpox_500	summary	division	2	Layout	20606	41212	33183277	0.23472
+mpox_500	summary	division	2	Enumerate	20606	20606	1273902	0.00901
+mpox_500	summary	division	2	Boundaries	20606	41212	120816816	0.8554
+mpox_500	summary	division	2	Sweep	20606	4334689	486871820	3.4473
+mpox_500	summary	division	2	Endpoints	20606	5425056	0	0.0
+mpox_500	summary	division	2	Grouped	20606	763208	0	0.0
+mpox_500	summary	division	2	Setup	20606	41212	11273089	0.07974
+mpox_500	summary	division	2	LogTables	20606	41212	104165748	0.73833
+mpox_500	summary	division	2	Defaults	20606	82424	18756019	0.13279
+mpox_500	summary	division	2	Groups	20606	20606	1221676875	8.64962
+mpox_500	summary	division	2	Specs	20606	774253	0	0.0
+mpox_500	summary	division	2	Index	20606	580449	16476323	0.11677
+mpox_500	summary	division	2	Explicit	20606	8545197	1569540078	11.11401
+mpox_500	summary	division	2	Finish	20606	44417	17411905	0.12383
+mpox_500	summary	attachment	3	Product	21192	63576	6460009	0.0457
+mpox_500	summary	attachment	3	Candidates	21192	63576	15609560	0.11042
+mpox_500	summary	attachment	3	Sort	21192	21192	14176692	0.10037
+mpox_500	summary	attachment	3	Labels	21192	290586	50770965	0.35946
+mpox_500	summary	attachment	3	References	21192	871758	14917854	0.1061
+mpox_500	summary	attachment	3	Events	21192	564828	0	0.0
+mpox_500	summary	attachment	3	Layout	21192	63576	57582555	0.40953
+mpox_500	summary	attachment	3	Enumerate	21192	21192	1255411	0.00888
+mpox_500	summary	attachment	3	Boundaries	21192	63576	127705795	0.90334
+mpox_500	summary	attachment	3	Sweep	21192	5429209	578438701	4.098
+mpox_500	summary	attachment	3	Endpoints	21192	6064442	0	0.0
+mpox_500	summary	attachment	3	Grouped	21192	669708	0	0.0
+mpox_500	summary	attachment	3	Setup	21192	63576	11999386	0.08488
+mpox_500	summary	attachment	3	LogTables	21192	63576	137076592	0.97137
+mpox_500	summary	attachment	3	Defaults	21192	84768	20711962	0.14731
+mpox_500	summary	attachment	3	Groups	21192	21192	996227020	7.05087
+mpox_500	summary	attachment	3	Specs	21192	682223	0	0.0
+mpox_500	summary	attachment	3	Index	21192	44427	6101351	0.04339
+mpox_500	summary	attachment	3	Explicit	21192	290586	75019603	0.53147
+mpox_500	summary	attachment	3	Finish	21192	38633	15185317	0.10751
+mpox_500	summary	narrow product	8	Product	253	17939	643413	0.00456
+mpox_500	summary	narrow product	8	Candidates	253	17939	1607777	0.01138
+mpox_500	summary	narrow product	8	Sort	253	253	4788335	0.03395
+mpox_500	summary	narrow product	8	Labels	253	71255	3876704	0.02745
+mpox_500	summary	narrow product	8	References	253	7676303	129282715	0.91449
+mpox_500	summary	narrow product	8	Events	253	116097	0	0.0
+mpox_500	summary	narrow product	8	Layout	253	17939	21261524	0.15039
+mpox_500	summary	narrow product	8	Enumerate	253	253	28261	0.0002
+mpox_500	summary	narrow product	8	Boundaries	253	17939	48748339	0.34482
+mpox_500	summary	narrow product	8	Sweep	253	1862632	219218398	1.55617
+mpox_500	summary	narrow product	8	Endpoints	253	1915554	0	0.0
+mpox_500	summary	narrow product	8	Grouped	253	165619	0	0.0
+mpox_500	summary	narrow product	8	Setup	253	17939	369860	0.00262
+mpox_500	summary	narrow product	8	LogTables	253	17939	10770758	0.07619
+mpox_500	summary	narrow product	8	Defaults	253	1012	2012723	0.01425
+mpox_500	summary	narrow product	8	Groups	253	253	1294363254	9.16666
+mpox_500	summary	narrow product	8	Specs	253	808112	0	0.0
+mpox_500	summary	narrow product	8	Index	253	5570	348061	0.00246
+mpox_500	summary	narrow product	8	Explicit	253	71255	228420240	1.61575
+mpox_500	summary	narrow product	8	Finish	253	814	1581333	0.0112
+mpox_500	summary	shortlist	3	Product	841	2523	515012	0.00364
+mpox_500	summary	shortlist	3	Candidates	841	2523	1682879	0.01191
+mpox_500	summary	shortlist	3	Sort	841	841	1829089	0.01294
+mpox_500	summary	shortlist	3	Labels	841	43714	14109663	0.0999
+mpox_500	summary	shortlist	3	References	841	131142	2155461	0.01526
+mpox_500	summary	shortlist	3	Events	841	95789	0	0.0
+mpox_500	summary	shortlist	3	Layout	841	2523	3239525	0.02294
+mpox_500	summary	shortlist	3	Enumerate	841	841	83230	0.00059
+mpox_500	summary	shortlist	3	Boundaries	841	2523	8750748	0.062
+mpox_500	summary	shortlist	3	Sweep	841	351974	36319868	0.25691
+mpox_500	summary	shortlist	3	Endpoints	841	387416	0	0.0
+mpox_500	summary	shortlist	3	Grouped	841	23981	0	0.0
+mpox_500	summary	shortlist	3	Gather	841	43714	100862868	0.71707
+mpox_500	summary	narrow product	2	Product	965	1930	348579	0.00247
+mpox_500	summary	narrow product	2	Candidates	965	1930	1786154	0.01265
+mpox_500	summary	narrow product	2	Sort	965	965	2274557	0.01612
+mpox_500	summary	narrow product	2	Labels	965	58587	21522373	0.15238
+mpox_500	summary	narrow product	2	References	965	117174	1726227	0.01221
+mpox_500	summary	narrow product	2	Events	965	128225	0	0.0
+mpox_500	summary	narrow product	2	Layout	965	1930	1837828	0.01307
+mpox_500	summary	narrow product	2	Enumerate	965	965	66595	0.00047
+mpox_500	summary	narrow product	2	Boundaries	965	1930	6655911	0.04708
+mpox_500	summary	narrow product	2	Sweep	965	251519	26064981	0.18437
+mpox_500	summary	narrow product	2	Endpoints	965	283572	0	0.0
+mpox_500	summary	narrow product	2	Grouped	965	20510	0	0.0
+mpox_500	summary	narrow product	2	Setup	965	1930	516910	0.00366
+mpox_500	summary	narrow product	2	LogTables	965	1930	4182634	0.02961
+mpox_500	summary	narrow product	2	Defaults	965	3860	957718	0.00679
+mpox_500	summary	narrow product	2	Groups	965	965	128924846	0.91692
+mpox_500	summary	narrow product	2	Specs	965	20557	0	0.0
+mpox_500	summary	narrow product	2	Index	965	16136	2486899	0.01766
+mpox_500	summary	narrow product	2	Explicit	965	58587	14691673	0.10402
+mpox_500	summary	narrow product	2	Finish	965	36028	616511	0.00436
+mpox_500	summary	narrow product	3	Product	93	279	36710	0.00026
+mpox_500	summary	narrow product	3	Candidates	93	279	213495	0.00152
+mpox_500	summary	narrow product	3	Sort	93	93	321807	0.00228
+mpox_500	summary	narrow product	3	Labels	93	8583	3066701	0.02181
+mpox_500	summary	narrow product	3	References	93	25749	406535	0.00288
+mpox_500	summary	narrow product	3	Events	93	16392	0	0.0
+mpox_500	summary	narrow product	3	Layout	93	279	228306	0.00162
+mpox_500	summary	narrow product	3	Enumerate	93	93	6598	5e-05
+mpox_500	summary	narrow product	3	Boundaries	93	279	992417	0.00703
+mpox_500	summary	narrow product	3	Sweep	93	36529	4042150	0.02863
+mpox_500	summary	narrow product	3	Endpoints	93	41798	0	0.0
+mpox_500	summary	narrow product	3	Grouped	93	2887	0	0.0
+mpox_500	summary	narrow product	3	Setup	93	279	53672	0.00038
+mpox_500	summary	narrow product	3	LogTables	93	279	537148	0.0038
+mpox_500	summary	narrow product	3	Defaults	93	372	101996	0.00073
+mpox_500	summary	narrow product	3	Groups	93	93	15257858	0.10803
+mpox_500	summary	narrow product	3	Specs	93	2902	0	0.0
+mpox_500	summary	narrow product	3	Index	93	1533	172088	0.00122
+mpox_500	summary	narrow product	3	Explicit	93	8583	2397266	0.01699
+mpox_500	summary	narrow product	3	Finish	93	2391	76507	0.00054
+mpox_500	summary	full product	4	Product	237	1173	118246	0.00084
+mpox_500	summary	full product	4	Candidates	237	1173	598597	0.00426
+mpox_500	summary	full product	4	Sort	237	237	983594	0.00698
+mpox_500	summary	full product	4	Labels	237	23483	7500674	0.05328
+mpox_500	summary	full product	4	References	237	105042	2036713	0.01441
+mpox_500	summary	full product	4	Events	237	42533	0	0.0
+mpox_500	summary	full product	4	Layout	237	1173	1438632	0.01019
+mpox_500	summary	full product	4	Enumerate	237	237	18491	0.00013
+mpox_500	summary	full product	4	Boundaries	237	1173	4541272	0.0322
+mpox_500	summary	full product	4	Sweep	237	174999	19651919	0.13914
+mpox_500	summary	full product	4	Endpoints	237	189794	0	0.0
+mpox_500	summary	full product	4	Grouped	237	11006	0	0.0
+mpox_500	summary	full product	4	Setup	237	1173	152829	0.00108
+mpox_500	summary	full product	4	LogTables	237	1173	2110615	0.01493
+mpox_500	summary	full product	4	Defaults	237	948	309517	0.00219
+mpox_500	summary	full product	4	Groups	237	237	49715214	0.35199
+mpox_500	summary	full product	4	Specs	237	11079	0	0.0
+mpox_500	summary	full product	4	Index	237	10671	2261964	0.01601
+mpox_500	summary	full product	4	Explicit	237	23483	7619141	0.05394
+mpox_500	summary	full product	4	Finish	237	22840	222556	0.00157
+mpox_500	summary	narrow product	4	Product	152	784	74654	0.00053
+mpox_500	summary	narrow product	4	Candidates	152	784	232265	0.00165
+mpox_500	summary	narrow product	4	Sort	152	152	410570	0.0029
+mpox_500	summary	narrow product	4	Labels	152	6992	1945997	0.01378
+mpox_500	summary	narrow product	4	References	152	35832	680873	0.00482
+mpox_500	summary	narrow product	4	Events	152	13568	0	0.0
+mpox_500	summary	narrow product	4	Layout	152	784	911287	0.00648
+mpox_500	summary	narrow product	4	Enumerate	152	152	10552	7e-05
+mpox_500	summary	narrow product	4	Boundaries	152	784	2522754	0.01792
+mpox_500	summary	narrow product	4	Sweep	152	101786	11294503	0.07997
+mpox_500	summary	narrow product	4	Endpoints	152	108596	0	0.0
+mpox_500	summary	narrow product	4	Grouped	152	6041	0	0.0
+mpox_500	summary	narrow product	4	Setup	152	784	87123	0.00062
+mpox_500	summary	narrow product	4	LogTables	152	784	1037906	0.00734
+mpox_500	summary	narrow product	4	Defaults	152	608	203287	0.00144
+mpox_500	summary	narrow product	4	Groups	152	152	28270770	0.201
+mpox_500	summary	narrow product	4	Specs	152	6088	0	0.0
+mpox_500	summary	narrow product	4	Index	152	2243	227509	0.00161
+mpox_500	summary	narrow product	4	Explicit	152	6992	2310448	0.01636
+mpox_500	summary	narrow product	4	Finish	152	1009	129953	0.00092
+mpox_500	detail	search	0	Other	0	0	703514130	4.58652
+mpox_500	detail	search	0	Propagate	109912	398248	398266654	2.57604
+mpox_500	detail	search	0	Trials	3842	587738	225331006	1.45933
+mpox_500	detail	search	0	Ridge	4857	1084574	395737865	2.61827
+mpox_500	detail	search	0	Transition	109912	109912	74416159	0.48966
+mpox_500	detail	search	0	Frame	2113	2113	287288998	1.85109
+mpox_500	detail	search	0	Parsimony	697	697	376913874	2.43911
+mpox_500	detail	search	0	Fit	885	1263	13629365	0.08827
+mpox_500	detail	search	0	FitScore	841	841	1506147	0.00998
+mpox_500	detail	search	0	Contributions	1825	1825	186785513	1.19811
+mpox_500	detail	search	0	Solver	1825	1825	72083220	0.46244
+mpox_500	detail	search	0	PathNodes	4116	27403	0	0.0
+mpox_500	detail	search	0	Fragments	1782	111111	0	0.0
+mpox_500	detail	search	0	Literal	1782	1537919	0	0.0
+mpox_500	detail	narrow product	1	Product	536	536	253254	0.00164
+mpox_500	detail	narrow product	1	Candidates	536	536	883142	0.00572
+mpox_500	detail	narrow product	1	Sort	536	536	720515	0.00467
+mpox_500	detail	narrow product	1	Labels	536	22221	8127925	0.05206
+mpox_500	detail	narrow product	1	References	536	22221	233763	0.00152
+mpox_500	detail	narrow product	1	Events	536	46887	0	0.0
+mpox_500	detail	narrow product	1	Layout	536	536	1024333	0.00663
+mpox_500	detail	narrow product	1	Enumerate	536	536	42486	0.00028
+mpox_500	detail	narrow product	1	Boundaries	536	536	1162795	0.00753
+mpox_500	detail	narrow product	1	Sweep	536	68895	7319696	0.04717
+mpox_500	detail	narrow product	1	Endpoints	536	73840	0	0.0
+mpox_500	detail	narrow product	1	Grouped	536	3104	0	0.0
+mpox_500	detail	narrow product	1	Setup	536	536	330971	0.00214
+mpox_500	detail	narrow product	1	LogTables	536	536	977228	0.00621
+mpox_500	detail	narrow product	1	Defaults	536	2144	621521	0.00398
+mpox_500	detail	narrow product	1	Groups	536	536	594496	0.00385
+mpox_500	detail	narrow product	1	Specs	536	3104	0	0.0
+mpox_500	detail	narrow product	1	Evaluate	3104	12416	2120708	0.01361
+mpox_500	detail	narrow product	1	Retain	3104	3104	927073	0.00592
+mpox_500	detail	narrow product	1	Empty	112	0	0	0.0
+mpox_500	detail	narrow product	1	Singleton	820	820	0	0.0
+mpox_500	detail	narrow product	1	Multiple	2172	4005747	0	0.0
+mpox_500	detail	narrow product	1	Kept	2532	6399	0	0.0
+mpox_500	detail	narrow product	1	Folded	572	969	0	0.0
+mpox_500	detail	narrow product	1	Counts	3104	36920	64044160	0.41478
+mpox_500	detail	narrow product	1	Index	536	2532	642321	0.00412
+mpox_500	detail	narrow product	1	Explicit	536	22221	5151247	0.0331
+mpox_500	detail	narrow product	1	Finish	536	20379	255149	0.00163
+mpox_500	detail	narrow product	1	PathNodes	3564	25276	0	0.0
+mpox_500	detail	narrow product	1	Fragments	3104	63677	0	0.0
+mpox_500	detail	narrow product	1	Literal	3104	476195	0	0.0
+mpox_500	detail	full product	8	Product	330	23031	858409	0.00556
+mpox_500	detail	full product	8	Candidates	330	23031	2263147	0.01441
+mpox_500	detail	full product	8	Sort	330	330	6322061	0.04094
+mpox_500	detail	full product	8	Labels	330	93630	5994270	0.03911
+mpox_500	detail	full product	8	References	330	10002005	170975032	1.11062
+mpox_500	detail	full product	8	Events	330	153052	0	0.0
+mpox_500	detail	full product	8	Layout	330	23031	27981204	0.18122
+mpox_500	detail	full product	8	Enumerate	330	330	39260	0.00025
+mpox_500	detail	full product	8	Boundaries	330	23031	65320598	0.42209
+mpox_500	detail	full product	8	Sweep	330	2436162	293792057	1.90272
+mpox_500	detail	full product	8	Endpoints	330	2503188	0	0.0
+mpox_500	detail	full product	8	Grouped	330	214648	0	0.0
+mpox_500	detail	full product	8	Setup	330	23031	484144	0.00314
+mpox_500	detail	full product	8	LogTables	330	23031	14213153	0.09399
+mpox_500	detail	full product	8	Defaults	330	1320	2527292	0.01641
+mpox_500	detail	full product	8	Groups	330	330	332677720	2.19308
+mpox_500	detail	full product	8	Specs	330	1048838	0	0.0
+mpox_500	detail	full product	8	Evaluate	1048838	4195352	1029177283	6.66537
+mpox_500	detail	full product	8	Retain	1048838	1048838	258618311	1.70043
+mpox_500	detail	full product	8	Empty	2868	0	0	0.0
+mpox_500	detail	full product	8	Singleton	411131	411131	0	0.0
+mpox_500	detail	full product	8	Multiple	634839	23475525	0	0.0
+mpox_500	detail	full product	8	Kept	1045970	2354252	0	0.0
+mpox_500	detail	full product	8	Folded	2868	0	0	0.0
+mpox_500	detail	full product	8	Counts	1048838	1669255	211817555	1.37182
+mpox_500	detail	full product	8	Index	330	1045970	51959289	0.33806
+mpox_500	detail	full product	8	Explicit	330	93630	312589539	2.02576
+mpox_500	detail	full product	8	Finish	330	93621	2219333	0.01424
+mpox_500	detail	full product	8	PathNodes	1049168	1087395	0	0.0
+mpox_500	detail	full product	8	Fragments	1048838	1678585	0	0.0
+mpox_500	detail	full product	8	Literal	1048838	71876	0	0.0
+mpox_500	detail	division	2	Product	20606	41212	7075889	0.04583
+mpox_500	detail	division	2	Candidates	20606	41212	57790657	0.37428
+mpox_500	detail	division	2	Sort	20606	20606	112619922	0.72937
+mpox_500	detail	division	2	Labels	20606	8545197	349880899	2.26145
+mpox_500	detail	division	2	References	20606	17090394	170739519	1.10578
+mpox_500	detail	division	2	Events	20606	8704249	0	0.0
+mpox_500	detail	division	2	Layout	20606	41212	34838731	0.22563
+mpox_500	detail	division	2	Enumerate	20606	20606	1352560	0.00876
+mpox_500	detail	division	2	Boundaries	20606	41212	126583076	0.8168
+mpox_500	detail	division	2	Sweep	20606	4334689	506747043	3.2828
+mpox_500	detail	division	2	Endpoints	20606	5425056	0	0.0
+mpox_500	detail	division	2	Grouped	20606	763208	0	0.0
+mpox_500	detail	division	2	Setup	20606	41212	11818562	0.07654
+mpox_500	detail	division	2	LogTables	20606	41212	108365905	0.70182
+mpox_500	detail	division	2	Defaults	20606	82424	19861529	0.12768
+mpox_500	detail	division	2	Groups	20606	20606	105466077	0.69454
+mpox_500	detail	division	2	Specs	20606	774253	0	0.0
+mpox_500	detail	division	2	Evaluate	774253	3097012	646848590	4.18107
+mpox_500	detail	division	2	Retain	774253	774253	172209021	1.13187
+mpox_500	detail	division	2	Empty	3551	0	0	0.0
+mpox_500	detail	division	2	Singleton	346209	346209	0	0.0
+mpox_500	detail	division	2	Multiple	424493	128090089	0	0.0
+mpox_500	detail	division	2	Kept	580449	977409	0	0.0
+mpox_500	detail	division	2	Folded	193804	521269	0	0.0
+mpox_500	detail	division	2	Counts	774253	2573371	511737883	3.31422
+mpox_500	detail	division	2	Index	20606	580449	17278513	0.1119
+mpox_500	detail	division	2	Explicit	20606	8545197	1638861544	10.61391
+mpox_500	detail	division	2	Finish	20606	44417	18423582	0.11932
+mpox_500	detail	division	2	PathNodes	794859	1319034	0	0.0
+mpox_500	detail	division	2	Fragments	774253	2745704	0	0.0
+mpox_500	detail	division	2	Literal	774253	1465237	0	0.0
+mpox_500	detail	attachment	3	Product	21192	63576	6638069	0.04299
+mpox_500	detail	attachment	3	Candidates	21192	63576	16614534	0.1076
+mpox_500	detail	attachment	3	Sort	21192	21192	14856603	0.09546
+mpox_500	detail	attachment	3	Labels	21192	290586	54026377	0.34863
+mpox_500	detail	attachment	3	References	21192	871758	15587629	0.10076
+mpox_500	detail	attachment	3	Events	21192	564828	0	0.0
+mpox_500	detail	attachment	3	Layout	21192	63576	61125502	0.39587
+mpox_500	detail	attachment	3	Enumerate	21192	21192	1316174	0.00858
+mpox_500	detail	attachment	3	Boundaries	21192	63576	133430174	0.86338
+mpox_500	detail	attachment	3	Sweep	21192	5429209	605104099	3.91462
+mpox_500	detail	attachment	3	Endpoints	21192	6064442	0	0.0
+mpox_500	detail	attachment	3	Grouped	21192	669708	0	0.0
+mpox_500	detail	attachment	3	Setup	21192	63576	12478786	0.08082
+mpox_500	detail	attachment	3	LogTables	21192	63576	143286073	0.92962
+mpox_500	detail	attachment	3	Defaults	21192	84768	22053342	0.14214
+mpox_500	detail	attachment	3	Groups	21192	21192	90639470	0.58229
+mpox_500	detail	attachment	3	Specs	21192	682223	0	0.0
+mpox_500	detail	attachment	3	Evaluate	682223	2728892	483920417	3.13406
+mpox_500	detail	attachment	3	Retain	682223	682223	124294489	0.80498
+mpox_500	detail	attachment	3	Empty	7106	0	0	0.0
+mpox_500	detail	attachment	3	Singleton	321808	321808	0	0.0
+mpox_500	detail	attachment	3	Multiple	353309	177726963	0	0.0
+mpox_500	detail	attachment	3	Kept	44427	90748	0	0.0
+mpox_500	detail	attachment	3	Folded	637796	1200932	0	0.0
+mpox_500	detail	attachment	3	Counts	682223	2989116	493900615	3.19439
+mpox_500	detail	attachment	3	Index	21192	44427	6563102	0.04251
+mpox_500	detail	attachment	3	Explicit	21192	290586	78723318	0.50757
+mpox_500	detail	attachment	3	Finish	21192	38633	15746511	0.10198
+mpox_500	detail	attachment	3	PathNodes	703408	1040267	0	0.0
+mpox_500	detail	attachment	3	Fragments	682223	3153583	0	0.0
+mpox_500	detail	attachment	3	Literal	682223	2021690	0	0.0
+mpox_500	detail	narrow product	8	Product	253	17939	831393	0.00538
+mpox_500	detail	narrow product	8	Candidates	253	17939	1804992	0.01148
+mpox_500	detail	narrow product	8	Sort	253	253	5005388	0.03198
+mpox_500	detail	narrow product	8	Labels	253	71255	4110995	0.02662
+mpox_500	detail	narrow product	8	References	253	7676303	133617989	0.86684
+mpox_500	detail	narrow product	8	Events	253	116097	0	0.0
+mpox_500	detail	narrow product	8	Layout	253	17939	22467232	0.14275
+mpox_500	detail	narrow product	8	Enumerate	253	253	28743	0.00019
+mpox_500	detail	narrow product	8	Boundaries	253	17939	50629527	0.3279
+mpox_500	detail	narrow product	8	Sweep	253	1862632	228276783	1.4767
+mpox_500	detail	narrow product	8	Endpoints	253	1915554	0	0.0
+mpox_500	detail	narrow product	8	Grouped	253	165619	0	0.0
+mpox_500	detail	narrow product	8	Setup	253	17939	368395	0.00237
+mpox_500	detail	narrow product	8	LogTables	253	17939	11332595	0.07339
+mpox_500	detail	narrow product	8	Defaults	253	1012	2086292	0.01363
+mpox_500	detail	narrow product	8	Groups	253	253	264947892	1.71591
+mpox_500	detail	narrow product	8	Specs	253	808112	0	0.0
+mpox_500	detail	narrow product	8	Evaluate	808112	3232448	939190885	6.09464
+mpox_500	detail	narrow product	8	Retain	808112	808112	140102622	0.90736
+mpox_500	detail	narrow product	8	Empty	2180	0	0	0.0
+mpox_500	detail	narrow product	8	Singleton	315487	315487	0	0.0
+mpox_500	detail	narrow product	8	Multiple	490445	17582978	0	0.0
+mpox_500	detail	narrow product	8	Kept	5570	9717	0	0.0
+mpox_500	detail	narrow product	8	Folded	802542	1806667	0	0.0
+mpox_500	detail	narrow product	8	Counts	808112	1274965	162310428	1.05194
+mpox_500	detail	narrow product	8	Index	253	5570	375911	0.00241
+mpox_500	detail	narrow product	8	Explicit	253	71255	235078560	1.52531
+mpox_500	detail	narrow product	8	Finish	253	814	1600958	0.0105
+mpox_500	detail	narrow product	8	PathNodes	808365	831003	0	0.0
+mpox_500	detail	narrow product	8	Fragments	808112	1282670	0	0.0
+mpox_500	detail	narrow product	8	Literal	808112	60187	0	0.0
+mpox_500	detail	shortlist	3	Product	841	2523	530364	0.00345
+mpox_500	detail	shortlist	3	Candidates	841	2523	1791895	0.01139
+mpox_500	detail	shortlist	3	Sort	841	841	1950345	0.01249
+mpox_500	detail	shortlist	3	Labels	841	43714	15200777	0.09694
+mpox_500	detail	shortlist	3	References	841	131142	2269535	0.01464
+mpox_500	detail	shortlist	3	Events	841	95789	0	0.0
+mpox_500	detail	shortlist	3	Layout	841	2523	3450430	0.02229
+mpox_500	detail	shortlist	3	Enumerate	841	841	86935	0.00055
+mpox_500	detail	shortlist	3	Boundaries	841	2523	9174297	0.05922
+mpox_500	detail	shortlist	3	Sweep	841	351974	37994164	0.24607
+mpox_500	detail	shortlist	3	Endpoints	841	387416	0	0.0
+mpox_500	detail	shortlist	3	Grouped	841	23981	0	0.0
+mpox_500	detail	shortlist	3	Counts	24051	174429	89512519	0.57259
+mpox_500	detail	shortlist	3	Gather	841	43714	19989757	0.12895
+mpox_500	detail	shortlist	3	PathNodes	24891	135476	0	0.0
+mpox_500	detail	shortlist	3	Fragments	24051	226734	0	0.0
+mpox_500	detail	shortlist	3	Literal	24051	631054	0	0.0
+mpox_500	detail	narrow product	2	Product	965	1930	368308	0.00239
+mpox_500	detail	narrow product	2	Candidates	965	1930	1926437	0.01245
+mpox_500	detail	narrow product	2	Sort	965	965	2407448	0.01545
+mpox_500	detail	narrow product	2	Labels	965	58587	22891828	0.14647
+mpox_500	detail	narrow product	2	References	965	117174	1821014	0.01165
+mpox_500	detail	narrow product	2	Events	965	128225	0	0.0
+mpox_500	detail	narrow product	2	Layout	965	1930	1981000	0.01262
+mpox_500	detail	narrow product	2	Enumerate	965	965	69709	0.00045
+mpox_500	detail	narrow product	2	Boundaries	965	1930	6988045	0.04475
+mpox_500	detail	narrow product	2	Sweep	965	251519	27616733	0.17547
+mpox_500	detail	narrow product	2	Endpoints	965	283572	0	0.0
+mpox_500	detail	narrow product	2	Grouped	965	20510	0	0.0
+mpox_500	detail	narrow product	2	Setup	965	1930	550634	0.00354
+mpox_500	detail	narrow product	2	LogTables	965	1930	4371668	0.02817
+mpox_500	detail	narrow product	2	Defaults	965	3860	1019662	0.00658
+mpox_500	detail	narrow product	2	Groups	965	965	2725709	0.01765
+mpox_500	detail	narrow product	2	Specs	965	20557	0	0.0
+mpox_500	detail	narrow product	2	Evaluate	20557	82228	14958119	0.09645
+mpox_500	detail	narrow product	2	Retain	20557	20557	5322073	0.03558
+mpox_500	detail	narrow product	2	Empty	516	0	0	0.0
+mpox_500	detail	narrow product	2	Singleton	6529	6529	0	0.0
+mpox_500	detail	narrow product	2	Multiple	13512	10560178	0	0.0
+mpox_500	detail	narrow product	2	Kept	16136	35882	0	0.0
+mpox_500	detail	narrow product	2	Folded	4421	9916	0	0.0
+mpox_500	detail	narrow product	2	Counts	20557	123781	119479888	0.76591
+mpox_500	detail	narrow product	2	Index	965	16136	2626091	0.01686
+mpox_500	detail	narrow product	2	Explicit	965	58587	15616462	0.09942
+mpox_500	detail	narrow product	2	Finish	965	36028	660545	0.00426
+mpox_500	detail	narrow product	2	PathNodes	21515	144323	0	0.0
+mpox_500	detail	narrow product	2	Fragments	20557	190501	0	0.0
+mpox_500	detail	narrow product	2	Literal	20557	1013141	0	0.0
+mpox_500	detail	narrow product	3	Product	93	279	38316	0.00025
+mpox_500	detail	narrow product	3	Candidates	93	279	229257	0.00148
+mpox_500	detail	narrow product	3	Sort	93	93	337277	0.00218
+mpox_500	detail	narrow product	3	Labels	93	8583	3304560	0.02103
+mpox_500	detail	narrow product	3	References	93	25749	427997	0.00275
+mpox_500	detail	narrow product	3	Events	93	16392	0	0.0
+mpox_500	detail	narrow product	3	Layout	93	279	249254	0.00159
+mpox_500	detail	narrow product	3	Enumerate	93	93	6588	4e-05
+mpox_500	detail	narrow product	3	Boundaries	93	279	1052512	0.00675
+mpox_500	detail	narrow product	3	Sweep	93	36529	4266791	0.02748
+mpox_500	detail	narrow product	3	Endpoints	93	41798	0	0.0
+mpox_500	detail	narrow product	3	Grouped	93	2887	0	0.0
+mpox_500	detail	narrow product	3	Setup	93	279	55281	0.00036
+mpox_500	detail	narrow product	3	LogTables	93	279	578852	0.00375
+mpox_500	detail	narrow product	3	Defaults	93	372	112565	0.00072
+mpox_500	detail	narrow product	3	Groups	93	93	396281	0.00257
+mpox_500	detail	narrow product	3	Specs	93	2902	0	0.0
+mpox_500	detail	narrow product	3	Evaluate	2902	11608	2251423	0.01454
+mpox_500	detail	narrow product	3	Retain	2902	2902	705792	0.0045
+mpox_500	detail	narrow product	3	Empty	71	0	0	0.0
+mpox_500	detail	narrow product	3	Singleton	811	811	0	0.0
+mpox_500	detail	narrow product	3	Multiple	2020	1280834	0	0.0
+mpox_500	detail	narrow product	3	Kept	1533	3478	0	0.0
+mpox_500	detail	narrow product	3	Folded	1369	3507	0	0.0
+mpox_500	detail	narrow product	3	Counts	2902	18154	13533684	0.08673
+mpox_500	detail	narrow product	3	Index	93	1533	182560	0.0012
+mpox_500	detail	narrow product	3	Explicit	93	8583	2553838	0.01623
+mpox_500	detail	narrow product	3	Finish	93	2391	80962	0.00052
+mpox_500	detail	narrow product	3	PathNodes	2995	20895	0	0.0
+mpox_500	detail	narrow product	3	Fragments	2902	26492	0	0.0
+mpox_500	detail	narrow product	3	Literal	2902	87927	0	0.0
+mpox_500	detail	full product	4	Product	237	1173	130671	0.00085
+mpox_500	detail	full product	4	Candidates	237	1173	643970	0.00417
+mpox_500	detail	full product	4	Sort	237	237	1050828	0.00678
+mpox_500	detail	full product	4	Labels	237	23483	8216760	0.05221
+mpox_500	detail	full product	4	References	237	105042	2156164	0.01391
+mpox_500	detail	full product	4	Events	237	42533	0	0.0
+mpox_500	detail	full product	4	Layout	237	1173	1545313	0.00985
+mpox_500	detail	full product	4	Enumerate	237	237	19147	0.00013
+mpox_500	detail	full product	4	Boundaries	237	1173	4816739	0.0312
+mpox_500	detail	full product	4	Sweep	237	174999	20786791	0.13462
+mpox_500	detail	full product	4	Endpoints	237	189794	0	0.0
+mpox_500	detail	full product	4	Grouped	237	11006	0	0.0
+mpox_500	detail	full product	4	Setup	237	1173	165058	0.00107
+mpox_500	detail	full product	4	LogTables	237	1173	2226366	0.01442
+mpox_500	detail	full product	4	Defaults	237	948	321002	0.00208
+mpox_500	detail	full product	4	Groups	237	237	1523931	0.00987
+mpox_500	detail	full product	4	Specs	237	11079	0	0.0
+mpox_500	detail	full product	4	Evaluate	11079	44316	7620954	0.04936
+mpox_500	detail	full product	4	Retain	11079	11079	3199372	0.0208
+mpox_500	detail	full product	4	Empty	304	0	0	0.0
+mpox_500	detail	full product	4	Singleton	3146	3146	0	0.0
+mpox_500	detail	full product	4	Multiple	7629	4608166	0	0.0
+mpox_500	detail	full product	4	Kept	10671	26645	0	0.0
+mpox_500	detail	full product	4	Folded	408	221	0	0.0
+mpox_500	detail	full product	4	Counts	11079	84541	42860899	0.27758
+mpox_500	detail	full product	4	Index	237	10671	2365508	0.01548
+mpox_500	detail	full product	4	Explicit	237	23483	8089741	0.0514
+mpox_500	detail	full product	4	Finish	237	22840	243356	0.00155
+mpox_500	detail	full product	4	PathNodes	11316	73440	0	0.0
+mpox_500	detail	full product	4	Fragments	11079	108593	0	0.0
+mpox_500	detail	full product	4	Literal	11079	217620	0	0.0
+mpox_500	detail	narrow product	4	Product	152	784	79331	0.00051
+mpox_500	detail	narrow product	4	Candidates	152	784	243206	0.00158
+mpox_500	detail	narrow product	4	Sort	152	152	435418	0.00283
+mpox_500	detail	narrow product	4	Labels	152	6992	2113977	0.0135
+mpox_500	detail	narrow product	4	References	152	35832	731885	0.00472
+mpox_500	detail	narrow product	4	Events	152	13568	0	0.0
+mpox_500	detail	narrow product	4	Layout	152	784	977450	0.00633
+mpox_500	detail	narrow product	4	Enumerate	152	152	11320	7e-05
+mpox_500	detail	narrow product	4	Boundaries	152	784	2688477	0.01741
+mpox_500	detail	narrow product	4	Sweep	152	101786	11972978	0.0777
+mpox_500	detail	narrow product	4	Endpoints	152	108596	0	0.0
+mpox_500	detail	narrow product	4	Grouped	152	6041	0	0.0
+mpox_500	detail	narrow product	4	Setup	152	784	92485	0.0006
+mpox_500	detail	narrow product	4	LogTables	152	784	1089534	0.00709
+mpox_500	detail	narrow product	4	Defaults	152	608	218077	0.00141
+mpox_500	detail	narrow product	4	Groups	152	152	848365	0.00549
+mpox_500	detail	narrow product	4	Specs	152	6088	0	0.0
+mpox_500	detail	narrow product	4	Evaluate	6088	24352	5141385	0.0333
+mpox_500	detail	narrow product	4	Retain	6088	6088	1391493	0.0091
+mpox_500	detail	narrow product	4	Empty	143	0	0	0.0
+mpox_500	detail	narrow product	4	Singleton	1634	1634	0	0.0
+mpox_500	detail	narrow product	4	Multiple	4311	2587980	0	0.0
+mpox_500	detail	narrow product	4	Kept	2243	4529	0	0.0
+mpox_500	detail	narrow product	4	Folded	3845	10786	0	0.0
+mpox_500	detail	narrow product	4	Counts	6088	49295	23625822	0.15301
+mpox_500	detail	narrow product	4	Index	152	2243	239627	0.00156
+mpox_500	detail	narrow product	4	Explicit	152	6992	2424043	0.01567
+mpox_500	detail	narrow product	4	Finish	152	1009	136990	0.00089
+mpox_500	detail	narrow product	4	PathNodes	6240	38894	0	0.0
+mpox_500	detail	narrow product	4	Fragments	6088	61126	0	0.0
+mpox_500	detail	narrow product	4	Literal	6088	117768	0	0.0
+mpox_500	pass	passes	0	Other	0	0	4697663	0.32441
+mpox_500	pass	backward	0	Pass	1	0	7857851	0.54264
+mpox_500	pass	backward	0	Propagate	697	4438	1206691	0.08333
+mpox_500	pass	backward	0	PathNodes	557	3176	0	0.0
+mpox_500	pass	backward	0	Fragments	118	540	0	0.0
+mpox_500	pass	backward	0	Literal	118	4646	0	0.0
+mpox_500	pass	backward	2	Product	128	256	48878	0.00338
+mpox_500	pass	backward	2	Candidates	128	256	274552	0.01896
+mpox_500	pass	backward	2	Sort	128	128	164730	0.01138
+mpox_500	pass	backward	2	Labels	128	4241	187426	0.01294
+mpox_500	pass	backward	2	References	128	8482	203179	0.01403
+mpox_500	pass	backward	2	Events	128	6368	0	0.0
+mpox_500	pass	backward	2	Layout	128	256	813476	0.05618
+mpox_500	pass	backward	2	Enumerate	128	128	8207	0.00057
+mpox_500	pass	backward	2	Boundaries	128	256	796517	0.05501
+mpox_500	pass	backward	2	Sweep	128	33538	2560683	0.17683
+mpox_500	pass	backward	2	Endpoints	128	34516	0	0.0
+mpox_500	pass	backward	2	Grouped	128	631	0	0.0
+mpox_500	pass	backward	2	Setup	128	256	67619	0.00467
+mpox_500	pass	backward	2	LogTables	128	256	210709	0.01455
+mpox_500	pass	backward	2	Defaults	128	512	121890	0.00842
+mpox_500	pass	backward	2	Groups	128	128	108059	0.00746
+mpox_500	pass	backward	2	Specs	128	631	0	0.0
+mpox_500	pass	backward	2	Evaluate	631	2524	469576	0.03243
+mpox_500	pass	backward	2	Retain	631	631	179000	0.01236
+mpox_500	pass	backward	2	Empty	11	0	0	0.0
+mpox_500	pass	backward	2	Singleton	55	55	0	0.0
+mpox_500	pass	backward	2	Multiple	565	1063420	0	0.0
+mpox_500	pass	backward	2	Kept	395	1236	0	0.0
+mpox_500	pass	backward	2	Folded	236	734	0	0.0
+mpox_500	pass	backward	2	Counts	631	13312	4652743	0.32131
+mpox_500	pass	backward	2	Index	128	395	252396	0.01743
+mpox_500	pass	backward	2	Explicit	128	4241	1063808	0.07346
+mpox_500	pass	backward	2	Finish	128	3698	48685	0.00336
+mpox_500	pass	backward	2	PathNodes	650	4616	0	0.0
+mpox_500	pass	backward	2	Fragments	631	17509	0	0.0
+mpox_500	pass	backward	2	Literal	631	4419	0	0.0
+mpox_500	pass	backward	3	Product	35	105	12860	0.00089
+mpox_500	pass	backward	3	Candidates	35	105	55243	0.00381
+mpox_500	pass	backward	3	Sort	35	35	42860	0.00296
+mpox_500	pass	backward	3	Labels	35	785	41672	0.00288
+mpox_500	pass	backward	3	References	35	2355	62945	0.00435
+mpox_500	pass	backward	3	Events	35	1211	0	0.0
+mpox_500	pass	backward	3	Layout	35	105	255498	0.01764
+mpox_500	pass	backward	3	Enumerate	35	35	2174	0.00015
+mpox_500	pass	backward	3	Boundaries	35	105	326148	0.02252
+mpox_500	pass	backward	3	Sweep	35	13236	1242716	0.08582
+mpox_500	pass	backward	3	Endpoints	35	13686	0	0.0
+mpox_500	pass	backward	3	Grouped	35	372	0	0.0
+mpox_500	pass	backward	3	Setup	35	105	17490	0.00121
+mpox_500	pass	backward	3	LogTables	35	105	83570	0.00577
+mpox_500	pass	backward	3	Defaults	35	140	36439	0.00252
+mpox_500	pass	backward	3	Groups	35	35	53639	0.0037
+mpox_500	pass	backward	3	Specs	35	372	0	0.0
+mpox_500	pass	backward	3	Evaluate	372	1488	281504	0.01944
+mpox_500	pass	backward	3	Retain	372	372	82377	0.00569
+mpox_500	pass	backward	3	Empty	3	0	0	0.0
+mpox_500	pass	backward	3	Singleton	27	27	0	0.0
+mpox_500	pass	backward	3	Multiple	342	447657	0	0.0
+mpox_500	pass	backward	3	Kept	101	305	0	0.0
+mpox_500	pass	backward	3	Folded	271	930	0	0.0
+mpox_500	pass	backward	3	Counts	372	6374	2570102	0.17748
+mpox_500	pass	backward	3	Index	35	101	23428	0.00162
+mpox_500	pass	backward	3	Explicit	35	785	214501	0.01481
+mpox_500	pass	backward	3	Finish	35	403	17167	0.00119
+mpox_500	pass	backward	3	PathNodes	382	2708	0	0.0
+mpox_500	pass	backward	3	Fragments	372	8786	0	0.0
+mpox_500	pass	backward	3	Literal	372	1697	0	0.0
+mpox_500	pass	backward	4	Product	24	118	10753	0.00074
+mpox_500	pass	backward	4	Candidates	24	118	54844	0.00379
+mpox_500	pass	backward	4	Sort	24	24	53396	0.00369
+mpox_500	pass	backward	4	Labels	24	1753	30309	0.00209
+mpox_500	pass	backward	4	References	24	7554	153041	0.01057
+mpox_500	pass	backward	4	Events	24	2112	0	0.0
+mpox_500	pass	backward	4	Layout	24	118	260563	0.01799
+mpox_500	pass	backward	4	Enumerate	24	24	1640	0.00011
+mpox_500	pass	backward	4	Boundaries	24	118	371474	0.02565
+mpox_500	pass	backward	4	Sweep	24	14327	1561626	0.10784
+mpox_500	pass	backward	4	Endpoints	24	14710	0	0.0
+mpox_500	pass	backward	4	Grouped	24	487	0	0.0
+mpox_500	pass	backward	4	Setup	24	118	13459	0.00093
+mpox_500	pass	backward	4	LogTables	24	118	84235	0.00582
+mpox_500	pass	backward	4	Defaults	24	96	29580	0.00204
+mpox_500	pass	backward	4	Groups	24	24	68057	0.0047
+mpox_500	pass	backward	4	Specs	24	487	0	0.0
+mpox_500	pass	backward	4	Evaluate	487	1948	400856	0.02768
+mpox_500	pass	backward	4	Retain	487	487	98850	0.00683
+mpox_500	pass	backward	4	Empty	1	0	0	0.0
+mpox_500	pass	backward	4	Singleton	38	38	0	0.0
+mpox_500	pass	backward	4	Multiple	448	361095	0	0.0
+mpox_500	pass	backward	4	Kept	56	160	0	0.0
+mpox_500	pass	backward	4	Folded	431	1439	0	0.0
+mpox_500	pass	backward	4	Counts	487	7575	2080267	0.14366
+mpox_500	pass	backward	4	Index	24	56	13914	0.00096
+mpox_500	pass	backward	4	Explicit	24	1753	515109	0.03557
+mpox_500	pass	backward	4	Finish	24	14	12797	0.00088
+mpox_500	pass	backward	4	PathNodes	489	3641	0	0.0
+mpox_500	pass	backward	4	Fragments	487	8859	0	0.0
+mpox_500	pass	backward	4	Literal	487	1386	0	0.0
+mpox_500	pass	backward	8	Product	11	218	7819	0.00054
+mpox_500	pass	backward	8	Candidates	11	218	29277	0.00202
+mpox_500	pass	backward	8	Sort	11	11	78922	0.00545
+mpox_500	pass	backward	8	Labels	11	922	19828	0.00137
+mpox_500	pass	backward	8	References	11	59050	999824	0.06905
+mpox_500	pass	backward	8	Events	11	1493	0	0.0
+mpox_500	pass	backward	8	Layout	11	218	291694	0.02014
+mpox_500	pass	backward	8	Enumerate	11	11	870	6e-05
+mpox_500	pass	backward	8	Boundaries	11	218	522590	0.03609
+mpox_500	pass	backward	8	Sweep	11	17839	2240884	0.15475
+mpox_500	pass	backward	8	Endpoints	11	18504	0	0.0
+mpox_500	pass	backward	8	Grouped	11	1600	0	0.0
+mpox_500	pass	backward	8	Setup	11	218	10255	0.00071
+mpox_500	pass	backward	8	LogTables	11	218	170825	0.0118
+mpox_500	pass	backward	8	Defaults	11	44	30504	0.00211
+mpox_500	pass	backward	8	Groups	11	11	1895238	0.13088
+mpox_500	pass	backward	8	Specs	11	6156	0	0.0
+mpox_500	pass	backward	8	Evaluate	6156	24624	6853514	0.47329
+mpox_500	pass	backward	8	Retain	6156	6156	1018534	0.07034
+mpox_500	pass	backward	8	Empty	17	0	0	0.0
+mpox_500	pass	backward	8	Singleton	2282	2282	0	0.0
+mpox_500	pass	backward	8	Multiple	3857	296121	0	0.0
+mpox_500	pass	backward	8	Kept	45	88	0	0.0
+mpox_500	pass	backward	8	Folded	6111	14159	0	0.0
+mpox_500	pass	backward	8	Counts	6156	11510	1872557	0.12931
+mpox_500	pass	backward	8	Index	11	45	4237	0.00029
+mpox_500	pass	backward	8	Explicit	11	922	1820806	0.12574
+mpox_500	pass	backward	8	Finish	11	7	17223	0.00119
+mpox_500	pass	backward	8	PathNodes	6159	8206	0	0.0
+mpox_500	pass	backward	8	Fragments	6156	12017	0	0.0
+mpox_500	pass	backward	8	Literal	6156	391	0	0.0
+mpox_500	pass	forward	0	Pass	1	0	34628577	2.39136
+mpox_500	pass	forward	0	Events	697	63517	0	0.0
+mpox_500	pass	forward	0	Boundaries	697	1394	6499482	0.44884
+mpox_500	pass	forward	0	Sweep	697	214493	10773667	0.744
+mpox_500	pass	forward	0	Endpoints	697	257940	0	0.0
+mpox_500	pass	forward	0	Grouped	697	3207	0	0.0
+mpox_500	pass	forward	0	Setup	697	1394	678552	0.04686
+mpox_500	pass	forward	0	LogTables	697	1394	5286539	0.36507
+mpox_500	pass	forward	0	Defaults	697	2788	717982	0.04958
+mpox_500	pass	forward	0	Groups	697	697	591692	0.04086
+mpox_500	pass	forward	0	Specs	697	3209	0	0.0
+mpox_500	pass	forward	0	Evaluate	3209	12836	2485469	0.17164
+mpox_500	pass	forward	0	Retain	3209	3209	791288	0.05464
+mpox_500	pass	forward	0	Empty	10	0	0	0.0
+mpox_500	pass	forward	0	Singleton	1056	1056	0	0.0
+mpox_500	pass	forward	0	Multiple	2143	1644240	0	0.0
+mpox_500	pass	forward	0	Kept	102	237	0	0.0
+mpox_500	pass	forward	0	Folded	3107	7169	0	0.0
+mpox_500	pass	forward	0	Counts	3209	22968	8635317	0.59633
+mpox_500	pass	forward	0	Index	697	102	128359	0.00886
+mpox_500	pass	forward	0	Explicit	697	20042	5005306	0.34565
+mpox_500	pass	forward	0	Finish	697	4166	549605	0.03795
+mpox_500	pass	forward	0	Propagate	1394	29056	11118642	0.76782
+mpox_500	pass	forward	0	PathNodes	4393	21384	0	0.0
+mpox_500	pass	forward	0	Fragments	3327	30196	0	0.0
+mpox_500	pass	forward	0	Literal	3327	13204	0	0.0
+mpox_500	pass	forward	8	Product	14	252	13686	0.00095
+mpox_500	pass	forward	8	Candidates	14	252	52370	0.00362
+mpox_500	pass	forward	8	Sort	14	14	87654	0.00605
+mpox_500	pass	forward	8	Labels	14	1131	30158	0.00208
+mpox_500	pass	forward	8	References	14	61395	1079770	0.07457
+mpox_500	pass	forward	8	Events	14	1939	0	0.0
+mpox_500	pass	forward	8	Layout	14	252	369350	0.02551
+mpox_500	pass	forward	8	Enumerate	14	14	1309	9e-05
+mpox_500	pass	forward	8	Boundaries	14	252	637841	0.04405
+mpox_500	pass	forward	8	Sweep	14	23387	2847302	0.19663
+mpox_500	pass	forward	8	Endpoints	14	24574	0	0.0
+mpox_500	pass	forward	8	Grouped	14	1832	0	0.0
+mpox_500	pass	forward	8	Setup	14	252	11504	0.00079
+mpox_500	pass	forward	8	LogTables	14	252	232131	0.01603
+mpox_500	pass	forward	8	Defaults	14	56	36033	0.00249
+mpox_500	pass	forward	8	Groups	14	14	1962186	0.1355
+mpox_500	pass	forward	8	Specs	14	6391	0	0.0
+mpox_500	pass	forward	8	Evaluate	6391	25564	6269745	0.43297
+mpox_500	pass	forward	8	Retain	6391	6391	2249059	0.15531
+mpox_500	pass	forward	8	Empty	18	0	0	0.0
+mpox_500	pass	forward	8	Singleton	2348	2348	0	0.0
+mpox_500	pass	forward	8	Multiple	4025	379184	0	0.0
+mpox_500	pass	forward	8	Kept	6373	14901	0	0.0
+mpox_500	pass	forward	8	Folded	18	0	0	0.0
+mpox_500	pass	forward	8	Counts	6391	14021	2748391	0.1898
+mpox_500	pass	forward	8	Index	14	6373	562349	0.03883
+mpox_500	pass	forward	8	Explicit	14	1131	2178496	0.15044
+mpox_500	pass	forward	8	Finish	14	1131	33452	0.00231
+mpox_500	pass	forward	8	PathNodes	6395	9818	0	0.0
+mpox_500	pass	forward	8	Fragments	6391	14867	0	0.0
+mpox_500	pass	forward	8	Literal	6391	524	0	0.0
+mpox_500	pass	forward	2	Product	592	1184	522040	0.03605
+mpox_500	pass	forward	2	Candidates	592	1184	2419215	0.16706
+mpox_500	pass	forward	2	Sort	592	592	2029370	0.14014
+mpox_500	pass	forward	2	Labels	592	89236	1953580	0.13491
+mpox_500	pass	forward	2	References	592	178472	2043680	0.14113
+mpox_500	pass	forward	2	Events	592	124066	0	0.0
+mpox_500	pass	forward	2	Layout	592	1184	3234114	0.22334
+mpox_500	pass	forward	2	Enumerate	592	592	58451	0.00404
+mpox_500	pass	forward	2	Boundaries	592	1776	64239369	4.4362
+mpox_500	pass	forward	2	Sweep	592	1510300	220754498	15.24472
+mpox_500	pass	forward	2	Endpoints	592	2393562	0	0.0
+mpox_500	pass	forward	2	Grouped	592	675065	0	0.0
+mpox_500	pass	forward	2	Setup	592	1184	484355	0.03345
+mpox_500	pass	forward	2	LogTables	592	1184	84036851	5.80336
+mpox_500	pass	forward	2	Defaults	592	2368	720552	0.04976
+mpox_500	pass	forward	2	Groups	592	592	87692215	6.05579
+mpox_500	pass	forward	2	Specs	592	675065	0	0.0
+mpox_500	pass	forward	2	Evaluate	675065	2700260	479309070	33.09981
+mpox_500	pass	forward	2	Retain	675065	675065	117740218	8.13083
+mpox_500	pass	forward	2	Empty	194	0	0	0.0
+mpox_500	pass	forward	2	Singleton	263898	263898	0	0.0
+mpox_500	pass	forward	2	Multiple	410973	19275848	0	0.0
+mpox_500	pass	forward	2	Kept	39101	86631	0	0.0
+mpox_500	pass	forward	2	Folded	635964	1436192	0	0.0
+mpox_500	pass	forward	2	Counts	675065	1136080	152083960	10.50251
+mpox_500	pass	forward	2	Index	592	9411	2711723	0.18726
+mpox_500	pass	forward	2	Explicit	592	89236	22757873	1.5716
+mpox_500	pass	forward	2	Finish	592	11674	10263083	0.70874
+mpox_500	pass	forward	2	PathNodes	675174	733733	0	0.0
+mpox_500	pass	forward	2	Fragments	675065	1158084	0	0.0
+mpox_500	pass	forward	2	Literal	675065	20047	0	0.0
+mpox_500	pass	forward	3	Product	105	315	47631	0.00329
+mpox_500	pass	forward	3	Candidates	105	315	427912	0.02955
+mpox_500	pass	forward	3	Sort	105	105	284221	0.01963
+mpox_500	pass	forward	3	Labels	105	5831	290597	0.02007
+mpox_500	pass	forward	3	References	105	17493	363844	0.02513
+mpox_500	pass	forward	3	Events	105	13468	0	0.0
+mpox_500	pass	forward	3	Layout	105	315	844538	0.05832
+mpox_500	pass	forward	3	Enumerate	105	105	8192	0.00057
+mpox_500	pass	forward	3	Boundaries	105	420	1361019	0.09399
+mpox_500	pass	forward	3	Sweep	105	50334	4967605	0.34305
+mpox_500	pass	forward	3	Endpoints	105	55380	0	0.0
+mpox_500	pass	forward	3	Grouped	105	1746	0	0.0
+mpox_500	pass	forward	3	Setup	105	315	61348	0.00424
+mpox_500	pass	forward	3	LogTables	105	315	663877	0.04585
+mpox_500	pass	forward	3	Defaults	105	420	116985	0.00808
+mpox_500	pass	forward	3	Groups	105	105	259122	0.01789
+mpox_500	pass	forward	3	Specs	105	1752	0	0.0
+mpox_500	pass	forward	3	Evaluate	1752	7008	1342456	0.09271
+mpox_500	pass	forward	3	Retain	1752	1752	428258	0.02957
+mpox_500	pass	forward	3	Empty	19	0	0	0.0
+mpox_500	pass	forward	3	Singleton	308	308	0	0.0
+mpox_500	pass	forward	3	Multiple	1425	1399906	0	0.0
+mpox_500	pass	forward	3	Kept	827	2298	0	0.0
+mpox_500	pass	forward	3	Folded	925	2780	0	0.0
+mpox_500	pass	forward	3	Counts	1752	20859	8656415	0.59779
+mpox_500	pass	forward	3	Index	105	793	248065	0.01713
+mpox_500	pass	forward	3	Explicit	105	5831	1696019	0.11712
+mpox_500	pass	forward	3	Finish	105	1342	87458	0.00604
+mpox_500	pass	forward	3	PathNodes	1785	11079	0	0.0
+mpox_500	pass	forward	3	Fragments	1752	28188	0	0.0
+mpox_500	pass	forward	3	Literal	1752	5208	0	0.0
+mpox_500	pass	forward	4	Product	21	118	15039	0.00104
+mpox_500	pass	forward	4	Candidates	21	118	75203	0.00519
+mpox_500	pass	forward	4	Sort	21	21	77832	0.00537
+mpox_500	pass	forward	4	Labels	21	1903	61157	0.00422
+mpox_500	pass	forward	4	References	21	9855	223593	0.01544
+mpox_500	pass	forward	4	Events	21	2692	0	0.0
+mpox_500	pass	forward	4	Layout	21	118	233703	0.01614
+mpox_500	pass	forward	4	Enumerate	21	21	2008	0.00014
+mpox_500	pass	forward	4	Boundaries	21	118	356368	0.02461
+mpox_500	pass	forward	4	Sweep	21	13515	1527335	0.10547
+mpox_500	pass	forward	4	Endpoints	21	14550	0	0.0
+mpox_500	pass	forward	4	Grouped	21	693	0	0.0
+mpox_500	pass	forward	4	Setup	21	118	14290	0.00099
+mpox_500	pass	forward	4	LogTables	21	118	197853	0.01366
+mpox_500	pass	forward	4	Defaults	21	84	29320	0.00202
+mpox_500	pass	forward	4	Groups	21	21	96849	0.00669
+mpox_500	pass	forward	4	Specs	21	697	0	0.0
+mpox_500	pass	forward	4	Evaluate	697	2788	492421	0.03401
+mpox_500	pass	forward	4	Retain	697	697	209959	0.0145
+mpox_500	pass	forward	4	Empty	5	0	0	0.0
+mpox_500	pass	forward	4	Singleton	168	168	0	0.0
+mpox_500	pass	forward	4	Multiple	524	345724	0	0.0
+mpox_500	pass	forward	4	Kept	689	1845	0	0.0
+mpox_500	pass	forward	4	Folded	8	11	0	0.0
+mpox_500	pass	forward	4	Counts	697	6685	1955685	0.13505
+mpox_500	pass	forward	4	Index	21	689	184753	0.01276
+mpox_500	pass	forward	4	Explicit	21	1903	678221	0.04684
+mpox_500	pass	forward	4	Finish	21	1894	20375	0.00141
+mpox_500	pass	forward	4	PathNodes	702	3939	0	0.0
+mpox_500	pass	forward	4	Fragments	697	7847	0	0.0
+mpox_500	pass	forward	4	Literal	697	1267	0	0.0
+rsv_a_1000	summary	search	0	Other	0	0	515408146	4.80188
+rsv_a_1000	summary	search	0	Propagate	34656	2702557	236520867	2.16385
+rsv_a_1000	summary	search	0	Trials	13666	3788665	1409470448	13.2144
+rsv_a_1000	summary	search	0	Ridge	29432	9660226	3483161160	32.92719
+rsv_a_1000	summary	search	0	Transition	34656	34656	25558725	0.23812
+rsv_a_1000	summary	search	0	Frame	6455	6455	50127137	0.46319
+rsv_a_1000	summary	search	0	Parsimony	1719	1719	426179440	3.86738
+rsv_a_1000	summary	search	0	Fit	2290	3866	62455081	0.58187
+rsv_a_1000	summary	search	0	FitScore	2110	2110	3907615	0.03599
+rsv_a_1000	summary	search	0	Contributions	7577	7577	1268839059	11.62804
+rsv_a_1000	summary	search	0	Solver	7577	7577	359894792	3.34508
+rsv_a_1000	summary	narrow product	1	Product	2558	2558	1011120	0.00955
+rsv_a_1000	summary	narrow product	1	Candidates	2558	2558	5922365	0.05422
+rsv_a_1000	summary	narrow product	1	Sort	2558	2558	6144820	0.05642
+rsv_a_1000	summary	narrow product	1	Labels	2558	237086	83337639	0.77643
+rsv_a_1000	summary	narrow product	1	References	2558	237086	1810060	0.01656
+rsv_a_1000	summary	narrow product	1	Events	2558	447144	0	0.0
+rsv_a_1000	summary	narrow product	1	Layout	2558	2558	1716191	0.01602
+rsv_a_1000	summary	narrow product	1	Enumerate	2558	2558	197426	0.00179
+rsv_a_1000	summary	narrow product	1	Boundaries	2558	2558	1415366	0.01317
+rsv_a_1000	summary	narrow product	1	Sweep	2558	31472	5850762	0.05309
+rsv_a_1000	summary	narrow product	1	Endpoints	2558	36660	0	0.0
+rsv_a_1000	summary	narrow product	1	Grouped	2558	8054	0	0.0
+rsv_a_1000	summary	narrow product	1	Setup	2558	2558	1653245	0.015
+rsv_a_1000	summary	narrow product	1	LogTables	2558	2558	2975499	0.02772
+rsv_a_1000	summary	narrow product	1	Defaults	2558	10232	2814901	0.02623
+rsv_a_1000	summary	narrow product	1	Groups	2558	2558	34586842	0.32223
+rsv_a_1000	summary	narrow product	1	Specs	2558	8054	0	0.0
+rsv_a_1000	summary	narrow product	1	Index	2558	7761	1220085	0.01146
+rsv_a_1000	summary	narrow product	1	Explicit	2558	237086	50123560	0.458
+rsv_a_1000	summary	narrow product	1	Finish	2558	182042	1207126	0.01112
+rsv_a_1000	summary	narrow product	2	Product	4306	8612	1496864	0.01395
+rsv_a_1000	summary	narrow product	2	Candidates	4306	8612	19309473	0.176
+rsv_a_1000	summary	narrow product	2	Sort	4306	4306	28338296	0.26066
+rsv_a_1000	summary	narrow product	2	Labels	4306	826637	296035545	2.75035
+rsv_a_1000	summary	narrow product	2	References	4306	1653274	17069597	0.15613
+rsv_a_1000	summary	narrow product	2	Events	4306	1671765	0	0.0
+rsv_a_1000	summary	narrow product	2	Layout	4306	8612	2978946	0.02821
+rsv_a_1000	summary	narrow product	2	Enumerate	4306	4306	286738	0.00261
+rsv_a_1000	summary	narrow product	2	Boundaries	4306	8612	4760568	0.04403
+rsv_a_1000	summary	narrow product	2	Sweep	4306	115461	17093900	0.1559
+rsv_a_1000	summary	narrow product	2	Endpoints	4306	140002	0	0.0
+rsv_a_1000	summary	narrow product	2	Grouped	4306	33755	0	0.0
+rsv_a_1000	summary	narrow product	2	Setup	4306	8612	2668925	0.02446
+rsv_a_1000	summary	narrow product	2	LogTables	4306	8612	9388831	0.08638
+rsv_a_1000	summary	narrow product	2	Defaults	4306	17224	4347954	0.04037
+rsv_a_1000	summary	narrow product	2	Groups	4306	4306	110333085	1.02105
+rsv_a_1000	summary	narrow product	2	Specs	4306	33976	0	0.0
+rsv_a_1000	summary	narrow product	2	Index	4306	27254	2217637	0.02061
+rsv_a_1000	summary	narrow product	2	Explicit	4306	826637	205938252	1.88271
+rsv_a_1000	summary	narrow product	2	Finish	4306	477251	2763903	0.02525
+rsv_a_1000	summary	attachment	3	Product	4985	14955	1751140	0.01594
+rsv_a_1000	summary	attachment	3	Candidates	4985	14955	22984120	0.21231
+rsv_a_1000	summary	attachment	3	Sort	4985	4985	35105997	0.31927
+rsv_a_1000	summary	attachment	3	Labels	4985	892140	311486407	2.89954
+rsv_a_1000	summary	attachment	3	References	4985	2676420	29888495	0.2734
+rsv_a_1000	summary	attachment	3	Events	4985	2023777	0	0.0
+rsv_a_1000	summary	attachment	3	Layout	4985	14955	4893608	0.04559
+rsv_a_1000	summary	attachment	3	Enumerate	4985	4985	326202	0.00297
+rsv_a_1000	summary	attachment	3	Boundaries	4985	14955	7718524	0.07108
+rsv_a_1000	summary	attachment	3	Sweep	4985	190425	26439725	0.2416
+rsv_a_1000	summary	attachment	3	Endpoints	4985	232866	0	0.0
+rsv_a_1000	summary	attachment	3	Grouped	4985	52749	0	0.0
+rsv_a_1000	summary	attachment	3	Setup	4985	14955	3663625	0.03325
+rsv_a_1000	summary	attachment	3	LogTables	4985	14955	16568760	0.15035
+rsv_a_1000	summary	attachment	3	Defaults	4985	19940	5601520	0.05192
+rsv_a_1000	summary	attachment	3	Groups	4985	4985	167014291	1.54636
+rsv_a_1000	summary	attachment	3	Specs	4985	53732	0	0.0
+rsv_a_1000	summary	attachment	3	Index	4985	30136	1879478	0.01756
+rsv_a_1000	summary	attachment	3	Explicit	4985	892140	251365466	2.29548
+rsv_a_1000	summary	attachment	3	Finish	4985	221491	3637855	0.03301
+rsv_a_1000	summary	shortlist	3	Product	2110	6330	1006588	0.00938
+rsv_a_1000	summary	shortlist	3	Candidates	2110	6330	11330244	0.10374
+rsv_a_1000	summary	shortlist	3	Sort	2110	2110	16955621	0.15456
+rsv_a_1000	summary	shortlist	3	Labels	2110	450054	157534770	1.4677
+rsv_a_1000	summary	shortlist	3	References	2110	1350162	14956857	0.13592
+rsv_a_1000	summary	shortlist	3	Events	2110	1049076	0	0.0
+rsv_a_1000	summary	shortlist	3	Layout	2110	6330	2241494	0.02088
+rsv_a_1000	summary	shortlist	3	Enumerate	2110	2110	172242	0.0016
+rsv_a_1000	summary	shortlist	3	Boundaries	2110	6330	3204324	0.02957
+rsv_a_1000	summary	shortlist	3	Sweep	2110	85939	11448930	0.10419
+rsv_a_1000	summary	shortlist	3	Endpoints	2110	104438	0	0.0
+rsv_a_1000	summary	shortlist	3	Grouped	2110	23080	0	0.0
+rsv_a_1000	summary	shortlist	3	Gather	2110	450054	143336702	1.31383
+rsv_a_1000	summary	full product	4	Product	482	2168	205749	0.00192
+rsv_a_1000	summary	full product	4	Candidates	482	2168	2831513	0.0261
+rsv_a_1000	summary	full product	4	Sort	482	482	5379527	0.04958
+rsv_a_1000	summary	full product	4	Labels	482	121969	38377063	0.3559
+rsv_a_1000	summary	full product	4	References	482	549122	7050527	0.0644
+rsv_a_1000	summary	full product	4	Events	482	238978	0	0.0
+rsv_a_1000	summary	full product	4	Layout	482	2168	635866	0.00589
+rsv_a_1000	summary	full product	4	Enumerate	482	482	35031	0.00032
+rsv_a_1000	summary	full product	4	Boundaries	482	2168	1005886	0.00937
+rsv_a_1000	summary	full product	4	Sweep	482	23174	3291961	0.03043
+rsv_a_1000	summary	full product	4	Endpoints	482	27558	0	0.0
+rsv_a_1000	summary	full product	4	Grouped	482	5967	0	0.0
+rsv_a_1000	summary	full product	4	Setup	482	2168	362985	0.00332
+rsv_a_1000	summary	full product	4	LogTables	482	2168	2251769	0.02061
+rsv_a_1000	summary	full product	4	Defaults	482	1928	622125	0.00565
+rsv_a_1000	summary	full product	4	Groups	482	482	20416478	0.19021
+rsv_a_1000	summary	full product	4	Specs	482	6495	0	0.0
+rsv_a_1000	summary	full product	4	Index	482	6018	436161	0.00404
+rsv_a_1000	summary	full product	4	Explicit	482	121969	41015637	0.37444
+rsv_a_1000	summary	full product	4	Finish	482	103264	399478	0.00363
+rsv_a_1000	summary	division	2	Product	2423	4846	792399	0.00738
+rsv_a_1000	summary	division	2	Candidates	2423	4846	5703664	0.05282
+rsv_a_1000	summary	division	2	Sort	2423	2423	10917531	0.10043
+rsv_a_1000	summary	division	2	Labels	2423	474405	144988119	1.33566
+rsv_a_1000	summary	division	2	References	2423	948810	7705581	0.07112
+rsv_a_1000	summary	division	2	Events	2423	664336	0	0.0
+rsv_a_1000	summary	division	2	Layout	2423	4846	1396417	0.01301
+rsv_a_1000	summary	division	2	Enumerate	2423	2423	156244	0.00145
+rsv_a_1000	summary	division	2	Boundaries	2423	4846	3956894	0.03672
+rsv_a_1000	summary	division	2	Sweep	2423	98858	13733868	0.12511
+rsv_a_1000	summary	division	2	Endpoints	2423	133632	0	0.0
+rsv_a_1000	summary	division	2	Grouped	2423	36031	0	0.0
+rsv_a_1000	summary	division	2	Setup	2423	4846	1484929	0.01348
+rsv_a_1000	summary	division	2	LogTables	2423	4846	7366898	0.06863
+rsv_a_1000	summary	division	2	Defaults	2423	9692	2465163	0.02247
+rsv_a_1000	summary	division	2	Groups	2423	2423	114026638	1.06235
+rsv_a_1000	summary	division	2	Specs	2423	36042	0	0.0
+rsv_a_1000	summary	division	2	Index	2423	15392	892465	0.00841
+rsv_a_1000	summary	division	2	Explicit	2423	474405	102581947	0.93989
+rsv_a_1000	summary	division	2	Finish	2423	81976	1750763	0.01622
+rsv_a_1000	summary	narrow product	4	Product	227	1105	96471	0.0009
+rsv_a_1000	summary	narrow product	4	Candidates	227	1105	998911	0.00931
+rsv_a_1000	summary	narrow product	4	Sort	227	227	2335289	0.02168
+rsv_a_1000	summary	narrow product	4	Labels	227	55506	13423934	0.12494
+rsv_a_1000	summary	narrow product	4	References	227	279807	3656341	0.03406
+rsv_a_1000	summary	narrow product	4	Events	227	91668	0	0.0
+rsv_a_1000	summary	narrow product	4	Layout	227	1105	324167	0.00295
+rsv_a_1000	summary	narrow product	4	Enumerate	227	227	15443	0.00014
+rsv_a_1000	summary	narrow product	4	Boundaries	227	1105	495056	0.00461
+rsv_a_1000	summary	narrow product	4	Sweep	227	12315	1609323	0.01474
+rsv_a_1000	summary	narrow product	4	Endpoints	227	14328	0	0.0
+rsv_a_1000	summary	narrow product	4	Grouped	227	2918	0	0.0
+rsv_a_1000	summary	narrow product	4	Setup	227	1105	164088	0.00149
+rsv_a_1000	summary	narrow product	4	LogTables	227	1105	941877	0.00877
+rsv_a_1000	summary	narrow product	4	Defaults	227	908	308371	0.00287
+rsv_a_1000	summary	narrow product	4	Groups	227	227	8557280	0.07976
+rsv_a_1000	summary	narrow product	4	Specs	227	3151	0	0.0
+rsv_a_1000	summary	narrow product	4	Index	227	1115	85905	0.00081
+rsv_a_1000	summary	narrow product	4	Explicit	227	55506	19397586	0.17689
+rsv_a_1000	summary	narrow product	4	Finish	227	2919	185713	0.00173
+rsv_a_1000	summary	narrow product	3	Product	367	1101	140451	0.0013
+rsv_a_1000	summary	narrow product	3	Candidates	367	1101	1749546	0.0163
+rsv_a_1000	summary	narrow product	3	Sort	367	367	3151955	0.02876
+rsv_a_1000	summary	narrow product	3	Labels	367	83474	29454681	0.27442
+rsv_a_1000	summary	narrow product	3	References	367	250422	3094438	0.02817
+rsv_a_1000	summary	narrow product	3	Events	367	157516	0	0.0
+rsv_a_1000	summary	narrow product	3	Layout	367	1101	339104	0.00316
+rsv_a_1000	summary	narrow product	3	Enumerate	367	367	25032	0.00023
+rsv_a_1000	summary	narrow product	3	Boundaries	367	1101	515251	0.0048
+rsv_a_1000	summary	narrow product	3	Sweep	367	12026	1741908	0.01601
+rsv_a_1000	summary	narrow product	3	Endpoints	367	14550	0	0.0
+rsv_a_1000	summary	narrow product	3	Grouped	367	3533	0	0.0
+rsv_a_1000	summary	narrow product	3	Setup	367	1101	237722	0.00216
+rsv_a_1000	summary	narrow product	3	LogTables	367	1101	1077279	0.00987
+rsv_a_1000	summary	narrow product	3	Defaults	367	1468	417539	0.00387
+rsv_a_1000	summary	narrow product	3	Groups	367	367	11063076	0.10222
+rsv_a_1000	summary	narrow product	3	Specs	367	3667	0	0.0
+rsv_a_1000	summary	narrow product	3	Index	367	2231	162753	0.00151
+rsv_a_1000	summary	narrow product	3	Explicit	367	83474	23703842	0.21553
+rsv_a_1000	summary	narrow product	3	Finish	367	26333	279044	0.00253
+rsv_a_1000	summary	full product	8	Product	82	830	39772	0.00037
+rsv_a_1000	summary	full product	8	Candidates	82	830	308524	0.00287
+rsv_a_1000	summary	full product	8	Sort	82	82	677340	0.00631
+rsv_a_1000	summary	full product	8	Labels	82	14068	5150256	0.04723
+rsv_a_1000	summary	full product	8	References	82	122148	1702196	0.01565
+rsv_a_1000	summary	full product	8	Events	82	24928	0	0.0
+rsv_a_1000	summary	full product	8	Layout	82	830	231450	0.00211
+rsv_a_1000	summary	full product	8	Enumerate	82	82	5924	6e-05
+rsv_a_1000	summary	full product	8	Boundaries	82	830	341749	0.00319
+rsv_a_1000	summary	full product	8	Sweep	82	10318	1264895	0.01165
+rsv_a_1000	summary	full product	8	Endpoints	82	11364	0	0.0
+rsv_a_1000	summary	full product	8	Grouped	82	1841	0	0.0
+rsv_a_1000	summary	full product	8	Setup	82	830	56961	0.00053
+rsv_a_1000	summary	full product	8	LogTables	82	830	698768	0.00645
+rsv_a_1000	summary	full product	8	Defaults	82	328	140598	0.0013
+rsv_a_1000	summary	full product	8	Groups	82	82	6905451	0.06448
+rsv_a_1000	summary	full product	8	Specs	82	1869	0	0.0
+rsv_a_1000	summary	full product	8	Index	82	1623	96324	0.00089
+rsv_a_1000	summary	full product	8	Explicit	82	14068	6644328	0.0611
+rsv_a_1000	summary	full product	8	Finish	82	12852	78045	0.00073
+rsv_a_1000	summary	narrow product	8	Product	63	639	29627	0.00027
+rsv_a_1000	summary	narrow product	8	Candidates	63	639	178910	0.00167
+rsv_a_1000	summary	narrow product	8	Sort	63	63	422263	0.00394
+rsv_a_1000	summary	narrow product	8	Labels	63	8466	3462061	0.03206
+rsv_a_1000	summary	narrow product	8	References	63	71158	979060	0.00907
+rsv_a_1000	summary	narrow product	8	Events	63	13878	0	0.0
+rsv_a_1000	summary	narrow product	8	Layout	63	639	164181	0.00153
+rsv_a_1000	summary	narrow product	8	Enumerate	63	63	4150	4e-05
+rsv_a_1000	summary	narrow product	8	Boundaries	63	639	242538	0.0023
+rsv_a_1000	summary	narrow product	8	Sweep	63	7566	922041	0.00871
+rsv_a_1000	summary	narrow product	8	Endpoints	63	8282	0	0.0
+rsv_a_1000	summary	narrow product	8	Grouped	63	1354	0	0.0
+rsv_a_1000	summary	narrow product	8	Setup	63	639	39266	0.00036
+rsv_a_1000	summary	narrow product	8	LogTables	63	639	462172	0.00438
+rsv_a_1000	summary	narrow product	8	Defaults	63	252	116538	0.0011
+rsv_a_1000	summary	narrow product	8	Groups	63	63	5634184	0.05268
+rsv_a_1000	summary	narrow product	8	Specs	63	1386	0	0.0
+rsv_a_1000	summary	narrow product	8	Index	63	175	18415	0.00017
+rsv_a_1000	summary	narrow product	8	Explicit	63	8466	3748944	0.03493
+rsv_a_1000	summary	narrow product	8	Finish	63	150	61192	0.00058
+rsv_a_1000	summary	narrow product	0	Product	4	0	1292	1e-05
+rsv_a_1000	summary	narrow product	0	Candidates	4	0	1238	1e-05
+rsv_a_1000	summary	narrow product	0	Sort	4	4	535	1e-05
+rsv_a_1000	summary	narrow product	0	Labels	4	0	494	0.0
+rsv_a_1000	summary	narrow product	0	References	4	0	318	0.0
+rsv_a_1000	summary	narrow product	0	Events	4	0	0	0.0
+rsv_a_1000	summary	narrow product	0	Layout	4	0	1223	1e-05
+rsv_a_1000	summary	narrow product	0	Enumerate	4	4	278	0.0
+rsv_a_1000	summary	narrow product	0	Boundaries	4	0	406	0.0
+rsv_a_1000	summary	narrow product	0	Sweep	4	0	524	0.0
+rsv_a_1000	summary	narrow product	0	Endpoints	4	0	0	0.0
+rsv_a_1000	summary	narrow product	0	Grouped	4	0	0	0.0
+rsv_a_1000	summary	narrow product	0	Setup	4	0	2087	2e-05
+rsv_a_1000	summary	narrow product	0	LogTables	4	0	348	0.0
+rsv_a_1000	summary	narrow product	0	Defaults	4	16	3390	3e-05
+rsv_a_1000	summary	narrow product	0	Groups	4	4	815	1e-05
+rsv_a_1000	summary	narrow product	0	Specs	4	0	0	0.0
+rsv_a_1000	summary	narrow product	0	Index	4	0	904	1e-05
+rsv_a_1000	summary	narrow product	0	Explicit	4	0	278	0.0
+rsv_a_1000	summary	narrow product	0	Finish	4	0	1309	1e-05
+rsv_a_1000	detail	search	0	Other	0	0	510088078	4.67756
+rsv_a_1000	detail	search	0	Propagate	34656	2702557	235836942	2.16023
+rsv_a_1000	detail	search	0	Trials	13666	3788665	1426136392	13.08339
+rsv_a_1000	detail	search	0	Ridge	29432	9660226	3476898068	32.31033
+rsv_a_1000	detail	search	0	Transition	34656	34656	25821406	0.24005
+rsv_a_1000	detail	search	0	Frame	6455	6455	50851478	0.46631
+rsv_a_1000	detail	search	0	Parsimony	1719	1719	421688414	3.8813
+rsv_a_1000	detail	search	0	Fit	2290	3866	63044675	0.57988
+rsv_a_1000	detail	search	0	FitScore	2110	2110	3893711	0.03587
+rsv_a_1000	detail	search	0	Contributions	7577	7577	1265799012	11.76773
+rsv_a_1000	detail	search	0	Solver	7577	7577	360225070	3.33767
+rsv_a_1000	detail	search	0	PathNodes	11726	205679	0	0.0
+rsv_a_1000	detail	search	0	Fragments	5624	37193	0	0.0
+rsv_a_1000	detail	search	0	Literal	5624	280430	0	0.0
+rsv_a_1000	detail	narrow product	1	Product	2558	2558	1061523	0.00972
+rsv_a_1000	detail	narrow product	1	Candidates	2558	2558	5861970	0.0545
+rsv_a_1000	detail	narrow product	1	Sort	2558	2558	6143502	0.05654
+rsv_a_1000	detail	narrow product	1	Labels	2558	237086	83646210	0.77388
+rsv_a_1000	detail	narrow product	1	References	2558	237086	1824400	0.01684
+rsv_a_1000	detail	narrow product	1	Events	2558	447144	0	0.0
+rsv_a_1000	detail	narrow product	1	Layout	2558	2558	1701912	0.01559
+rsv_a_1000	detail	narrow product	1	Enumerate	2558	2558	190784	0.00177
+rsv_a_1000	detail	narrow product	1	Boundaries	2558	2558	1415671	0.01298
+rsv_a_1000	detail	narrow product	1	Sweep	2558	31472	5906714	0.05436
+rsv_a_1000	detail	narrow product	1	Endpoints	2558	36660	0	0.0
+rsv_a_1000	detail	narrow product	1	Grouped	2558	8054	0	0.0
+rsv_a_1000	detail	narrow product	1	Setup	2558	2558	1665856	0.0153
+rsv_a_1000	detail	narrow product	1	LogTables	2558	2558	3011957	0.02774
+rsv_a_1000	detail	narrow product	1	Defaults	2558	10232	2740680	0.02513
+rsv_a_1000	detail	narrow product	1	Groups	2558	2558	2219704	0.02035
+rsv_a_1000	detail	narrow product	1	Specs	2558	8054	0	0.0
+rsv_a_1000	detail	narrow product	1	Evaluate	8054	32216	5703576	0.0523
+rsv_a_1000	detail	narrow product	1	Retain	8054	8054	2612118	0.02428
+rsv_a_1000	detail	narrow product	1	Empty	101	0	0	0.0
+rsv_a_1000	detail	narrow product	1	Singleton	1677	1677	0	0.0
+rsv_a_1000	detail	narrow product	1	Multiple	6276	762194	0	0.0
+rsv_a_1000	detail	narrow product	1	Kept	7761	22482	0	0.0
+rsv_a_1000	detail	narrow product	1	Folded	293	486	0	0.0
+rsv_a_1000	detail	narrow product	1	Counts	8054	18330	25653053	0.23696
+rsv_a_1000	detail	narrow product	1	Index	2558	7761	1227285	0.01125
+rsv_a_1000	detail	narrow product	1	Explicit	2558	237086	49948705	0.46051
+rsv_a_1000	detail	narrow product	1	Finish	2558	182042	1226298	0.01135
+rsv_a_1000	detail	narrow product	1	PathNodes	10542	186104	0	0.0
+rsv_a_1000	detail	narrow product	1	Fragments	8054	44094	0	0.0
+rsv_a_1000	detail	narrow product	1	Literal	8054	112971	0	0.0
+rsv_a_1000	detail	narrow product	2	Product	4306	8612	1503989	0.01393
+rsv_a_1000	detail	narrow product	2	Candidates	4306	8612	19332723	0.17728
+rsv_a_1000	detail	narrow product	2	Sort	4306	4306	28415171	0.26057
+rsv_a_1000	detail	narrow product	2	Labels	4306	826637	297103367	2.72447
+rsv_a_1000	detail	narrow product	2	References	4306	1653274	16999266	0.15591
+rsv_a_1000	detail	narrow product	2	Events	4306	1671765	0	0.0
+rsv_a_1000	detail	narrow product	2	Layout	4306	8612	2997419	0.02749
+rsv_a_1000	detail	narrow product	2	Enumerate	4306	4306	289221	0.00265
+rsv_a_1000	detail	narrow product	2	Boundaries	4306	8612	4790956	0.04393
+rsv_a_1000	detail	narrow product	2	Sweep	4306	115461	17007488	0.15745
+rsv_a_1000	detail	narrow product	2	Endpoints	4306	140002	0	0.0
+rsv_a_1000	detail	narrow product	2	Grouped	4306	33755	0	0.0
+rsv_a_1000	detail	narrow product	2	Setup	4306	8612	2663184	0.02442
+rsv_a_1000	detail	narrow product	2	LogTables	4306	8612	9422021	0.0865
+rsv_a_1000	detail	narrow product	2	Defaults	4306	17224	4290271	0.0393
+rsv_a_1000	detail	narrow product	2	Groups	4306	4306	6315962	0.05785
+rsv_a_1000	detail	narrow product	2	Specs	4306	33976	0	0.0
+rsv_a_1000	detail	narrow product	2	Evaluate	33976	135904	26567758	0.24363
+rsv_a_1000	detail	narrow product	2	Retain	33976	33976	8911630	0.08285
+rsv_a_1000	detail	narrow product	2	Empty	704	0	0	0.0
+rsv_a_1000	detail	narrow product	2	Singleton	8221	8221	0	0.0
+rsv_a_1000	detail	narrow product	2	Multiple	25051	2121689	0	0.0
+rsv_a_1000	detail	narrow product	2	Kept	27254	72764	0	0.0
+rsv_a_1000	detail	narrow product	2	Folded	6722	16740	0	0.0
+rsv_a_1000	detail	narrow product	2	Counts	33976	61698	74856193	0.68963
+rsv_a_1000	detail	narrow product	2	Index	4306	27254	2231612	0.02065
+rsv_a_1000	detail	narrow product	2	Explicit	4306	826637	205081571	1.88296
+rsv_a_1000	detail	narrow product	2	Finish	4306	477251	2725814	0.02497
+rsv_a_1000	detail	narrow product	2	PathNodes	38274	686881	0	0.0
+rsv_a_1000	detail	narrow product	2	Fragments	33976	133407	0	0.0
+rsv_a_1000	detail	narrow product	2	Literal	33976	220807	0	0.0
+rsv_a_1000	detail	attachment	3	Product	4985	14955	1747118	0.01605
+rsv_a_1000	detail	attachment	3	Candidates	4985	14955	23172826	0.21423
+rsv_a_1000	detail	attachment	3	Sort	4985	4985	34656725	0.31792
+rsv_a_1000	detail	attachment	3	Labels	4985	892140	311065796	2.85785
+rsv_a_1000	detail	attachment	3	References	4985	2676420	29836979	0.27416
+rsv_a_1000	detail	attachment	3	Events	4985	2023777	0	0.0
+rsv_a_1000	detail	attachment	3	Layout	4985	14955	4886062	0.04481
+rsv_a_1000	detail	attachment	3	Enumerate	4985	4985	332897	0.00305
+rsv_a_1000	detail	attachment	3	Boundaries	4985	14955	7735920	0.0715
+rsv_a_1000	detail	attachment	3	Sweep	4985	190425	26425063	0.24306
+rsv_a_1000	detail	attachment	3	Endpoints	4985	232866	0	0.0
+rsv_a_1000	detail	attachment	3	Grouped	4985	52749	0	0.0
+rsv_a_1000	detail	attachment	3	Setup	4985	14955	3635730	0.03351
+rsv_a_1000	detail	attachment	3	LogTables	4985	14955	16444604	0.15084
+rsv_a_1000	detail	attachment	3	Defaults	4985	19940	5559139	0.05092
+rsv_a_1000	detail	attachment	3	Groups	4985	4985	9395479	0.08606
+rsv_a_1000	detail	attachment	3	Specs	4985	53732	0	0.0
+rsv_a_1000	detail	attachment	3	Evaluate	53732	214928	42775037	0.39181
+rsv_a_1000	detail	attachment	3	Retain	53732	53732	13157249	0.12232
+rsv_a_1000	detail	attachment	3	Empty	1463	0	0	0.0
+rsv_a_1000	detail	attachment	3	Singleton	13408	13408	0	0.0
+rsv_a_1000	detail	attachment	3	Multiple	38861	3323514	0	0.0
+rsv_a_1000	detail	attachment	3	Kept	30136	76460	0	0.0
+rsv_a_1000	detail	attachment	3	Folded	23596	62474	0	0.0
+rsv_a_1000	detail	attachment	3	Counts	53732	89534	111802816	1.02524
+rsv_a_1000	detail	attachment	3	Index	4985	30136	1910402	0.01768
+rsv_a_1000	detail	attachment	3	Explicit	4985	892140	250220148	2.29676
+rsv_a_1000	detail	attachment	3	Finish	4985	221491	3576924	0.0328
+rsv_a_1000	detail	attachment	3	PathNodes	58717	1028352	0	0.0
+rsv_a_1000	detail	attachment	3	Fragments	53732	201086	0	0.0
+rsv_a_1000	detail	attachment	3	Literal	53732	274408	0	0.0
+rsv_a_1000	detail	shortlist	3	Product	2110	6330	1016941	0.00933
+rsv_a_1000	detail	shortlist	3	Candidates	2110	6330	11468110	0.10578
+rsv_a_1000	detail	shortlist	3	Sort	2110	2110	16861304	0.15462
+rsv_a_1000	detail	shortlist	3	Labels	2110	450054	158217922	1.45636
+rsv_a_1000	detail	shortlist	3	References	2110	1350162	14845597	0.13655
+rsv_a_1000	detail	shortlist	3	Events	2110	1049076	0	0.0
+rsv_a_1000	detail	shortlist	3	Layout	2110	6330	2241027	0.02062
+rsv_a_1000	detail	shortlist	3	Enumerate	2110	2110	179604	0.00167
+rsv_a_1000	detail	shortlist	3	Boundaries	2110	6330	3212518	0.0296
+rsv_a_1000	detail	shortlist	3	Sweep	2110	85939	11403576	0.10519
+rsv_a_1000	detail	shortlist	3	Endpoints	2110	104438	0	0.0
+rsv_a_1000	detail	shortlist	3	Grouped	2110	23080	0	0.0
+rsv_a_1000	detail	shortlist	3	Counts	23647	41707	49889426	0.45749
+rsv_a_1000	detail	shortlist	3	Gather	2110	450054	95542925	0.87614
+rsv_a_1000	detail	shortlist	3	PathNodes	25757	449064	0	0.0
+rsv_a_1000	detail	shortlist	3	Fragments	23647	95344	0	0.0
+rsv_a_1000	detail	shortlist	3	Literal	23647	112999	0	0.0
+rsv_a_1000	detail	full product	4	Product	482	2168	205376	0.00188
+rsv_a_1000	detail	full product	4	Candidates	482	2168	2843110	0.02607
+rsv_a_1000	detail	full product	4	Sort	482	482	5356331	0.04917
+rsv_a_1000	detail	full product	4	Labels	482	121969	38081283	0.3519
+rsv_a_1000	detail	full product	4	References	482	549122	7009153	0.06447
+rsv_a_1000	detail	full product	4	Events	482	238978	0	0.0
+rsv_a_1000	detail	full product	4	Layout	482	2168	634701	0.00584
+rsv_a_1000	detail	full product	4	Enumerate	482	482	35378	0.00032
+rsv_a_1000	detail	full product	4	Boundaries	482	2168	1005096	0.0093
+rsv_a_1000	detail	full product	4	Sweep	482	23174	3289791	0.03035
+rsv_a_1000	detail	full product	4	Endpoints	482	27558	0	0.0
+rsv_a_1000	detail	full product	4	Grouped	482	5967	0	0.0
+rsv_a_1000	detail	full product	4	Setup	482	2168	359647	0.00331
+rsv_a_1000	detail	full product	4	LogTables	482	2168	2241260	0.02068
+rsv_a_1000	detail	full product	4	Defaults	482	1928	611379	0.00561
+rsv_a_1000	detail	full product	4	Groups	482	482	1342712	0.01231
+rsv_a_1000	detail	full product	4	Specs	482	6495	0	0.0
+rsv_a_1000	detail	full product	4	Evaluate	6495	25980	4716217	0.04336
+rsv_a_1000	detail	full product	4	Retain	6495	6495	1942486	0.01779
+rsv_a_1000	detail	full product	4	Empty	169	0	0	0.0
+rsv_a_1000	detail	full product	4	Singleton	1599	1599	0	0.0
+rsv_a_1000	detail	full product	4	Multiple	4727	508486	0	0.0
+rsv_a_1000	detail	full product	4	Kept	6018	15841	0	0.0
+rsv_a_1000	detail	full product	4	Folded	477	842	0	0.0
+rsv_a_1000	detail	full product	4	Counts	6495	9824	13582036	0.12572
+rsv_a_1000	detail	full product	4	Index	482	6018	433662	0.00401
+rsv_a_1000	detail	full product	4	Explicit	482	121969	40451181	0.37455
+rsv_a_1000	detail	full product	4	Finish	482	103264	384180	0.00352
+rsv_a_1000	detail	full product	4	PathNodes	6977	106882	0	0.0
+rsv_a_1000	detail	full product	4	Fragments	6495	25689	0	0.0
+rsv_a_1000	detail	full product	4	Literal	6495	25995	0	0.0
+rsv_a_1000	detail	division	2	Product	2423	4846	796867	0.00733
+rsv_a_1000	detail	division	2	Candidates	2423	4846	5726837	0.05321
+rsv_a_1000	detail	division	2	Sort	2423	2423	10866217	0.09986
+rsv_a_1000	detail	division	2	Labels	2423	474405	144143824	1.32181
+rsv_a_1000	detail	division	2	References	2423	948810	7743396	0.07102
+rsv_a_1000	detail	division	2	Events	2423	664336	0	0.0
+rsv_a_1000	detail	division	2	Layout	2423	4846	1398869	0.01291
+rsv_a_1000	detail	division	2	Enumerate	2423	2423	160084	0.00147
+rsv_a_1000	detail	division	2	Boundaries	2423	4846	3986117	0.03656
+rsv_a_1000	detail	division	2	Sweep	2423	98858	13756982	0.12682
+rsv_a_1000	detail	division	2	Endpoints	2423	133632	0	0.0
+rsv_a_1000	detail	division	2	Grouped	2423	36031	0	0.0
+rsv_a_1000	detail	division	2	Setup	2423	4846	1472749	0.01358
+rsv_a_1000	detail	division	2	LogTables	2423	4846	7355098	0.06747
+rsv_a_1000	detail	division	2	Defaults	2423	9692	2426467	0.02225
+rsv_a_1000	detail	division	2	Groups	2423	2423	5565059	0.05098
+rsv_a_1000	detail	division	2	Specs	2423	36042	0	0.0
+rsv_a_1000	detail	division	2	Evaluate	36042	144168	27160641	0.24935
+rsv_a_1000	detail	division	2	Retain	36042	36042	8088255	0.07479
+rsv_a_1000	detail	division	2	Empty	873	0	0	0.0
+rsv_a_1000	detail	division	2	Singleton	8279	8279	0	0.0
+rsv_a_1000	detail	division	2	Multiple	26890	2677677	0	0.0
+rsv_a_1000	detail	division	2	Kept	15392	38399	0	0.0
+rsv_a_1000	detail	division	2	Folded	20650	56434	0	0.0
+rsv_a_1000	detail	division	2	Counts	36042	53002	80472921	0.73788
+rsv_a_1000	detail	division	2	Index	2423	15392	913061	0.00837
+rsv_a_1000	detail	division	2	Explicit	2423	474405	102340986	0.94098
+rsv_a_1000	detail	division	2	Finish	2423	81976	1747282	0.01608
+rsv_a_1000	detail	division	2	PathNodes	38465	706223	0	0.0
+rsv_a_1000	detail	division	2	Fragments	36042	152626	0	0.0
+rsv_a_1000	detail	division	2	Literal	36042	165126	0	0.0
+rsv_a_1000	detail	narrow product	4	Product	227	1105	96381	0.00088
+rsv_a_1000	detail	narrow product	4	Candidates	227	1105	994379	0.0092
+rsv_a_1000	detail	narrow product	4	Sort	227	227	2332965	0.02144
+rsv_a_1000	detail	narrow product	4	Labels	227	55506	13451141	0.12335
+rsv_a_1000	detail	narrow product	4	References	227	279807	3666576	0.03386
+rsv_a_1000	detail	narrow product	4	Events	227	91668	0	0.0
+rsv_a_1000	detail	narrow product	4	Layout	227	1105	319726	0.00293
+rsv_a_1000	detail	narrow product	4	Enumerate	227	227	15488	0.00014
+rsv_a_1000	detail	narrow product	4	Boundaries	227	1105	498435	0.00462
+rsv_a_1000	detail	narrow product	4	Sweep	227	12315	1615816	0.01482
+rsv_a_1000	detail	narrow product	4	Endpoints	227	14328	0	0.0
+rsv_a_1000	detail	narrow product	4	Grouped	227	2918	0	0.0
+rsv_a_1000	detail	narrow product	4	Setup	227	1105	162426	0.00149
+rsv_a_1000	detail	narrow product	4	LogTables	227	1105	940893	0.00864
+rsv_a_1000	detail	narrow product	4	Defaults	227	908	306036	0.00281
+rsv_a_1000	detail	narrow product	4	Groups	227	227	621611	0.0057
+rsv_a_1000	detail	narrow product	4	Specs	227	3151	0	0.0
+rsv_a_1000	detail	narrow product	4	Evaluate	3151	12604	2844654	0.02612
+rsv_a_1000	detail	narrow product	4	Retain	3151	3151	721150	0.00669
+rsv_a_1000	detail	narrow product	4	Empty	68	0	0	0.0
+rsv_a_1000	detail	narrow product	4	Singleton	734	734	0	0.0
+rsv_a_1000	detail	narrow product	4	Multiple	2349	218860	0	0.0
+rsv_a_1000	detail	narrow product	4	Kept	1115	2902	0	0.0
+rsv_a_1000	detail	narrow product	4	Folded	2036	5589	0	0.0
+rsv_a_1000	detail	narrow product	4	Counts	3151	4740	4906637	0.04499
+rsv_a_1000	detail	narrow product	4	Index	227	1115	82789	0.00077
+rsv_a_1000	detail	narrow product	4	Explicit	227	55506	19211536	0.1772
+rsv_a_1000	detail	narrow product	4	Finish	227	2919	186205	0.00173
+rsv_a_1000	detail	narrow product	4	PathNodes	3378	44365	0	0.0
+rsv_a_1000	detail	narrow product	4	Fragments	3151	9254	0	0.0
+rsv_a_1000	detail	narrow product	4	Literal	3151	12499	0	0.0
+rsv_a_1000	detail	narrow product	3	Product	367	1101	137863	0.00128
+rsv_a_1000	detail	narrow product	3	Candidates	367	1101	1770450	0.01625
+rsv_a_1000	detail	narrow product	3	Sort	367	367	3139766	0.02879
+rsv_a_1000	detail	narrow product	3	Labels	367	83474	29514141	0.27119
+rsv_a_1000	detail	narrow product	3	References	367	250422	3061666	0.02842
+rsv_a_1000	detail	narrow product	3	Events	367	157516	0	0.0
+rsv_a_1000	detail	narrow product	3	Layout	367	1101	341578	0.00314
+rsv_a_1000	detail	narrow product	3	Enumerate	367	367	25113	0.00023
+rsv_a_1000	detail	narrow product	3	Boundaries	367	1101	515954	0.00474
+rsv_a_1000	detail	narrow product	3	Sweep	367	12026	1734114	0.01602
+rsv_a_1000	detail	narrow product	3	Endpoints	367	14550	0	0.0
+rsv_a_1000	detail	narrow product	3	Grouped	367	3533	0	0.0
+rsv_a_1000	detail	narrow product	3	Setup	367	1101	233794	0.00214
+rsv_a_1000	detail	narrow product	3	LogTables	367	1101	1073515	0.00998
+rsv_a_1000	detail	narrow product	3	Defaults	367	1468	409658	0.00376
+rsv_a_1000	detail	narrow product	3	Groups	367	367	686453	0.00629
+rsv_a_1000	detail	narrow product	3	Specs	367	3667	0	0.0
+rsv_a_1000	detail	narrow product	3	Evaluate	3667	14668	2945980	0.02701
+rsv_a_1000	detail	narrow product	3	Retain	3667	3667	915850	0.00851
+rsv_a_1000	detail	narrow product	3	Empty	99	0	0	0.0
+rsv_a_1000	detail	narrow product	3	Singleton	837	837	0	0.0
+rsv_a_1000	detail	narrow product	3	Multiple	2731	225827	0	0.0
+rsv_a_1000	detail	narrow product	3	Kept	2231	5725	0	0.0
+rsv_a_1000	detail	narrow product	3	Folded	1436	3780	0	0.0
+rsv_a_1000	detail	narrow product	3	Counts	3667	5819	7171068	0.06621
+rsv_a_1000	detail	narrow product	3	Index	367	2231	159519	0.00148
+rsv_a_1000	detail	narrow product	3	Explicit	367	83474	23418856	0.21537
+rsv_a_1000	detail	narrow product	3	Finish	367	26333	276173	0.00254
+rsv_a_1000	detail	narrow product	3	PathNodes	4033	65835	0	0.0
+rsv_a_1000	detail	narrow product	3	Fragments	3667	13165	0	0.0
+rsv_a_1000	detail	narrow product	3	Literal	3667	19006	0	0.0
+rsv_a_1000	detail	full product	8	Product	82	830	41188	0.00038
+rsv_a_1000	detail	full product	8	Candidates	82	830	315198	0.00291
+rsv_a_1000	detail	full product	8	Sort	82	82	681928	0.00631
+rsv_a_1000	detail	full product	8	Labels	82	14068	5168691	0.04805
+rsv_a_1000	detail	full product	8	References	82	122148	1719538	0.01599
+rsv_a_1000	detail	full product	8	Events	82	24928	0	0.0
+rsv_a_1000	detail	full product	8	Layout	82	830	230204	0.00211
+rsv_a_1000	detail	full product	8	Enumerate	82	82	6398	6e-05
+rsv_a_1000	detail	full product	8	Boundaries	82	830	347493	0.0032
+rsv_a_1000	detail	full product	8	Sweep	82	10318	1294490	0.01188
+rsv_a_1000	detail	full product	8	Endpoints	82	11364	0	0.0
+rsv_a_1000	detail	full product	8	Grouped	82	1841	0	0.0
+rsv_a_1000	detail	full product	8	Setup	82	830	57019	0.00053
+rsv_a_1000	detail	full product	8	LogTables	82	830	703715	0.00654
+rsv_a_1000	detail	full product	8	Defaults	82	328	144778	0.00133
+rsv_a_1000	detail	full product	8	Groups	82	82	344186	0.00315
+rsv_a_1000	detail	full product	8	Specs	82	1869	0	0.0
+rsv_a_1000	detail	full product	8	Evaluate	1869	7476	1538127	0.0143
+rsv_a_1000	detail	full product	8	Retain	1869	1869	576620	0.00535
+rsv_a_1000	detail	full product	8	Empty	83	0	0	0.0
+rsv_a_1000	detail	full product	8	Singleton	407	407	0	0.0
+rsv_a_1000	detail	full product	8	Multiple	1379	114340	0	0.0
+rsv_a_1000	detail	full product	8	Kept	1623	4485	0	0.0
+rsv_a_1000	detail	full product	8	Folded	246	428	0	0.0
+rsv_a_1000	detail	full product	8	Counts	1869	3190	4989714	0.04583
+rsv_a_1000	detail	full product	8	Index	82	1623	102625	0.00095
+rsv_a_1000	detail	full product	8	Explicit	82	14068	6675229	0.06206
+rsv_a_1000	detail	full product	8	Finish	82	12852	80442	0.00074
+rsv_a_1000	detail	full product	8	PathNodes	1951	44909	0	0.0
+rsv_a_1000	detail	full product	8	Fragments	1869	8544	0	0.0
+rsv_a_1000	detail	full product	8	Literal	1869	7857	0	0.0
+rsv_a_1000	detail	narrow product	8	Product	63	639	30030	0.00028
+rsv_a_1000	detail	narrow product	8	Candidates	63	639	181132	0.00167
+rsv_a_1000	detail	narrow product	8	Sort	63	63	422575	0.0039
+rsv_a_1000	detail	narrow product	8	Labels	63	8466	3483618	0.03213
+rsv_a_1000	detail	narrow product	8	References	63	71158	988309	0.00919
+rsv_a_1000	detail	narrow product	8	Events	63	13878	0	0.0
+rsv_a_1000	detail	narrow product	8	Layout	63	639	164715	0.00153
+rsv_a_1000	detail	narrow product	8	Enumerate	63	63	4361	4e-05
+rsv_a_1000	detail	narrow product	8	Boundaries	63	639	247795	0.00228
+rsv_a_1000	detail	narrow product	8	Sweep	63	7566	942016	0.00866
+rsv_a_1000	detail	narrow product	8	Endpoints	63	8282	0	0.0
+rsv_a_1000	detail	narrow product	8	Grouped	63	1354	0	0.0
+rsv_a_1000	detail	narrow product	8	Setup	63	639	39842	0.00037
+rsv_a_1000	detail	narrow product	8	LogTables	63	639	475678	0.00441
+rsv_a_1000	detail	narrow product	8	Defaults	63	252	120165	0.0011
+rsv_a_1000	detail	narrow product	8	Groups	63	63	243836	0.00223
+rsv_a_1000	detail	narrow product	8	Specs	63	1386	0	0.0
+rsv_a_1000	detail	narrow product	8	Evaluate	1386	5544	1374643	0.01277
+rsv_a_1000	detail	narrow product	8	Retain	1386	1386	303043	0.00279
+rsv_a_1000	detail	narrow product	8	Empty	59	0	0	0.0
+rsv_a_1000	detail	narrow product	8	Singleton	279	279	0	0.0
+rsv_a_1000	detail	narrow product	8	Multiple	1048	100327	0	0.0
+rsv_a_1000	detail	narrow product	8	Kept	175	374	0	0.0
+rsv_a_1000	detail	narrow product	8	Folded	1211	3386	0	0.0
+rsv_a_1000	detail	narrow product	8	Counts	1386	2496	4044038	0.03704
+rsv_a_1000	detail	narrow product	8	Index	63	175	18875	0.00017
+rsv_a_1000	detail	narrow product	8	Explicit	63	8466	3787277	0.0352
+rsv_a_1000	detail	narrow product	8	Finish	63	150	63143	0.00058
+rsv_a_1000	detail	narrow product	8	PathNodes	1449	36174	0	0.0
+rsv_a_1000	detail	narrow product	8	Fragments	1386	7179	0	0.0
+rsv_a_1000	detail	narrow product	8	Literal	1386	6370	0	0.0
+rsv_a_1000	detail	narrow product	0	Product	4	0	1301	1e-05
+rsv_a_1000	detail	narrow product	0	Candidates	4	0	1278	1e-05
+rsv_a_1000	detail	narrow product	0	Sort	4	4	516	0.0
+rsv_a_1000	detail	narrow product	0	Labels	4	0	482	0.0
+rsv_a_1000	detail	narrow product	0	References	4	0	295	0.0
+rsv_a_1000	detail	narrow product	0	Events	4	0	0	0.0
+rsv_a_1000	detail	narrow product	0	Layout	4	0	1206	1e-05
+rsv_a_1000	detail	narrow product	0	Enumerate	4	4	300	0.0
+rsv_a_1000	detail	narrow product	0	Boundaries	4	0	400	0.0
+rsv_a_1000	detail	narrow product	0	Sweep	4	0	544	0.0
+rsv_a_1000	detail	narrow product	0	Endpoints	4	0	0	0.0
+rsv_a_1000	detail	narrow product	0	Grouped	4	0	0	0.0
+rsv_a_1000	detail	narrow product	0	Setup	4	0	1993	2e-05
+rsv_a_1000	detail	narrow product	0	LogTables	4	0	324	0.0
+rsv_a_1000	detail	narrow product	0	Defaults	4	16	3315	3e-05
+rsv_a_1000	detail	narrow product	0	Groups	4	4	789	1e-05
+rsv_a_1000	detail	narrow product	0	Specs	4	0	0	0.0
+rsv_a_1000	detail	narrow product	0	Index	4	0	888	1e-05
+rsv_a_1000	detail	narrow product	0	Explicit	4	0	252	0.0
+rsv_a_1000	detail	narrow product	0	Finish	4	0	1282	1e-05
+rsv_a_1000	pass	passes	0	Other	0	0	7701714	1.5067
+rsv_a_1000	pass	backward	0	Pass	1	0	11365967	2.22355
+rsv_a_1000	pass	backward	0	Propagate	1719	58934	6432313	1.25837
+rsv_a_1000	pass	backward	0	PathNodes	830	12382	0	0.0
+rsv_a_1000	pass	backward	0	Fragments	262	639	0	0.0
+rsv_a_1000	pass	backward	0	Literal	262	8984	0	0.0
+rsv_a_1000	pass	backward	2	Product	623	1246	195422	0.03823
+rsv_a_1000	pass	backward	2	Candidates	623	1246	1159540	0.22684
+rsv_a_1000	pass	backward	2	Sort	623	623	2045466	0.40016
+rsv_a_1000	pass	backward	2	Labels	623	67043	1378968	0.26977
+rsv_a_1000	pass	backward	2	References	623	134086	2217351	0.43378
+rsv_a_1000	pass	backward	2	Events	623	92025	0	0.0
+rsv_a_1000	pass	backward	2	Layout	623	1246	800978	0.1567
+rsv_a_1000	pass	backward	2	Enumerate	623	623	36132	0.00707
+rsv_a_1000	pass	backward	2	Boundaries	623	1246	504779	0.09875
+rsv_a_1000	pass	backward	2	Sweep	623	13180	1536164	0.30052
+rsv_a_1000	pass	backward	2	Endpoints	623	14240	0	0.0
+rsv_a_1000	pass	backward	2	Grouped	623	2218	0	0.0
+rsv_a_1000	pass	backward	2	Setup	623	1246	362107	0.07084
+rsv_a_1000	pass	backward	2	LogTables	623	1246	935548	0.18302
+rsv_a_1000	pass	backward	2	Defaults	623	2492	565278	0.11059
+rsv_a_1000	pass	backward	2	Groups	623	623	477532	0.09342
+rsv_a_1000	pass	backward	2	Specs	623	2218	0	0.0
+rsv_a_1000	pass	backward	2	Evaluate	2218	8872	1649145	0.32263
+rsv_a_1000	pass	backward	2	Retain	2218	2218	724766	0.14179
+rsv_a_1000	pass	backward	2	Empty	50	0	0	0.0
+rsv_a_1000	pass	backward	2	Singleton	461	461	0	0.0
+rsv_a_1000	pass	backward	2	Multiple	1707	269072	0	0.0
+rsv_a_1000	pass	backward	2	Kept	1658	4886	0	0.0
+rsv_a_1000	pass	backward	2	Folded	560	1451	0	0.0
+rsv_a_1000	pass	backward	2	Counts	2218	5520	7391265	1.44597
+rsv_a_1000	pass	backward	2	Index	623	1658	225251	0.04407
+rsv_a_1000	pass	backward	2	Explicit	623	67043	15833898	3.09762
+rsv_a_1000	pass	backward	2	Finish	623	53613	306683	0.06
+rsv_a_1000	pass	backward	2	PathNodes	2333	40645	0	0.0
+rsv_a_1000	pass	backward	2	Fragments	2218	15079	0	0.0
+rsv_a_1000	pass	backward	2	Literal	2218	12395	0	0.0
+rsv_a_1000	pass	backward	3	Product	88	264	34274	0.00671
+rsv_a_1000	pass	backward	3	Candidates	88	264	199167	0.03896
+rsv_a_1000	pass	backward	3	Sort	88	88	413072	0.08081
+rsv_a_1000	pass	backward	3	Labels	88	12841	251466	0.04919
+rsv_a_1000	pass	backward	3	References	88	38523	649866	0.12713
+rsv_a_1000	pass	backward	3	Events	88	16175	0	0.0
+rsv_a_1000	pass	backward	3	Layout	88	264	158019	0.03091
+rsv_a_1000	pass	backward	3	Enumerate	88	88	5036	0.00099
+rsv_a_1000	pass	backward	3	Boundaries	88	264	112356	0.02198
+rsv_a_1000	pass	backward	3	Sweep	88	2885	337390	0.066
+rsv_a_1000	pass	backward	3	Endpoints	88	3112	0	0.0
+rsv_a_1000	pass	backward	3	Grouped	88	481	0	0.0
+rsv_a_1000	pass	backward	3	Setup	88	264	80443	0.01574
+rsv_a_1000	pass	backward	3	LogTables	88	264	234678	0.04591
+rsv_a_1000	pass	backward	3	Defaults	88	352	95284	0.01864
+rsv_a_1000	pass	backward	3	Groups	88	88	94655	0.01852
+rsv_a_1000	pass	backward	3	Specs	88	482	0	0.0
+rsv_a_1000	pass	backward	3	Evaluate	482	1928	380735	0.07448
+rsv_a_1000	pass	backward	3	Retain	482	482	134612	0.02633
+rsv_a_1000	pass	backward	3	Empty	7	0	0	0.0
+rsv_a_1000	pass	backward	3	Singleton	101	101	0	0.0
+rsv_a_1000	pass	backward	3	Multiple	374	50891	0	0.0
+rsv_a_1000	pass	backward	3	Kept	236	661	0	0.0
+rsv_a_1000	pass	backward	3	Folded	246	692	0	0.0
+rsv_a_1000	pass	backward	3	Counts	482	1211	1415419	0.2769
+rsv_a_1000	pass	backward	3	Index	88	236	31014	0.00607
+rsv_a_1000	pass	backward	3	Explicit	88	12841	3469767	0.6788
+rsv_a_1000	pass	backward	3	Finish	88	4793	87716	0.01716
+rsv_a_1000	pass	backward	3	PathNodes	503	8224	0	0.0
+rsv_a_1000	pass	backward	3	Fragments	482	2969	0	0.0
+rsv_a_1000	pass	backward	3	Literal	482	1930	0	0.0
+rsv_a_1000	pass	backward	4	Product	37	162	12999	0.00254
+rsv_a_1000	pass	backward	4	Candidates	37	162	89977	0.0176
+rsv_a_1000	pass	backward	4	Sort	37	37	181325	0.03547
+rsv_a_1000	pass	backward	4	Labels	37	4833	93400	0.01827
+rsv_a_1000	pass	backward	4	References	37	22071	326872	0.06395
+rsv_a_1000	pass	backward	4	Events	37	6246	0	0.0
+rsv_a_1000	pass	backward	4	Layout	37	162	72838	0.01425
+rsv_a_1000	pass	backward	4	Enumerate	37	37	2188	0.00043
+rsv_a_1000	pass	backward	4	Boundaries	37	162	50517	0.00988
+rsv_a_1000	pass	backward	4	Sweep	37	1203	148227	0.029
+rsv_a_1000	pass	backward	4	Endpoints	37	1288	0	0.0
+rsv_a_1000	pass	backward	4	Grouped	37	246	0	0.0
+rsv_a_1000	pass	backward	4	Setup	37	162	22670	0.00443
+rsv_a_1000	pass	backward	4	LogTables	37	162	116596	0.02281
+rsv_a_1000	pass	backward	4	Defaults	37	148	44896	0.00878
+rsv_a_1000	pass	backward	4	Groups	37	37	47357	0.00926
+rsv_a_1000	pass	backward	4	Specs	37	248	0	0.0
+rsv_a_1000	pass	backward	4	Evaluate	248	992	212510	0.04157
+rsv_a_1000	pass	backward	4	Retain	248	248	68529	0.01341
+rsv_a_1000	pass	backward	4	Empty	6	0	0	0.0
+rsv_a_1000	pass	backward	4	Singleton	42	42	0	0.0
+rsv_a_1000	pass	backward	4	Multiple	200	36322	0	0.0
+rsv_a_1000	pass	backward	4	Kept	55	155	0	0.0
+rsv_a_1000	pass	backward	4	Folded	193	549	0	0.0
+rsv_a_1000	pass	backward	4	Counts	248	456	821613	0.16073
+rsv_a_1000	pass	backward	4	Index	37	55	8216	0.00161
+rsv_a_1000	pass	backward	4	Explicit	37	4833	1493683	0.29221
+rsv_a_1000	pass	backward	4	Finish	37	429	24743	0.00484
+rsv_a_1000	pass	backward	4	PathNodes	256	4048	0	0.0
+rsv_a_1000	pass	backward	4	Fragments	248	1751	0	0.0
+rsv_a_1000	pass	backward	4	Literal	248	676	0	0.0
+rsv_a_1000	pass	backward	8	Product	5	47	2018	0.00039
+rsv_a_1000	pass	backward	8	Candidates	5	47	9978	0.00195
+rsv_a_1000	pass	backward	8	Sort	5	5	39910	0.00781
+rsv_a_1000	pass	backward	8	Labels	5	494	7675	0.0015
+rsv_a_1000	pass	backward	8	References	5	4102	61380	0.01201
+rsv_a_1000	pass	backward	8	Events	5	676	0	0.0
+rsv_a_1000	pass	backward	8	Layout	5	47	18975	0.00371
+rsv_a_1000	pass	backward	8	Enumerate	5	5	297	6e-05
+rsv_a_1000	pass	backward	8	Boundaries	5	47	15419	0.00302
+rsv_a_1000	pass	backward	8	Sweep	5	473	60684	0.01187
+rsv_a_1000	pass	backward	8	Endpoints	5	510	0	0.0
+rsv_a_1000	pass	backward	8	Grouped	5	88	0	0.0
+rsv_a_1000	pass	backward	8	Setup	5	47	3216	0.00063
+rsv_a_1000	pass	backward	8	LogTables	5	47	35471	0.00694
+rsv_a_1000	pass	backward	8	Defaults	5	20	8619	0.00169
+rsv_a_1000	pass	backward	8	Groups	5	5	12664	0.00248
+rsv_a_1000	pass	backward	8	Specs	5	88	0	0.0
+rsv_a_1000	pass	backward	8	Evaluate	88	352	80963	0.01584
+rsv_a_1000	pass	backward	8	Retain	88	88	18786	0.00368
+rsv_a_1000	pass	backward	8	Empty	3	0	0	0.0
+rsv_a_1000	pass	backward	8	Singleton	17	17	0	0.0
+rsv_a_1000	pass	backward	8	Multiple	68	6501	0	0.0
+rsv_a_1000	pass	backward	8	Kept	2	4	0	0.0
+rsv_a_1000	pass	backward	8	Folded	86	243	0	0.0
+rsv_a_1000	pass	backward	8	Counts	88	169	248271	0.04857
+rsv_a_1000	pass	backward	8	Index	5	2	877	0.00017
+rsv_a_1000	pass	backward	8	Explicit	5	494	210717	0.04122
+rsv_a_1000	pass	backward	8	Finish	5	4	3740	0.00073
+rsv_a_1000	pass	backward	8	PathNodes	89	2141	0	0.0
+rsv_a_1000	pass	backward	8	Fragments	88	473	0	0.0
+rsv_a_1000	pass	backward	8	Literal	88	283	0	0.0
+rsv_a_1000	pass	forward	0	Pass	1	0	106482686	20.83141
+rsv_a_1000	pass	forward	0	Events	1719	723480	0	0.0
+rsv_a_1000	pass	forward	0	Boundaries	1719	3438	2187752	0.42799
+rsv_a_1000	pass	forward	0	Sweep	1719	54644	4370619	0.85503
+rsv_a_1000	pass	forward	0	Endpoints	1719	68454	0	0.0
+rsv_a_1000	pass	forward	0	Grouped	1719	5106	0	0.0
+rsv_a_1000	pass	forward	0	Setup	1719	3438	1440849	0.28188
+rsv_a_1000	pass	forward	0	LogTables	1719	3438	5409483	1.05827
+rsv_a_1000	pass	forward	0	Defaults	1719	6876	1675203	0.32772
+rsv_a_1000	pass	forward	0	Groups	1719	1719	1268218	0.2481
+rsv_a_1000	pass	forward	0	Specs	1719	5106	0	0.0
+rsv_a_1000	pass	forward	0	Evaluate	5106	20424	4138433	0.80961
+rsv_a_1000	pass	forward	0	Retain	5106	5106	1510457	0.29549
+rsv_a_1000	pass	forward	0	Empty	67	0	0	0.0
+rsv_a_1000	pass	forward	0	Singleton	1131	1131	0	0.0
+rsv_a_1000	pass	forward	0	Multiple	3908	496295	0	0.0
+rsv_a_1000	pass	forward	0	Kept	1687	4562	0	0.0
+rsv_a_1000	pass	forward	0	Folded	3419	9267	0	0.0
+rsv_a_1000	pass	forward	0	Counts	5106	11076	14606742	2.85754
+rsv_a_1000	pass	forward	0	Index	1719	1687	338247	0.06617
+rsv_a_1000	pass	forward	0	Explicit	1719	231198	54634654	10.68828
+rsv_a_1000	pass	forward	0	Finish	1719	56187	1112734	0.21769
+rsv_a_1000	pass	forward	0	Propagate	3438	302815	28065853	5.49058
+rsv_a_1000	pass	forward	0	PathNodes	7742	139567	0	0.0
+rsv_a_1000	pass	forward	0	Fragments	5368	30059	0	0.0
+rsv_a_1000	pass	forward	0	Literal	5368	29035	0	0.0
+rsv_a_1000	pass	forward	1	Product	2	2	4009	0.00078
+rsv_a_1000	pass	forward	1	Candidates	2	2	2663	0.00052
+rsv_a_1000	pass	forward	1	Sort	2	2	6114	0.0012
+rsv_a_1000	pass	forward	1	Labels	2	109	8921	0.00175
+rsv_a_1000	pass	forward	1	References	2	109	2025	0.0004
+rsv_a_1000	pass	forward	1	Events	2	111	0	0.0
+rsv_a_1000	pass	forward	1	Layout	2	2	3134	0.00061
+rsv_a_1000	pass	forward	1	Enumerate	2	2	262	5e-05
+rsv_a_1000	pass	forward	1	Boundaries	2	4	3394	0.00066
+rsv_a_1000	pass	forward	1	Sweep	2	44	13736	0.00269
+rsv_a_1000	pass	forward	1	Endpoints	2	64	0	0.0
+rsv_a_1000	pass	forward	1	Grouped	2	22	0	0.0
+rsv_a_1000	pass	forward	1	Setup	2	2	2443	0.00048
+rsv_a_1000	pass	forward	1	LogTables	2	2	4169	0.00082
+rsv_a_1000	pass	forward	1	Defaults	2	8	4011	0.00078
+rsv_a_1000	pass	forward	1	Groups	2	2	4845	0.00095
+rsv_a_1000	pass	forward	1	Specs	2	22	0	0.0
+rsv_a_1000	pass	forward	1	Evaluate	22	88	13311	0.0026
+rsv_a_1000	pass	forward	1	Retain	22	22	7662	0.0015
+rsv_a_1000	pass	forward	1	Singleton	7	7	0	0.0
+rsv_a_1000	pass	forward	1	Multiple	15	650	0	0.0
+rsv_a_1000	pass	forward	1	Kept	19	50	0	0.0
+rsv_a_1000	pass	forward	1	Folded	3	10	0	0.0
+rsv_a_1000	pass	forward	1	Counts	22	28	15444	0.00302
+rsv_a_1000	pass	forward	1	Index	2	19	2326	0.00046
+rsv_a_1000	pass	forward	1	Explicit	2	109	22290	0.00436
+rsv_a_1000	pass	forward	1	Finish	2	109	1349	0.00026
+rsv_a_1000	pass	forward	1	PathNodes	23	23	0	0.0
+rsv_a_1000	pass	forward	1	Fragments	22	28	0	0.0
+rsv_a_1000	pass	forward	1	Literal	22	146	0	0.0
+rsv_a_1000	pass	forward	4	Product	36	191	14598	0.00286
+rsv_a_1000	pass	forward	4	Candidates	36	191	237070	0.04638
+rsv_a_1000	pass	forward	4	Sort	36	36	366981	0.07179
+rsv_a_1000	pass	forward	4	Labels	36	8212	163512	0.03199
+rsv_a_1000	pass	forward	4	References	36	43280	571600	0.11182
+rsv_a_1000	pass	forward	4	Events	36	15317	0	0.0
+rsv_a_1000	pass	forward	4	Layout	36	191	82108	0.01606
+rsv_a_1000	pass	forward	4	Enumerate	36	36	2505	0.00049
+rsv_a_1000	pass	forward	4	Boundaries	36	191	76302	0.01493
+rsv_a_1000	pass	forward	4	Sweep	36	1782	213261	0.04172
+rsv_a_1000	pass	forward	4	Endpoints	36	2160	0	0.0
+rsv_a_1000	pass	forward	4	Grouped	36	324	0	0.0
+rsv_a_1000	pass	forward	4	Setup	36	191	23759	0.00465
+rsv_a_1000	pass	forward	4	LogTables	36	191	207528	0.0406
+rsv_a_1000	pass	forward	4	Defaults	36	144	50029	0.00979
+rsv_a_1000	pass	forward	4	Groups	36	36	72392	0.01416
+rsv_a_1000	pass	forward	4	Specs	36	330	0	0.0
+rsv_a_1000	pass	forward	4	Evaluate	330	1320	247613	0.04844
+rsv_a_1000	pass	forward	4	Retain	330	330	109687	0.02146
+rsv_a_1000	pass	forward	4	Empty	10	0	0	0.0
+rsv_a_1000	pass	forward	4	Singleton	64	64	0	0.0
+rsv_a_1000	pass	forward	4	Multiple	256	45505	0	0.0
+rsv_a_1000	pass	forward	4	Kept	302	850	0	0.0
+rsv_a_1000	pass	forward	4	Folded	28	50	0	0.0
+rsv_a_1000	pass	forward	4	Counts	330	589	1117681	0.21865
+rsv_a_1000	pass	forward	4	Index	36	302	28954	0.00566
+rsv_a_1000	pass	forward	4	Explicit	36	8212	2855396	0.55861
+rsv_a_1000	pass	forward	4	Finish	36	6844	30752	0.00602
+rsv_a_1000	pass	forward	4	PathNodes	339	5779	0	0.0
+rsv_a_1000	pass	forward	4	Fragments	330	2262	0	0.0
+rsv_a_1000	pass	forward	4	Literal	330	753	0	0.0
+rsv_a_1000	pass	forward	2	Product	1453	2906	527251	0.10315
+rsv_a_1000	pass	forward	2	Candidates	1453	2906	9671546	1.89206
+rsv_a_1000	pass	forward	2	Sort	1453	1453	10827186	2.11814
+rsv_a_1000	pass	forward	2	Labels	1453	306504	6416777	1.25533
+rsv_a_1000	pass	forward	2	References	1453	613008	5911588	1.1565
+rsv_a_1000	pass	forward	2	Events	1453	680848	0	0.0
+rsv_a_1000	pass	forward	2	Layout	1453	2906	2262223	0.44256
+rsv_a_1000	pass	forward	2	Enumerate	1453	1453	95904	0.01876
+rsv_a_1000	pass	forward	2	Boundaries	1453	4359	2165337	0.42361
+rsv_a_1000	pass	forward	2	Sweep	1453	56010	6320689	1.23653
+rsv_a_1000	pass	forward	2	Endpoints	1453	68292	0	0.0
+rsv_a_1000	pass	forward	2	Grouped	1453	9608	0	0.0
+rsv_a_1000	pass	forward	2	Setup	1453	2906	903431	0.17674
+rsv_a_1000	pass	forward	2	LogTables	1453	2906	3836186	0.75048
+rsv_a_1000	pass	forward	2	Defaults	1453	5812	1409780	0.2758
+rsv_a_1000	pass	forward	2	Groups	1453	1453	1966143	0.38464
+rsv_a_1000	pass	forward	2	Specs	1453	9623	0	0.0
+rsv_a_1000	pass	forward	2	Evaluate	9623	38492	7116079	1.39213
+rsv_a_1000	pass	forward	2	Retain	9623	9623	2690294	0.52631
+rsv_a_1000	pass	forward	2	Empty	257	0	0	0.0
+rsv_a_1000	pass	forward	2	Singleton	2101	2101	0	0.0
+rsv_a_1000	pass	forward	2	Multiple	7265	968073	0	0.0
+rsv_a_1000	pass	forward	2	Kept	5531	14787	0	0.0
+rsv_a_1000	pass	forward	2	Folded	4092	10998	0	0.0
+rsv_a_1000	pass	forward	2	Counts	9623	19292	26439275	5.17236
+rsv_a_1000	pass	forward	2	Index	1453	5530	730968	0.143
+rsv_a_1000	pass	forward	2	Explicit	1453	306504	72865644	14.25484
+rsv_a_1000	pass	forward	2	Finish	1453	136563	1194012	0.23359
+rsv_a_1000	pass	forward	2	PathNodes	9966	181024	0	0.0
+rsv_a_1000	pass	forward	2	Fragments	9623	54849	0	0.0
+rsv_a_1000	pass	forward	2	Literal	9623	34924	0	0.0
+rsv_a_1000	pass	forward	3	Product	264	792	100268	0.01962
+rsv_a_1000	pass	forward	3	Candidates	264	792	1722964	0.33707
+rsv_a_1000	pass	forward	3	Sort	264	264	2260012	0.44213
+rsv_a_1000	pass	forward	3	Labels	264	57159	1230169	0.24066
+rsv_a_1000	pass	forward	3	References	264	171477	2104933	0.41179
+rsv_a_1000	pass	forward	3	Events	264	120274	0	0.0
+rsv_a_1000	pass	forward	3	Layout	264	792	520895	0.1019
+rsv_a_1000	pass	forward	3	Enumerate	264	264	17390	0.0034
+rsv_a_1000	pass	forward	3	Boundaries	264	1056	500138	0.09784
+rsv_a_1000	pass	forward	3	Sweep	264	12777	1467861	0.28716
+rsv_a_1000	pass	forward	3	Endpoints	264	15156	0	0.0
+rsv_a_1000	pass	forward	3	Grouped	264	2130	0	0.0
+rsv_a_1000	pass	forward	3	Setup	264	792	169500	0.03316
+rsv_a_1000	pass	forward	3	LogTables	264	792	888268	0.17377
+rsv_a_1000	pass	forward	3	Defaults	264	1056	293425	0.0574
+rsv_a_1000	pass	forward	3	Groups	264	264	430035	0.08413
+rsv_a_1000	pass	forward	3	Specs	264	2145	0	0.0
+rsv_a_1000	pass	forward	3	Evaluate	2145	8580	1703026	0.33317
+rsv_a_1000	pass	forward	3	Retain	2145	2145	610639	0.11946
+rsv_a_1000	pass	forward	3	Empty	59	0	0	0.0
+rsv_a_1000	pass	forward	3	Singleton	446	446	0	0.0
+rsv_a_1000	pass	forward	3	Multiple	1640	190959	0	0.0
+rsv_a_1000	pass	forward	3	Kept	1142	2919	0	0.0
+rsv_a_1000	pass	forward	3	Folded	1003	2716	0	0.0
+rsv_a_1000	pass	forward	3	Counts	2145	4530	5524606	1.08079
+rsv_a_1000	pass	forward	3	Index	264	1142	144970	0.02836
+rsv_a_1000	pass	forward	3	Explicit	264	57159	15747323	3.08068
+rsv_a_1000	pass	forward	3	Finish	264	14286	223854	0.04379
+rsv_a_1000	pass	forward	3	PathNodes	2211	38214	0	0.0
+rsv_a_1000	pass	forward	3	Fragments	2145	11586	0	0.0
+rsv_a_1000	pass	forward	3	Literal	2145	6783	0	0.0
+rsv_a_1000	pass	forward	8	Product	6	60	2766	0.00054
+rsv_a_1000	pass	forward	8	Candidates	6	60	31180	0.0061
+rsv_a_1000	pass	forward	8	Sort	6	6	62806	0.01229
+rsv_a_1000	pass	forward	8	Labels	6	1354	34855	0.00682
+rsv_a_1000	pass	forward	8	References	6	11867	167961	0.03286
+rsv_a_1000	pass	forward	8	Events	6	2301	0	0.0
+rsv_a_1000	pass	forward	8	Layout	6	60	23144	0.00453
+rsv_a_1000	pass	forward	8	Enumerate	6	6	407	8e-05
+rsv_a_1000	pass	forward	8	Boundaries	6	60	22010	0.00431
+rsv_a_1000	pass	forward	8	Sweep	6	626	85717	0.01677
+rsv_a_1000	pass	forward	8	Endpoints	6	700	0	0.0
+rsv_a_1000	pass	forward	8	Grouped	6	116	0	0.0
+rsv_a_1000	pass	forward	8	Setup	6	60	4218	0.00083
+rsv_a_1000	pass	forward	8	LogTables	6	60	57493	0.01125
+rsv_a_1000	pass	forward	8	Defaults	6	24	10275	0.00201
+rsv_a_1000	pass	forward	8	Groups	6	6	19051	0.00373
+rsv_a_1000	pass	forward	8	Specs	6	117	0	0.0
+rsv_a_1000	pass	forward	8	Evaluate	117	468	94002	0.01839
+rsv_a_1000	pass	forward	8	Retain	117	117	37688	0.00737
+rsv_a_1000	pass	forward	8	Empty	3	0	0	0.0
+rsv_a_1000	pass	forward	8	Singleton	24	24	0	0.0
+rsv_a_1000	pass	forward	8	Multiple	90	7179	0	0.0
+rsv_a_1000	pass	forward	8	Kept	102	286	0	0.0
+rsv_a_1000	pass	forward	8	Folded	15	31	0	0.0
+rsv_a_1000	pass	forward	8	Counts	117	202	304550	0.05958
+rsv_a_1000	pass	forward	8	Index	6	102	5286	0.00103
+rsv_a_1000	pass	forward	8	Explicit	6	1354	638718	0.12495
+rsv_a_1000	pass	forward	8	Finish	6	1212	5621	0.0011
+rsv_a_1000	pass	forward	8	PathNodes	120	2505	0	0.0
+rsv_a_1000	pass	forward	8	Fragments	117	538	0	0.0
+rsv_a_1000	pass	forward	8	Literal	117	424	0	0.0
