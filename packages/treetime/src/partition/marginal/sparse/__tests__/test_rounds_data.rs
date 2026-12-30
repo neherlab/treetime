@@ -726,7 +726,71 @@ mod tests {
           bytes.to_f64_exact() / 1048576.0
         );
       }
+      if merge {
+        approximate_merge_census(&refined)?;
+      }
     }
+    Ok(())
+  }
+
+  fn approximate_merge_census(refined: &Refined) -> Result<(), Report> {
+    let graph = &refined.graph;
+    let same_bits = |a: &[f64], b: &[f64]| izip!(a, b).all(|(x, y)| x.to_bits() == y.to_bits());
+    let mut census: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    for part in &refined.partitions {
+      let fold = part.partition.fold;
+      for edge in graph.get_edges() {
+        let (parent, _) = graph.edge_endpoints(edge.key())?;
+        let child_no_data = &part.edges.backward[&edge.key()].child_no_data;
+        let parent_no_data = &part.node_states[&parent].no_data;
+        let message = &part.edges.forward[&edge.key()].msg_to_child;
+        let default = &message.shared.default;
+        for table in message.shared.ranged.tables() {
+          let rows = || {
+            table
+              .profiles
+              .iter()
+              .filter_map(|profile| default.get(profile.state).map(|base| (profile, base)))
+          };
+          let class = if !contained(&table.ranges, child_no_data) {
+            "observed"
+          } else if contained(&table.ranges, parent_no_data) {
+            if rows().all(|(profile, base)| fold.is_close(&profile.dis, &base.dis)) {
+              "inherited, within tolerance of the default"
+            } else {
+              "inherited, other"
+            }
+          } else if rows().all(|(profile, base)| same_bits(&profile.dis, &base.dis)) {
+            "newly missing, already merged"
+          } else {
+            let explicit = table
+              .ranges
+              .iter()
+              .any(|&(start, end)| message.variable.keys().any(|&pos| start <= pos && pos < end));
+            match (
+              rows().all(|(profile, base)| fold.is_close(&profile.dis, &base.dis)),
+              rows().all(|(profile, base)| profile.count == 0 || fold.is_close(&profile.dis, &base.dis)),
+              explicit,
+            ) {
+              (true, _, false) => "newly missing, within tolerance on all rows",
+              (true, _, true) => "newly missing, within tolerance on all rows, with an explicit site",
+              (false, true, _) => "newly missing, within tolerance on occupied rows only",
+              (false, false, _) => "newly missing, outside tolerance",
+            }
+          };
+          let entry = census.entry(class).or_default();
+          entry.0 += 1;
+          entry.1 += table.ranges.len();
+        }
+      }
+    }
+    for (class, (tables, intervals)) in census {
+      eprintln!("approximate merging, {class}: {tables} tables, {intervals} intervals");
+    }
+    eprintln!(
+      "bytes per table besides its intervals: {}",
+      size_of::<SharedTable>() + 2 * size_of::<usize>()
+    );
     Ok(())
   }
 
