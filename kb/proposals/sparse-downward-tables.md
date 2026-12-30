@@ -60,7 +60,18 @@ At a newly missing site the child's likelihood factor is one. The outside produc
 
 ## Stage 1. Merge exact copies at the boundary
 
-[Implementation issue](../issues/N-sparse-merge-missing-tables.md)
+> [!NOTE]
+> Implemented on 2026-12-30 in `combine_messages`. A forced missing spec whose rows all equal the outgoing default bit for bit joins one missing table per message. `test_merging_missing_tables_changes_no_row_count_or_likelihood` compares the merged and unmerged passes, including an explicit site inside a merged range. `measure_missing_merge_on_data` (one thread, the fitted seed 1 trees) gave these results:
+>
+> | Downward ranged tables | Mpox before | Mpox after | SARS-CoV-2 |
+> | --- | ---: | ---: | ---: |
+> | Into leaves | 27,958 | 4,886 | 3,175, unchanged |
+> | Into internal nodes | 2,459 | 1,222 | 657, unchanged |
+> | Intervals | 95,518 | 66,257 | 7,966, unchanged |
+> | Retained (tables, range index, distinct interval allocations) | 12.0 MiB | 3.9 MiB | 1.4 MiB, unchanged |
+>
+> Likelihoods are unchanged and the first pass took 2.0 and 1.9 s on mpox. Single-thread SPR searches made the same moves with the same final likelihoods: search 112 s against 115 s on mpox and 25 s against 26 s on SARS-CoV-2, within noise. Peak memory stayed at 172 MB on mpox. No SARS-CoV-2 table matches the default on all four rows bit for bit, so any gain there needs stage 2.
+
 
 Implement directly in the ranged output loop of [combine_messages](../../packages/treetime/src/partition/marginal/sparse/message.rs). Enable the accumulator only for a downward product with the excluded child's layout. [msg_to_child](../../packages/treetime/src/partition/marginal/sparse/forward.rs) appends inherited rows later. Do not apply this to ordinary retained groups, log products, or temporary SPR products.
 

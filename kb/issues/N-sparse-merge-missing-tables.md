@@ -1,8 +1,0 @@
-# Merge identical downward tables where missing ranges begin
-
-In [the census](../reports/2026-12-30-spr-stored-groups.md) one mpox node stored 21,916 identical sets of vectors across 115 outgoing messages. [Stage 1](../proposals/sparse-downward-tables.md#stage-1-merge-exact-copies-at-the-boundary) describes how to combine them per edge during output construction in [combine_messages](../../packages/treetime/src/partition/marginal/sparse/message.rs), before explicit candidates are resolved.
-
-Use one accumulator for bit-identical matches to the default and retain distinct exceptions. Only add separate exception merging if residual duplication warrants it. Limit this to forced newly missing ranges and compare every keyed row. Sum counts and combine disjoint intervals. Keep observed groups, explicit entries and original normalizations unchanged. Add a synthetic multifurcation with separate intervals, an observed hole and an explicit site. Verify complete missing coverage, per-position profiles, scores and scalar totals against the unmerged pass.
-
-> [!IMPORTANT]
-> **Investigation required.** The [baseline](../reports/2026-12-30-spr-stored-groups.md#storage-and-pass-timing-after-review) shows all 21,916 matches at node 697 are exact matches to the default. Measure the net cost of exact grouping on the two 500-tip fixtures, including temporary allocations and the range index. Report stored tables, bytes, peak RSS, pass time and SPR time separately. Compare with the original path on one thread. Treat reduced fragmentation as useful independently of search speed. Run the existing dense and SPR oracles.
