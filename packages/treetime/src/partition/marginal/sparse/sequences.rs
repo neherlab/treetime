@@ -14,9 +14,9 @@ pub(crate) fn fitch_sequence(
   schedule: &GraphSchedule<'_>,
   key: GraphNodeKey,
 ) -> Result<Arc<Seq>, Report> {
-  let mut sequence = fitch_path(partition, schedule, key)?.replay(partition.root_sequence.clone());
-  if partition.inheritance.children(schedule, key).next().is_none() {
-    sequence = mark_unknown(sequence, &partition.obs_nodes[&key], &partition.alphabet);
+  let mut sequence = fitch_path(partition, schedule, key)?.replay(partition.root_sequence().clone());
+  if partition.inheritance().children(schedule, key).next().is_none() {
+    sequence = mark_unknown(sequence, &partition.obs_nodes()[&key], &partition.alphabet);
   }
   Ok(Arc::new(sequence))
 }
@@ -26,7 +26,7 @@ pub(crate) fn fitch_states_through_deletions(
   schedule: &GraphSchedule<'_>,
   key: GraphNodeKey,
 ) -> Result<DeletedStates, Report> {
-  Ok(fitch_path(partition, schedule, key)?.replay_through_deletions(partition.root_sequence.clone()))
+  Ok(fitch_path(partition, schedule, key)?.replay_through_deletions(partition.root_sequence().clone()))
 }
 
 pub(crate) fn likelihood_keys(
@@ -68,13 +68,13 @@ fn fitch_path<'a>(
   schedule: &GraphSchedule<'_>,
   key: GraphNodeKey,
 ) -> Result<EditPath<'a>, Report> {
-  EditPath::new(&partition.inheritance, schedule, key, |child, id| {
-    if !partition.obs_nodes.contains_key(child) {
+  EditPath::new(partition.inheritance(), schedule, key, |child, id| {
+    if !partition.obs_nodes().contains_key(child) {
       return Err(make_internal_report!("Node {child} has no sequence observation"));
     }
     Ok(EdgeEdits::fitch(
       partition
-        .obs_edges
+        .obs_edges()
         .get(id)
         .ok_or_else(|| make_internal_report!("Edge {id} carries sites but has no observation"))?,
       &partition.alphabet,

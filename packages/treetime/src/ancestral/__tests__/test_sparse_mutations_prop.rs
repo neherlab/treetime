@@ -24,7 +24,7 @@ mod tests {
       let graph = nwk_read(input.newick.as_bytes()).unwrap().graph;
       let (_, mut sparse) = run_sparse_marginal_for_input(&input).unwrap();
       if without_edge_fitch_subs {
-        sparse.partition.obs_edges.values_mut().for_each(|edge| edge.set_fitch_subs(vec![]));
+        sparse.partition.obs_edges_mut().values_mut().for_each(|edge| edge.set_fitch_subs(vec![]));
       }
       let options = StreamOptions { include_leaves: false, report_unknown };
       let actual = History::Marginal(&sparse)

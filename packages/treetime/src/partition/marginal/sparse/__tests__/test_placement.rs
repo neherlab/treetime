@@ -155,7 +155,7 @@ mod tests {
           side: FactorSide::Remote {
             key: &key,
             no_data: &back.child_no_data,
-            gaps: &partition.obs_nodes[&s].ranges.gaps,
+            gaps: &partition.obs_nodes()[&s].ranges.gaps,
           },
           length: fx.lengths[&pruned],
         });
@@ -258,7 +258,7 @@ mod tests {
         side: FactorSide::Remote {
           key: &[],
           no_data: &[],
-          gaps: &partition.obs_nodes[&frame_key].ranges.gaps,
+          gaps: &partition.obs_nodes()[&frame_key].ranges.gaps,
         },
         length: half,
       }];
@@ -287,7 +287,7 @@ mod tests {
         side: FactorSide::Remote {
           key: &pruned_key,
           no_data: &pruned_back.child_no_data,
-          gaps: &partition.obs_nodes[&node_of(pruned_name)?].ranges.gaps,
+          gaps: &partition.obs_nodes()[&node_of(pruned_name)?].ranges.gaps,
         },
         length: pendant,
       });
@@ -410,7 +410,7 @@ mod tests {
       let root = fx.graph.root_key()?;
       reference.insert(
         root,
-        fx.recon.partition.root_sequence.iter().copied().collect::<Vec<_>>(),
+        fx.recon.partition.root_sequence().iter().copied().collect::<Vec<_>>(),
       );
       for key in schedule.preorder() {
         for (child, _) in fx.graph.children_keys_of(fx.graph.get_node(*key).unwrap()) {

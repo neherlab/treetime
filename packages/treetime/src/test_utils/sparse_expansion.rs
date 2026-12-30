@@ -29,7 +29,7 @@ pub(crate) fn expanded_dense_inputs(partition: &PartitionMarginalSparse) -> Dens
   DenseInputs {
     min_branch_length: MIN_BRANCH_LENGTH_FRACTION * one_mutation(partition.total_length),
     filter_uninformative_root: true,
-    inheritance: partition.inheritance.clone(),
+    inheritance: partition.inheritance().clone(),
   }
 }
 
@@ -93,7 +93,7 @@ pub(crate) fn expand_sparse_roots(
   let partition = &sparse.partition;
   let schedule = GraphSchedule::new(graph)?;
   let mut roots = NodeMap::new();
-  for root_key in partition.inheritance.roots(&schedule) {
+  for root_key in partition.inheritance().roots(&schedule) {
     let root_sequence = fitch_sequence(partition, &schedule, root_key)?;
     let root = sparse.root_posterior(root_key);
     let mut rows = Array2::zeros((partition.length, partition.alphabet.n_canonical()));
@@ -150,7 +150,7 @@ pub(crate) fn fitch_node_sequences(
     .map(|key| {
       cancel.check()?;
       let sequence = fitch_sequence(partition, schedule, key)?;
-      let obs = &partition.obs_nodes[&key];
+      let obs = &partition.obs_nodes()[&key];
       let marked =
         crate::partition::marginal::sparse::reconstruct::mark_unknown((*sequence).clone(), obs, &partition.alphabet);
       debug_assert_eq!(

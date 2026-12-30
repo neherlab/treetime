@@ -47,10 +47,8 @@ pub(crate) fn reroot_sparse(
   {
     derive_root_sequence(partition, changes);
     if let Some(info) = &changes.edge_split {
-      partition.obs_nodes.insert(
-        info.new_node_key,
-        SparseNodeObs::new(&partition.root_sequence, &partition.alphabet),
-      );
+      let root_obs = SparseNodeObs::new(partition.root_sequence(), &partition.alphabet);
+      partition.obs_nodes_mut().insert(info.new_node_key, root_obs);
       node_states.insert(info.new_node_key, SparseNodeState::default());
     }
   }
@@ -104,12 +102,12 @@ fn refresh_internal_obs(
   let mut missing = NodeMap::new();
   for &key in schedule.postorder() {
     let children = partition
-      .inheritance
+      .inheritance()
       .children(schedule, key)
       .map(|(_, child, _)| child)
       .collect_vec();
     if children.is_empty() {
-      missing.insert(key, partition.obs_nodes[&key].ranges.non_char.clone());
+      missing.insert(key, partition.obs_nodes()[&key].ranges.non_char.clone());
       continue;
     }
     let without_data = range_intersection_iter(children.iter().map(|child| &missing[child])).collect_vec();
@@ -117,19 +115,20 @@ fn refresh_internal_obs(
     if !regrouped.contains(&key) {
       continue;
     }
-    let unknown = range_difference(&without_data, &partition.obs_nodes[&key].ranges.gaps);
-    if unknown == partition.obs_nodes[&key].ranges.unknown {
+    let unknown = range_difference(&without_data, &partition.obs_nodes()[&key].ranges.gaps);
+    if unknown == partition.obs_nodes()[&key].ranges.unknown {
       continue;
     }
     let mut sequence = (*fitch_sequence(partition, schedule, key)?).clone();
     for &(start, end) in &unknown {
       sequence[start..end].fill(partition.alphabet.unknown());
     }
+    let composition = Composition::with_seq(&sequence, &partition.alphabet);
     let obs = partition
-      .obs_nodes
+      .obs_nodes_mut()
       .get_mut(key)
       .ok_or_else(|| make_internal_report!("Node {key} has no sequence observation after rerooting"))?;
-    obs.composition = Composition::with_seq(&sequence, &partition.alphabet);
+    obs.composition = composition;
     obs.ranges.set_unknown(unknown);
   }
   Ok(())
@@ -138,12 +137,14 @@ fn refresh_internal_obs(
 fn split_reroot_edge(partition: &mut PartitionMarginalSparse, changes: &RerootResult) -> Result<(), Report> {
   if let Some(info) = &changes.edge_split {
     let old_edge_data = partition
-      .obs_edges
+      .obs_edges_mut()
       .remove(info.old_edge_key)
       .ok_or_else(|| make_internal_report!("Old edge {:?} must exist for split", info.old_edge_key))?;
-    partition.obs_edges.insert(info.child_side_edge_key, old_edge_data);
     partition
-      .obs_edges
+      .obs_edges_mut()
+      .insert(info.child_side_edge_key, old_edge_data);
+    partition
+      .obs_edges_mut()
       .insert(info.parent_side_edge_key, SparseEdgeObs::default());
   }
   Ok(())
@@ -156,7 +157,7 @@ fn invert_edge(
 ) -> Result<(), Report> {
   for SparseReconstruction { partition, .. } in partitions.iter_mut() {
     partition
-      .obs_edges
+      .obs_edges_mut()
       .get_mut(edge_key)
       .ok_or_else(|| make_internal_report!("Edge {edge_key:?} must exist on reroot path"))?
       .invert_fitch_subs();
@@ -177,15 +178,16 @@ fn remove_stem_root(
   info: &StemRemovalInfo,
 ) -> Result<(), Report> {
   let mut stem_edge = partition
-    .obs_edges
+    .obs_edges_mut()
     .remove(info.removed_edge_key)
     .ok_or_else(|| make_internal_report!("Stem edge {:?} must exist for removal", info.removed_edge_key))?;
   stem_edge.invert_fitch_subs();
   for indel in &mut stem_edge.indels {
     indel.invert();
   }
-  apply_edge_to_sequence(&mut partition.root_sequence, &stem_edge, &partition.alphabet);
-  partition.obs_nodes.remove(info.removed_node_key);
+  let alphabet = partition.alphabet.clone();
+  apply_edge_to_sequence(partition.root_sequence_mut(), &stem_edge, &alphabet);
+  partition.obs_nodes_mut().remove(info.removed_node_key);
   node_states.remove(info.removed_node_key);
   Ok(())
 }
@@ -200,23 +202,21 @@ fn remove_trivial_root(
   } in partitions.iter_mut()
   {
     for (edge_key, role) in [(info.parent_edge_key, "Parent"), (info.child_edge_key, "Child")] {
-      if !partition.obs_edges.contains_key(edge_key) {
+      if !partition.obs_edges().contains_key(edge_key) {
         return make_internal_error!("{role} edge {edge_key:?} must exist for merge");
       }
     }
-    partition.obs_nodes.remove(info.removed_node_key);
+    partition.obs_nodes_mut().remove(info.removed_node_key);
     node_states.remove(info.removed_node_key);
   }
   merge_edge_pair(partitions, groups, info)
 }
 
 fn derive_root_sequence(partition: &mut PartitionMarginalSparse, changes: &RerootResult) {
+  let alphabet = partition.alphabet.clone();
   for edge_key in changes.inverted_edge_keys.iter().rev() {
-    apply_edge_to_sequence(
-      &mut partition.root_sequence,
-      &partition.obs_edges[edge_key],
-      &partition.alphabet,
-    );
+    let edge = partition.obs_edges()[edge_key].clone();
+    apply_edge_to_sequence(partition.root_sequence_mut(), &edge, &alphabet);
   }
 }
 
@@ -242,9 +242,9 @@ fn reconcile_node_states(
   node_states: NodeMap<SparseNodeState>,
 ) -> NodeMap<SparseNodeState> {
   let mut node_states = node_states;
-  for key in partition.obs_nodes.keys() {
+  for key in partition.obs_nodes().keys() {
     node_states.entry(key).or_default();
   }
-  node_states.retain(|key, _| partition.obs_nodes.contains_key(key));
+  node_states.retain(|key, _| partition.obs_nodes().contains_key(key));
   node_states
 }

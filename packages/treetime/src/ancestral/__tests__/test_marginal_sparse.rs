@@ -164,7 +164,7 @@ mod tests {
       let node_key = find_node_key_by_name(&graph, &names, name).expect("expected internal node must exist");
       let sequence = &sequences[&node_key];
       let stored_composition = Composition::with_seq(&**sequence, &recon.partition.alphabet);
-      assert_eq!(stored_composition, recon.partition.obs_nodes[&node_key].composition);
+      assert_eq!(stored_composition, recon.partition.obs_nodes()[&node_key].composition);
     }
 
     pretty_assert_ulps_eq!(-56.82091109765779, log_lh, epsilon = 1e-6);

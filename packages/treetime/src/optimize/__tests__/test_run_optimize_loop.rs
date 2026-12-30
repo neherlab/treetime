@@ -37,7 +37,7 @@ mod tests {
     branch_lengths.insert(first_edge_key, Some(0.1));
     sparse_reconstruction_mut(&mut reconstruction)
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .get_mut(first_edge_key)
       .unwrap()
       .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
@@ -237,7 +237,7 @@ mod tests {
     branch_lengths.insert(first_edge_key, Some(0.1));
     sparse_reconstruction_mut(&mut reconstruction)
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .get_mut(first_edge_key)
       .unwrap()
       .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
@@ -383,7 +383,7 @@ mod tests {
     fn manual_indel_count_on_edge(reconstruction: &PartitionSet, edge_key: GraphEdgeKey) -> usize {
       sparse_reconstruction(reconstruction)
         .partition
-        .obs_edges
+        .obs_edges()
         .get(edge_key)
         .map_or(0, |edge| edge.indels.len())
     }

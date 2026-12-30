@@ -4,6 +4,7 @@ use crate::gtr::gtr::GTR;
 use crate::partition::marginal::shared::update::{MarginalBackward, MarginalEdges, MarginalForward, MarginalPasses};
 use crate::partition::marginal::sparse::{backward, forward};
 use crate::partition::optimize::contribution::OptimizationContribution;
+use crate::partition::storage::composition_index::{CompositionIndex, topology_fingerprint};
 use crate::partition::storage::sparse::{
   SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
 };
@@ -11,12 +12,15 @@ use crate::seq::mutation::{Mutation, MutationTrack, Sub, combine_edge_mutations}
 use crate::{make_error, make_internal_report};
 use eyre::Report;
 use itertools::izip;
+use parking_lot::RwLock;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::reroot::EdgeMergeInfo;
+use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::Inheritance;
 use treetime_primitives::Seq;
 use treetime_utils::interval::range_union::range_union;
@@ -62,22 +66,146 @@ impl Default for FoldTolerance {
   }
 }
 
+#[derive(Default)]
+struct CompositionCache(RwLock<Option<Arc<CompositionIndex>>>);
+
+impl CompositionCache {
+  fn clear(&mut self) {
+    *self.0.get_mut() = None;
+  }
+
+  fn get_matching(&self, fingerprint: u64) -> Option<Arc<CompositionIndex>> {
+    let guard = self.0.read();
+    guard
+      .as_ref()
+      .filter(|index| index.topology_fingerprint() == fingerprint)
+      .map(Arc::clone)
+  }
+
+  fn set(&self, index: Arc<CompositionIndex>) {
+    *self.0.write() = Some(index);
+  }
+}
+
+impl Clone for CompositionCache {
+  fn clone(&self) -> Self {
+    Self(RwLock::new(self.0.read().as_ref().map(Arc::clone)))
+  }
+}
+
+impl std::fmt::Debug for CompositionCache {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("CompositionCache")
+      .field("cached", &self.0.read().is_some())
+      .finish()
+  }
+}
+
 #[derive(Clone, Debug)]
+#[expect(
+  clippy::partial_pub_fields,
+  reason = "sequence history fields are encapsulated so mutations invalidate the cached composition index"
+)]
 pub struct PartitionMarginalSparse {
   pub alphabet: Alphabet,
   pub length: usize,
   pub total_length: usize,
-  pub root_sequence: Seq,
-  pub obs_nodes: NodeMap<SparseNodeObs>,
-  pub obs_edges: EdgeMap<SparseEdgeObs>,
-  pub inheritance: Inheritance,
   pub fold: FoldTolerance,
+  root_sequence: Seq,
+  obs_nodes: NodeMap<SparseNodeObs>,
+  obs_edges: EdgeMap<SparseEdgeObs>,
+  inheritance: Inheritance,
+  composition: CompositionCache,
 }
 
 impl PartitionMarginalSparse {
+  pub(crate) fn new(
+    alphabet: Alphabet,
+    length: usize,
+    root_sequence: Seq,
+    obs_nodes: NodeMap<SparseNodeObs>,
+    obs_edges: EdgeMap<SparseEdgeObs>,
+    inheritance: Inheritance,
+  ) -> Self {
+    Self {
+      alphabet,
+      length,
+      total_length: length,
+      fold: FoldTolerance::default(),
+      root_sequence,
+      obs_nodes,
+      obs_edges,
+      inheritance,
+      composition: CompositionCache::default(),
+    }
+  }
+
   #[must_use]
   pub(crate) fn with_total_length(self, total_length: usize) -> Self {
     Self { total_length, ..self }
+  }
+
+  pub(crate) fn root_sequence(&self) -> &Seq {
+    &self.root_sequence
+  }
+
+  pub(crate) fn obs_nodes(&self) -> &NodeMap<SparseNodeObs> {
+    &self.obs_nodes
+  }
+
+  pub(crate) fn obs_edges(&self) -> &EdgeMap<SparseEdgeObs> {
+    &self.obs_edges
+  }
+
+  #[expect(
+    clippy::same_name_method,
+    reason = "inherent accessor matches MarginalPasses::inheritance so callers need not import the trait"
+  )]
+  pub(crate) fn inheritance(&self) -> &Inheritance {
+    &self.inheritance
+  }
+
+  pub(crate) fn invalidate_composition(&mut self) {
+    self.composition.clear();
+  }
+
+  pub(crate) fn root_sequence_mut(&mut self) -> &mut Seq {
+    self.invalidate_composition();
+    &mut self.root_sequence
+  }
+
+  pub(crate) fn obs_nodes_mut(&mut self) -> &mut NodeMap<SparseNodeObs> {
+    self.invalidate_composition();
+    &mut self.obs_nodes
+  }
+
+  pub(crate) fn obs_edges_mut(&mut self) -> &mut EdgeMap<SparseEdgeObs> {
+    self.invalidate_composition();
+    &mut self.obs_edges
+  }
+
+  /// Returns a shared composition index valid for `schedule` (eager `Ancestral` + root `States`/`Reference`),
+  /// rebuilding if absent or if the graph topology fingerprint changed.
+  pub(crate) fn composition_index(&self, schedule: &GraphSchedule<'_>) -> Result<Arc<CompositionIndex>, Report> {
+    let fp = topology_fingerprint(self, schedule);
+    if let Some(cached) = self.composition.get_matching(fp) {
+      return Ok(cached);
+    }
+    let built = Arc::new(CompositionIndex::new_ancestral(self, schedule)?);
+    self.composition.set(Arc::clone(&built));
+    Ok(built)
+  }
+
+  /// Upgrades the cached composition index when a nonroot `States` or `Reference` query arrives without a
+  /// `GraphSchedule`.
+  pub(crate) fn cache_composition_index(&self, index: Arc<CompositionIndex>) {
+    self.composition.set(index);
+  }
+
+  /// Drops any stale index and eagerly builds a fresh composition index for `schedule`.
+  pub(crate) fn rebuild_composition(&mut self, schedule: &GraphSchedule<'_>) -> Result<Arc<CompositionIndex>, Report> {
+    self.invalidate_composition();
+    self.composition_index(schedule)
   }
 
   pub(crate) fn edge_subs(&self, estimates: &EdgeMap<Vec<Sub>>, edge_key: GraphEdgeKey) -> Result<Vec<Sub>, Report> {
@@ -133,6 +261,7 @@ impl PartitionMarginalSparse {
   }
 
   pub(crate) fn reconcile_topology(&mut self, graph: &Graph, merges: &[EdgeMergeInfo]) -> Result<(), Report> {
+    self.invalidate_composition();
     let merged_from: EdgeMap<GraphNodeKey> = merges
       .iter()
       .map(|merge| (merge.merged_edge_key, merge.removed_node_key))

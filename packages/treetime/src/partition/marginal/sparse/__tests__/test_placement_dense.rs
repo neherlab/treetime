@@ -423,7 +423,7 @@ mod tests {
       .ok_or_else(|| eyre::eyre!("no edge"))?
       .key();
     for part in &messages {
-      assert!(part.partition.obs_edges.iter().any(|(_, obs)| !obs.indels.is_empty()));
+      assert!(part.partition.obs_edges().iter().any(|(_, obs)| !obs.indels.is_empty()));
       take_saturated_sites();
       run.placements(std::slice::from_ref(part), pruned)?.scores(1)?;
       assert!(take_saturated_sites() > 0, "no clipped site in partition");
@@ -1389,12 +1389,12 @@ mod tests {
     for (index, (moved, fresh)) in izip!(in_place, rebuilt).enumerate() {
       let partition = &moved.partition;
       for &node in schedule.preorder() {
-        let obs = &partition.obs_nodes[&node];
-        if obs.ranges.unknown != fresh.partition.obs_nodes[&node].ranges.unknown {
+        let obs = &partition.obs_nodes()[&node];
+        if obs.ranges.unknown != fresh.partition.obs_nodes()[&node].ranges.unknown {
           return Err(eyre::eyre!(
             "partition {index}, node {node}: unknown {:?}, rebuilt {:?}",
             obs.ranges.unknown,
-            fresh.partition.obs_nodes[&node].ranges.unknown
+            fresh.partition.obs_nodes()[&node].ranges.unknown
           ));
         }
         if graph
@@ -1423,7 +1423,7 @@ mod tests {
           }
         }
         if let Some((_, edge)) = graph.node_parent(node)?
-          && let Some(edge_obs) = partition.obs_edges.get(edge)
+          && let Some(edge_obs) = partition.obs_edges().get(edge)
         {
           let positions = edge_obs
             .fitch_subs()
@@ -1461,9 +1461,9 @@ mod tests {
       let [at_vertex, at_child, at_subtree] =
         [vertex, target_child, subtree].map(|node| fitch_sequence(partition, &schedule, node));
       let (at_vertex, at_child, at_subtree) = (at_vertex?, at_child?, at_subtree?);
-      let unknown = &partition.obs_nodes[&subtree].ranges.unknown;
+      let unknown = &partition.obs_nodes()[&subtree].ranges.unknown;
       if let Some((_, upper)) = graph.node_parent(vertex)?
-        && let Some(sub) = partition.obs_edges.get(upper).and_then(|obs| {
+        && let Some(sub) = partition.obs_edges().get(upper).and_then(|obs| {
           obs
             .fitch_subs()
             .iter()

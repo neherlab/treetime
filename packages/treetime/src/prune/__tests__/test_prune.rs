@@ -2,7 +2,7 @@
 pub(super) mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
-  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
+  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs};
   use crate::prune::prune::prune_nodes;
   use crate::seq::mutation::Sub;
@@ -547,13 +547,13 @@ pub(super) mod tests {
     pub(crate) fn populate_test_nodes(partition: &mut PartitionMarginalSparse, graph: &Graph) {
       let alphabet = partition.alphabet.clone();
       let ref_seq: treetime_primitives::Seq = std::iter::repeat_with(|| c(b'A')).take(partition.length).collect();
-      if partition.root_sequence.is_empty() {
-        partition.root_sequence = ref_seq;
+      if partition.root_sequence().is_empty() {
+        *partition.root_sequence_mut() = ref_seq;
       }
       for node in graph.get_nodes() {
         let key = node.key();
         partition
-          .obs_nodes
+          .obs_nodes_mut()
           .entry(key)
           .or_insert_with(|| SparseNodeObs::empty(&alphabet));
       }
@@ -572,16 +572,7 @@ pub(super) mod tests {
       let partitions = if edge_mutations.is_empty() {
         vec![]
       } else {
-        let mut partition = PartitionMarginalSparse {
-          fold: FoldTolerance::default(),
-          alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
-          length: 100,
-          total_length: 100,
-          root_sequence: seq![],
-          obs_nodes: keymap! {},
-          obs_edges: keymap! {},
-          inheritance: Inheritance::ALL,
-        };
+        let mut partition = PartitionMarginalSparse::new(Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?, 100, seq![], keymap! {}, keymap! {}, Inheritance::ALL);
 
         populate_test_nodes(&mut partition, &graph);
 
@@ -589,7 +580,7 @@ pub(super) mod tests {
           if let Some(edge) = graph.get_edges().collect::<Vec<_>>().get(*edge_index) {
             let edge_key = edge.key();
             if let Some(num_muts) = num_muts {
-              partition.obs_edges.insert(
+              partition.obs_edges_mut().insert(
                 edge_key,
                 fitch_edge_obs(
                   (0..*num_muts)
@@ -620,16 +611,7 @@ pub(super) mod tests {
       let partitions = if edge_mutations.is_empty() {
         vec![]
       } else {
-        let mut partition = PartitionMarginalSparse {
-          fold: FoldTolerance::default(),
-          alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
-          length: 100,
-          total_length: 100,
-          root_sequence: seq![],
-          obs_nodes: keymap! {},
-          obs_edges: keymap! {},
-          inheritance: Inheritance::ALL,
-        };
+        let mut partition = PartitionMarginalSparse::new(Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?, 100, seq![], keymap! {}, keymap! {}, Inheritance::ALL);
 
         populate_test_nodes(&mut partition, &graph);
 
@@ -637,13 +619,13 @@ pub(super) mod tests {
           if let Some(edge_key) = find_edge_key(&graph, &names, source_name, target_name) {
             match num_muts {
               Some(n) => {
-                partition.obs_edges.insert(
+                partition.obs_edges_mut().insert(
                   edge_key,
                   fitch_edge_obs((0..*n).map(|i| Sub::new(c(b'A'), i, c(b'T')).unwrap()).collect_vec()),
                 );
               },
               None => {
-                partition.obs_edges.insert(edge_key, SparseEdgeObs::default());
+                partition.obs_edges_mut().insert(edge_key, SparseEdgeObs::default());
               },
             }
           }

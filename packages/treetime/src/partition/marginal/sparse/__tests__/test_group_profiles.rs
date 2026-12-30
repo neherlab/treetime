@@ -244,17 +244,17 @@ mod tests {
     let estimates = sparse.edges.estimates.clone();
     let lengths = branch_lengths_or_zero(&parsed.branch_lengths);
     let counts = sparse.transition_counts(graph, &lengths)?;
-    let a = sparse.partition.root_sequence[0];
+    let a = sparse.partition.root_sequence()[0];
     let c = Seq::try_from_str("C")?[0];
-    sparse.partition.root_sequence[0] = c;
+    sparse.partition.root_sequence_mut()[0] = c;
     sparse
       .partition
-      .obs_nodes
+      .obs_nodes_mut()
       .get_mut(root)
       .unwrap()
       .composition
       .add_sub(&Sub::new(a, 0_usize, c)?);
-    for edge in sparse.partition.obs_edges.values_mut() {
+    for edge in sparse.partition.obs_edges_mut().values_mut() {
       edge.set_fitch_subs(vec![Sub::new(c, 0_usize, a)?]);
     }
     let (updated, actual) = sparse.marginal_update(graph, &lengths, &NoopCancel)?;
@@ -580,7 +580,7 @@ mod tests {
         visit_edge_profiles(
           backward,
           forward,
-          &sparse.partition.obs_edges[&key],
+          &sparse.partition.obs_edges()[&key],
           sparse.gtr.pi(),
           |pair| {
             *pairs

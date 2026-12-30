@@ -82,12 +82,12 @@ mod tests {
       .map(|e| e.key())
       .expect("AB->A edge not found");
 
-    let orig_subs: Vec<String> = recon.partition.obs_edges[&edge_ab_a_key]
+    let orig_subs: Vec<String> = recon.partition.obs_edges()[&edge_ab_a_key]
       .fitch_subs()
       .iter()
       .map(|s| s.to_string())
       .collect();
-    let orig_indels: Vec<String> = recon.partition.obs_edges[&edge_ab_a_key]
+    let orig_indels: Vec<String> = recon.partition.obs_edges()[&edge_ab_a_key]
       .indels
       .iter()
       .map(|i| i.to_string())
@@ -99,12 +99,12 @@ mod tests {
       .map(|e| e.key())
       .expect("root->AB edge not found");
 
-    let orig_root_ab_subs: Vec<String> = recon.partition.obs_edges[&edge_root_ab_key]
+    let orig_root_ab_subs: Vec<String> = recon.partition.obs_edges()[&edge_root_ab_key]
       .fitch_subs()
       .iter()
       .map(|s| s.to_string())
       .collect();
-    let orig_root_ab_indels: Vec<String> = recon.partition.obs_edges[&edge_root_ab_key]
+    let orig_root_ab_indels: Vec<String> = recon.partition.obs_edges()[&edge_root_ab_key]
       .indels
       .iter()
       .map(|i| i.to_string())
@@ -134,13 +134,13 @@ mod tests {
     let recon = reroot_sparse(vec![recon], &graph, &changes)?.remove(0);
 
     let expected_root_seq = "ACATCCCTGTA--G--";
-    let actual_root_seq = recon.partition.root_sequence.as_str();
+    let actual_root_seq = recon.partition.root_sequence().as_str();
     assert_eq!(
       expected_root_seq, actual_root_seq,
       "root_sequence after reroot should equal AB's sequence"
     );
 
-    let child_edge = &recon.partition.obs_edges[&child_side_key];
+    let child_edge = &recon.partition.obs_edges()[&child_side_key];
     let child_subs: Vec<String> = child_edge.fitch_subs().iter().map(|s| s.to_string()).collect();
     let child_indels: Vec<String> = child_edge.indels.iter().map(|i| i.to_string()).collect();
     assert_eq!(
@@ -152,14 +152,14 @@ mod tests {
       "child-side edge indels should equal original AB->A indels"
     );
 
-    let parent_edge = &recon.partition.obs_edges[&parent_side_key];
+    let parent_edge = &recon.partition.obs_edges()[&parent_side_key];
     assert!(
       parent_edge.fitch_subs().is_empty(),
       "parent-side edge should have no subs"
     );
     assert!(parent_edge.indels.is_empty(), "parent-side edge should have no indels");
 
-    let inv_edge = &recon.partition.obs_edges[&edge_root_ab_key];
+    let inv_edge = &recon.partition.obs_edges()[&edge_root_ab_key];
     let inv_subs: Vec<String> = inv_edge.fitch_subs().iter().map(|s| s.to_string()).collect();
     let inv_indels: Vec<String> = inv_edge.indels.iter().map(|i| i.to_string()).collect();
     assert_eq!(
@@ -176,7 +176,7 @@ mod tests {
     assert_eq!(vec_of_owned!["G4T", "A7C"], orig_root_ab_subs);
     assert_eq!(vec_of_owned!["11--13: TT -> --"], orig_root_ab_indels);
 
-    let root_node = &recon.partition.obs_nodes[&new_root_key];
+    let root_node = &recon.partition.obs_nodes()[&new_root_key];
     let mut expected_comp = Composition::new(&NUC_ALPHABET);
     for (c, count) in [(b'-', 4), (b'A', 3), (b'C', 4), (b'G', 2), (b'T', 3)] {
       expected_comp.adjust_count(AsciiChar::from_byte_unchecked(c), count);
@@ -206,8 +206,8 @@ mod tests {
       "effective length should exclude union of parent+child non_char positions"
     );
 
-    let child_node = &recon.partition.obs_nodes[&a_key];
-    let child_edge = &recon.partition.obs_edges[&child_side_key];
+    let child_node = &recon.partition.obs_nodes()[&a_key];
+    let child_edge = &recon.partition.obs_edges()[&child_side_key];
 
     let mut derived = root_node.composition.clone();
     for sub in child_edge.fitch_subs() {
@@ -286,7 +286,7 @@ mod tests {
       .map(|e| e.key())
       .expect("root->CD edge not found");
 
-    let orig_root_cd_subs: Vec<String> = recon.partition.obs_edges[&edge_root_cd_key]
+    let orig_root_cd_subs: Vec<String> = recon.partition.obs_edges()[&edge_root_cd_key]
       .fitch_subs()
       .iter()
       .map(|s| s.to_string())
@@ -298,7 +298,7 @@ mod tests {
         .find(|e| e.source() == old_root_key && e.target() == ab_key)
         .map(|e| e.key())
         .expect("root->AB edge not found");
-      recon.partition.obs_edges[&edge_root_ab_key]
+      recon.partition.obs_edges()[&edge_root_ab_key]
         .fitch_subs()
         .iter()
         .map(|s| s.to_string())
@@ -332,22 +332,22 @@ mod tests {
 
     assert_eq!(
       "ACATCCCTGTA--G--",
-      recon.partition.root_sequence.as_str(),
+      recon.partition.root_sequence().as_str(),
       "root_sequence should equal AB's sequence after reroot with merge"
     );
 
     assert!(
-      !recon.partition.obs_nodes.contains_key(old_root_key),
+      !recon.partition.obs_nodes().contains_key(old_root_key),
       "old root node should be removed from partition after trivial root removal"
     );
 
-    let root_node = &recon.partition.obs_nodes[&new_root_key];
+    let root_node = &recon.partition.obs_nodes()[&new_root_key];
     assert_eq!(vec![(11, 13), (14, 16)], root_node.ranges.gaps);
     assert!(root_node.ranges.unknown.is_empty());
     assert_eq!(root_node.ranges.gaps, root_node.ranges.non_char);
 
     let merge_info = changes.edge_merge.as_ref().unwrap();
-    let merged_edge = &recon.partition.obs_edges[&merge_info.merged_edge_key];
+    let merged_edge = &recon.partition.obs_edges()[&merge_info.merged_edge_key];
 
     assert_eq!(vec_of_owned!["G4T", "A7C"], orig_root_ab_subs);
     assert_eq!(vec_of_owned!["A1C", "A3G"], orig_root_cd_subs);

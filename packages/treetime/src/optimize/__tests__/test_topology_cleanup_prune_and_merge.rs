@@ -57,19 +57,19 @@ mod tests {
 
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(ia_key, fitch_edge_obs(vec![sub(b'A', 0, b'T')]));
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(ib_key, fitch_edge_obs(vec![sub(b'A', 0, b'T')]));
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(rc_key, fitch_edge_obs(vec![sub(b'A', 0, b'T')]));
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(rd_key, fitch_edge_obs(vec![sub(b'G', 5, b'C')]));
 
     let reconstruction = PartitionSet::Sparse(vec![partition]);
@@ -115,15 +115,15 @@ mod tests {
     let vc2 = find_edge_key(&graph, &names, "V", "C2").unwrap();
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(uv, fitch_edge_obs(vec![sub(b'A', 0, b'T'), sub(b'C', 5, b'G')]));
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(vc1, fitch_edge_obs(vec![sub(b'T', 0, b'A')]));
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(vc2, fitch_edge_obs(vec![sub(b'T', 0, b'A')]));
 
     let reconstruction = PartitionSet::Sparse(vec![partition]);
@@ -145,14 +145,14 @@ mod tests {
     let p = sparse_reconstruction(&reconstruction);
     let total_subs: usize = graph
       .get_edges()
-      .filter_map(|e| p.partition.obs_edges.get(e.key()))
+      .filter_map(|e| p.partition.obs_edges().get(e.key()))
       .map(|e| e.fitch_subs().len())
       .sum();
     assert_eq!(total_subs, 2, "reaches the parsimony optimum");
 
     let reversion_remains = graph
       .get_edges()
-      .filter_map(|e| p.partition.obs_edges.get(e.key()))
+      .filter_map(|e| p.partition.obs_edges().get(e.key()))
       .any(|e| e.fitch_subs().contains(&sub(b'T', 0, b'A')));
     assert!(!reversion_remains, "reversion must be removed");
 
@@ -179,19 +179,19 @@ mod tests {
 
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(ia_key, fitch_edge_obs(vec![sub(b'A', 0, b'T')]));
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(ib_key, fitch_edge_obs(vec![sub(b'A', 0, b'T')]));
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(rc_key, fitch_edge_obs(vec![sub(b'A', 0, b'T')]));
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(rd_key, fitch_edge_obs(vec![sub(b'G', 5, b'C')]));
 
     let reconstruction = PartitionSet::Sparse(vec![partition]);
@@ -238,19 +238,19 @@ mod tests {
     let rd_key = find_edge_key(&graph, &names, "root", "D").unwrap();
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(ia_key, fitch_edge_obs(vec![sub(b'A', 0, b'T')]));
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(ib_key, fitch_edge_obs(vec![sub(b'A', 0, b'T')]));
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(rc_key, fitch_edge_obs(vec![sub(b'A', 0, b'T')]));
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(rd_key, fitch_edge_obs(vec![sub(b'G', 5, b'C')]));
 
     let reconstruction = PartitionSet::Sparse(vec![partition]);
@@ -299,15 +299,15 @@ mod tests {
     let vc2 = find_edge_key(&graph, &names, "V", "C2").unwrap();
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(uv, fitch_edge_obs(vec![sub(b'A', 0, b'T'), sub(b'C', 5, b'G')]));
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(vc1, fitch_edge_obs(vec![sub(b'T', 0, b'A')]));
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(vc2, fitch_edge_obs(vec![sub(b'T', 0, b'A')]));
 
     let reconstruction = PartitionSet::Sparse(vec![partition]);
@@ -333,7 +333,7 @@ mod tests {
     let p = sparse_reconstruction(&reconstruction);
     let reversion_remains = graph
       .get_edges()
-      .filter_map(|e| p.partition.obs_edges.get(e.key()))
+      .filter_map(|e| p.partition.obs_edges().get(e.key()))
       .any(|e| e.fitch_subs().contains(&sub(b'T', 0, b'A')));
     assert!(
       reversion_remains,
@@ -358,15 +358,15 @@ mod tests {
     let vc2 = find_edge_key(&graph, &names, "V", "C2").unwrap();
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(uv, fitch_edge_obs(vec![sub(b'A', 0, b'T'), sub(b'C', 5, b'G')]));
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(vc1, fitch_edge_obs(vec![sub(b'T', 0, b'A')]));
     partition
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(vc2, fitch_edge_obs(vec![sub(b'T', 0, b'A')]));
 
     let reconstruction = PartitionSet::Sparse(vec![partition]);
@@ -391,7 +391,7 @@ mod tests {
     let p = sparse_reconstruction(&reconstruction);
     let total_subs: usize = graph
       .get_edges()
-      .filter_map(|e| p.partition.obs_edges.get(e.key()))
+      .filter_map(|e| p.partition.obs_edges().get(e.key()))
       .map(|e| e.fitch_subs().len())
       .sum();
     assert_eq!(total_subs, 4, "mutation content is unchanged");

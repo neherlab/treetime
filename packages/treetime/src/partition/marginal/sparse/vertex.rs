@@ -441,7 +441,7 @@ fn candidate_sites(
     .iter()
     .map(|factor| {
       let subs = match factor.side {
-        FactorSide::Child { edge, .. } | FactorSide::Parent { edge } => partition.obs_edges[&edge].fitch_subs().len(),
+        FactorSide::Child { edge, .. } | FactorSide::Parent { edge } => partition.obs_edges()[&edge].fitch_subs().len(),
         FactorSide::Vertex => 0,
         FactorSide::Remote { key, .. } => key.len(),
       };
@@ -458,7 +458,7 @@ fn candidate_sites(
   for (index, factor) in factors.iter().enumerate() {
     match factor.side {
       FactorSide::Child { edge, .. } => {
-        for mutation in partition.obs_edges[&edge].fitch_subs() {
+        for mutation in partition.obs_edges()[&edge].fitch_subs() {
           events.insert(mutation.pos(), SiteSlot::State, mutation.reff());
           events.insert(mutation.pos(), SiteSlot::Reference(index), mutation.qry());
         }
@@ -471,7 +471,7 @@ fn candidate_sites(
         }
       },
       FactorSide::Parent { edge } => {
-        for mutation in partition.obs_edges[&edge].fitch_subs() {
+        for mutation in partition.obs_edges()[&edge].fitch_subs() {
           events.or_insert(mutation.pos(), SiteSlot::State, mutation.qry());
           events.insert(mutation.pos(), SiteSlot::Reference(index), mutation.reff());
         }
@@ -583,7 +583,7 @@ fn candidate_sites(
   sites.fill_missing_references(|index, pos, state| match factors[index].side {
     FactorSide::Child { child, edge, no_data } => {
       if range_contains(no_data, pos) {
-        if range_contains(&partition.obs_nodes[&child].ranges.gaps, pos) {
+        if range_contains(&partition.obs_nodes()[&child].ranges.gaps, pos) {
           alphabet.gap()
         } else {
           alphabet.unknown()

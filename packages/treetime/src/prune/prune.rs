@@ -86,7 +86,7 @@ pub(crate) fn get_edge_num_muts(
   let mut found_any = false;
 
   for reconstruction in partitions {
-    if let Some(edge) = reconstruction.partition.obs_edges.get(edge_key) {
+    if let Some(edge) = reconstruction.partition.obs_edges().get(edge_key) {
       total_muts += edge.fitch_subs().len();
       found_any = true;
     }

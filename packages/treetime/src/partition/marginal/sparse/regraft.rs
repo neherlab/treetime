@@ -33,6 +33,7 @@ use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
+use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::{AsciiChar, AsciiTable, Seq};
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
@@ -76,7 +77,8 @@ pub(crate) struct MoveBatch {
 impl MoveBatch {
   pub(crate) fn new(mut partitions: Vec<SparseReconstruction>) -> Result<Self, Report> {
     for part in &mut partitions {
-      for (_, obs) in &mut part.partition.obs_edges {
+      part.partition.invalidate_composition();
+      for (_, obs) in part.partition.obs_edges_mut() {
         if !obs.fitch_subs().is_sorted_by_key(Sub::pos) {
           let mut subs = obs.fitch_subs().to_vec();
           subs.sort_by_key(Sub::pos);
@@ -86,7 +88,7 @@ impl MoveBatch {
     }
     let roots = partitions
       .iter()
-      .map(|part| RootCounts::new(&part.partition.root_sequence))
+      .map(|part| RootCounts::new(part.partition.root_sequence()))
       .collect();
     let groups = sparse_alignment_groups(&partitions)?;
     Ok(Self {
@@ -102,22 +104,22 @@ impl MoveBatch {
     if self.rerooted {
       graph.build()?;
     }
-    Ok(
-      self
-        .partitions
-        .into_iter()
-        .map(|part| {
-          let SparseReconstruction {
-            partition,
-            gtr,
-            node_states,
-            layout,
-            ..
-          } = part;
-          SparseReconstruction::seeded(partition, gtr, node_states).keeping_layout(layout)
-        })
-        .collect(),
-    )
+    let schedule = GraphSchedule::new(graph)?;
+    self
+      .partitions
+      .into_iter()
+      .map(|part| {
+        let SparseReconstruction {
+          mut partition,
+          gtr,
+          node_states,
+          layout,
+          ..
+        } = part;
+        drop(partition.rebuild_composition(&schedule)?);
+        Ok(SparseReconstruction::seeded(partition, gtr, node_states).keeping_layout(layout))
+      })
+      .collect()
   }
 
   /// Whether the move applies to the tree as the moves before it left it: both its edges are still there, the target
@@ -210,7 +212,7 @@ impl MoveBatch {
         graph.reparent_edge(target, parent)?;
         lengths.insert(sibling_edge, summed);
         for (part, joined) in izip!(&mut self.partitions, joined) {
-          part.partition.obs_edges.insert(sibling_edge, joined);
+          part.partition.obs_edges_mut().insert(sibling_edge, joined);
         }
         (parent, above)
       },
@@ -218,7 +220,7 @@ impl MoveBatch {
         for (part, roots) in izip!(&mut self.partitions, &mut self.roots) {
           let across = part
             .partition
-            .obs_edges
+            .obs_edges_mut()
             .remove(sibling_edge)
             .ok_or_else(|| make_internal_report!("Edge {sibling_edge} has no observation"))?;
           apply_to_root(&mut part.partition, roots, &across);
@@ -291,7 +293,7 @@ impl MoveBatch {
         &group
           .members(&self.partitions)
           .iter()
-          .map(|part| part.partition.obs_nodes[&sibling].ranges.unknown.as_slice())
+          .map(|part| part.partition.obs_nodes()[&sibling].ranges.unknown.as_slice())
           .collect_vec(),
       )?;
       let composed = compose_path(
@@ -330,7 +332,7 @@ impl MoveBatch {
       for edge in edges {
         let mut runs: Vec<Run> = vec![];
         for (member, &index) in group.partitions.iter().enumerate() {
-          let Some(obs) = self.partitions[index].partition.obs_edges.get(edge) else {
+          let Some(obs) = self.partitions[index].partition.obs_edges().get(edge) else {
             continue;
           };
           for (number, indel) in obs.indels.iter().enumerate() {
@@ -399,7 +401,7 @@ impl MoveBatch {
           sort_indels(&mut indels);
           self.partitions[index]
             .partition
-            .obs_edges
+            .obs_edges_mut()
             .entry(edge)
             .or_default()
             .indels = indels;
@@ -442,7 +444,7 @@ impl Before {
   ) -> Result<Self, Report> {
     let events = event_ranges(partition, changed_edges);
     let subtree_states = owned(partition, &read_states(partition, graph, subtree, &events)?);
-    let subtree_unknown = partition.obs_nodes[&subtree].ranges.unknown.clone();
+    let subtree_unknown = partition.obs_nodes()[&subtree].ranges.unknown.clone();
     let resolved = resolve(partition, graph, target, &subtree_states, &subtree_unknown)?;
     let sibling_reads = match site {
       Site::Binary {
@@ -453,7 +455,7 @@ impl Before {
         let (_, sibling) = graph.edge_endpoints(sibling_edge)?;
         let at = range_intersection(&[
           event_ranges(partition, &[above, sibling_edge]),
-          partition.obs_nodes[&sibling].ranges.unknown.clone(),
+          partition.obs_nodes()[&sibling].ranges.unknown.clone(),
         ]);
         differing(partition, graph, grandparent, sibling, &at)?
       },
@@ -603,13 +605,16 @@ impl Editor<'_> {
     } = *attachment;
     let mut obs = self
       .partition
-      .obs_nodes
+      .obs_nodes()
       .get(target_parent)
       .cloned()
       .ok_or_else(|| make_internal_report!("Node {target_parent} has no observation"))?;
     obs.fitch = FitchSeqDistribution::default();
-    self.partition.obs_nodes.insert(vertex, obs);
-    self.partition.obs_edges.insert(upper, SparseEdgeObs::default());
+    self.partition.obs_nodes_mut().insert(vertex, obs);
+    self
+      .partition
+      .obs_edges_mut()
+      .insert(upper, SparseEdgeObs::default());
     self.resolve_vertex(vertex, upper, target, &before.resolved)?;
     if let Site::Binary { sibling_edge, .. } = site {
       let (_, sibling) = self.graph.edge_endpoints(sibling_edge)?;
@@ -618,7 +623,7 @@ impl Editor<'_> {
 
     // The nodes whose children changed: the vertex, which its parent sees in place of the target child, and the node
     // the subtree left, which stays below a polytomy and is the grandparent below a node with one other child.
-    let mut seeds = vec![(vertex, Some(self.partition.obs_nodes[&target_child].ranges.clone()))];
+    let mut seeds = vec![(vertex, Some(self.partition.obs_nodes()[&target_child].ranges.clone()))];
     match site {
       Site::Binary { grandparent, .. } => seeds.push((grandparent, None)),
       Site::Polytomy => seeds.push((parent, None)),
@@ -647,10 +652,11 @@ impl Editor<'_> {
     )?;
     self.pendant_identities = identities;
     debug_assert_eq!(
-      before.subtree_unknown, self.partition.obs_nodes[&subtree].ranges.unknown,
+      before.subtree_unknown,
+      self.partition.obs_nodes()[&subtree].ranges.unknown,
       "a move does not change the subtree it moves"
     );
-    self.partition.obs_edges.insert(self.pruned, pendant);
+    self.partition.obs_edges_mut().insert(self.pruned, pendant);
     Ok(())
   }
 
@@ -720,11 +726,11 @@ impl Editor<'_> {
         subs.push(Sub::new(r.upper, r.pos, r.shared)?);
       }
     }
-    let edge = self.partition.obs_edges.entry(upper).or_default();
+    let edge = self.partition.obs_edges_mut().entry(upper).or_default();
     edge.set_fitch_subs(subs);
     edge.indels = insertions.into_iter().map(|(indel, _)| indel).collect();
     self.set_gaps(vertex, &range_union(&[gained]), false);
-    if let Some(obs) = self.partition.obs_nodes.get_mut(vertex) {
+    if let Some(obs) = self.partition.obs_nodes_mut().get_mut(vertex) {
       for r in resolved {
         obs.composition.adjust_count(r.upper, -1);
         obs.composition.adjust_count(r.shared, 1);
@@ -752,7 +758,7 @@ impl Editor<'_> {
       if children.is_empty() {
         continue;
       }
-      let obs_nodes = &self.partition.obs_nodes;
+      let obs_nodes = self.partition.obs_nodes();
       let non_char =
         range_intersection_iter(children.iter().map(|(child, _)| &obs_nodes[child].ranges.non_char)).collect_vec();
       let observed = range_union(
@@ -768,7 +774,7 @@ impl Editor<'_> {
       let unknown = range_difference(&non_char, &gaps);
       let obs = self
         .partition
-        .obs_nodes
+        .obs_nodes_mut()
         .get_mut(node)
         .ok_or_else(|| make_internal_report!("Node {node} has no observation"))?;
       let old = obs.ranges.clone();
@@ -793,18 +799,18 @@ impl Editor<'_> {
   /// its states count as gaps.
   fn update_composition(&mut self, change: &Changed) -> Result<(), Report> {
     let Changed { node, old, gapped } = change;
-    let unknown = self.partition.obs_nodes[node].ranges.unknown.clone();
+    let unknown = self.partition.obs_nodes()[node].ranges.unknown.clone();
     let lost = range_difference(&unknown, &old.unknown);
     let gained = range_difference(&old.unknown, &unknown);
     let (unknown_state, gap) = (self.partition.alphabet.unknown(), self.partition.alphabet.gap());
-    let mut composition = self.partition.obs_nodes[node].composition.clone();
+    let mut composition = self.partition.obs_nodes()[node].composition.clone();
     self.count_states(&mut composition, *node, &lost, -1)?;
     composition.adjust_count(unknown_state, signed(range_length(&lost))?);
     composition.adjust_count(unknown_state, -signed(range_length(&gained))?);
     self.count_states(&mut composition, *node, &gained, 1)?;
     self.count_states(&mut composition, *node, gapped, -1)?;
     composition.adjust_count(gap, signed(range_length(gapped))?);
-    if let Some(obs) = self.partition.obs_nodes.get_mut(node) {
+    if let Some(obs) = self.partition.obs_nodes_mut().get_mut(node) {
       obs.composition = composition;
     }
     Ok(())
@@ -817,7 +823,7 @@ impl Editor<'_> {
     let Changed { node, old, gapped } = change;
     let parent = self.graph.node_parent(*node)?;
     if let Some((above, edge)) = parent {
-      let lost = range_difference(&self.partition.obs_nodes[node].ranges.unknown, &old.unknown);
+      let lost = range_difference(&self.partition.obs_nodes()[node].ranges.unknown, &old.unknown);
       let at = range_intersection(&[event_ranges(self.partition, &[edge]), lost.clone()]);
       if !at.is_empty() {
         let reads = owned(self.partition, &read_states(self.partition, self.graph, above, &at)?);
@@ -918,7 +924,7 @@ impl Editor<'_> {
       if edge == self.pruned {
         continue;
       }
-      let ranges = self.partition.obs_nodes[&child].ranges.clone();
+      let ranges = self.partition.obs_nodes()[&child].ranges.clone();
       let with_data = range_difference(&rewritten, &ranges.non_char);
       if let Some(&(pos, _)) = with_data.first() {
         return Err(make_internal_report!(
@@ -938,7 +944,7 @@ impl Editor<'_> {
     if ranges.is_empty() {
       return;
     }
-    let Some(obs) = self.partition.obs_edges.get_mut(edge) else {
+    let Some(obs) = self.partition.obs_edges_mut().get_mut(edge) else {
       return;
     };
     let subs = obs
@@ -957,7 +963,7 @@ impl Editor<'_> {
     if added.is_empty() {
       return;
     }
-    let obs = self.partition.obs_edges.entry(edge).or_default();
+    let obs = self.partition.obs_edges_mut().entry(edge).or_default();
     let mut indels = obs.indels.drain(..).chain(added).collect_vec();
     sort_indels(&mut indels);
     obs.indels = join_deletions(indels);
@@ -969,7 +975,7 @@ impl Editor<'_> {
     if ranges.is_empty() {
       return;
     }
-    if let Some(obs) = self.partition.obs_nodes.get_mut(node) {
+    if let Some(obs) = self.partition.obs_nodes_mut().get_mut(node) {
       let gaps = if gapped {
         range_union(&[obs.ranges.gaps.clone(), ranges.to_vec()])
       } else {
@@ -999,7 +1005,7 @@ impl Editor<'_> {
           }
         },
         Piece::Root => {
-          for (state, count) in self.roots.count(&self.partition.root_sequence, part.range) {
+          for (state, count) in self.roots.count(self.partition.root_sequence(), part.range) {
             composition.adjust_count(state, sign * signed(count)?);
           }
         },
@@ -1155,7 +1161,7 @@ fn outside(indel: &InDel, ranges: &[(usize, usize)]) -> Vec<InDel> {
 fn event_ranges(partition: &PartitionMarginalSparse, edges: &[GraphEdgeKey]) -> Vec<(usize, usize)> {
   let ranges = edges
     .iter()
-    .filter_map(|&edge| partition.obs_edges.get(edge))
+    .filter_map(|&edge| partition.obs_edges().get(edge))
     .flat_map(|obs| {
       obs
         .fitch_subs()
@@ -1210,7 +1216,7 @@ fn read_states<'a>(
     let Some((above, edge)) = graph.node_parent(at)? else {
       break;
     };
-    if let Some(obs) = partition.obs_edges.get(edge) {
+    if let Some(obs) = partition.obs_edges().get(edge) {
       for (index, indel) in obs.indels.iter().enumerate() {
         let (start, end) = indel.range;
         let deletion = indel.is_deletion();
@@ -1323,7 +1329,7 @@ fn owned(partition: &PartitionMarginalSparse, parts: &[Part<'_>]) -> Vec<Stretch
       states: match part.piece {
         Piece::Fill(state) => States::Fill(state),
         Piece::Slice(states) => States::Seq(states.into()),
-        Piece::Root => States::Seq((&partition.root_sequence[part.range.0..part.range.1]).into()),
+        Piece::Root => States::Seq((&partition.root_sequence()[part.range.0..part.range.1]).into()),
       },
       origin: part.origin,
     })
@@ -1459,11 +1465,11 @@ impl RootCounts {
 
 /// Writes a state of the root sequence and keeps the counts in step.
 fn write_root(partition: &mut PartitionMarginalSparse, roots: &mut RootCounts, pos: usize, state: AsciiChar) {
-  let old = partition.root_sequence[pos];
+  let old = partition.root_sequence()[pos];
   if old != state {
     roots.add(pos, old, -1);
     roots.add(pos, state, 1);
-    partition.root_sequence[pos] = state;
+    partition.root_sequence_mut()[pos] = state;
   }
 }
 

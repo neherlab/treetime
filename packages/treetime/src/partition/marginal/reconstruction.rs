@@ -404,7 +404,7 @@ impl SparseReconstruction {
       .forward
       .get(key)
       .and_then(|f| f.resolved_indels.as_deref())
-      .unwrap_or_else(|| &self.partition.obs_edges[&key].indels)
+      .unwrap_or_else(|| &self.partition.obs_edges()[&key].indels)
   }
 
   pub(crate) fn seeded(partition: PartitionMarginalSparse, gtr: GTR, node_states: NodeMap<SparseNodeState>) -> Self {
@@ -451,14 +451,14 @@ impl SparseReconstruction {
   ) -> Result<LeafPosterior<'_>, Report> {
     let part = &self.partition;
     let edge = &self.edges.forward[&edge];
-    let root = part.inheritance.root(schedule)?;
+    let root = part.inheritance().root(schedule)?;
     let parent_states = fitch_states_through_deletions(part, schedule, parent)?;
     Ok(LeafPosterior {
       edge,
       pi: self.gtr.pi(),
       parent_keys: likelihood_keys(part, schedule, None, parent, parent_states.states.clone())?,
       parent_states,
-      unobserved: &part.obs_nodes[&root].ranges.unknown,
+      unobserved: &part.obs_nodes()[&root].ranges.unknown,
       transition: self.gtr.expQt(edge.branch_length),
       alphabet: &part.alphabet,
     })
@@ -473,7 +473,7 @@ impl SparseReconstruction {
   ) -> Result<AmbiguousSites, Report> {
     let schedule = GraphSchedule::new(graph)?;
     let part = &self.partition;
-    if part.inheritance.children(&schedule, key).next().is_some() {
+    if part.inheritance().children(&schedule, key).next().is_some() {
       let sequence = fitch_sequence(part, &schedule, key)?;
       return Ok(internal_ambiguity(
         &self.node_posterior(&schedule, key)?,
@@ -482,15 +482,15 @@ impl SparseReconstruction {
         threshold,
       ));
     }
-    let obs = &part.obs_nodes[&key];
+    let obs = &part.obs_nodes()[&key];
     if !impute || (obs.ranges.unknown.is_empty() && obs.fitch.variable.is_empty()) {
       return Ok(AmbiguousSites::new());
     }
-    let Some((parent, edge)) = part.inheritance.sole_parent(&schedule, key)? else {
+    let Some((parent, edge)) = part.inheritance().sole_parent(&schedule, key)? else {
       return Ok(root_tip_ambiguity(
         &self.node_posterior(&schedule, key)?,
         obs,
-        &part.root_sequence,
+        part.root_sequence(),
         &part.alphabet,
         threshold,
       ));
@@ -514,7 +514,7 @@ impl SparseReconstruction {
     states: Option<&PathStates<'_>>,
     key: GraphNodeKey,
   ) -> Result<NodePosterior<'_>, Report> {
-    let Some((parent, edge)) = self.partition.inheritance.sole_parent(schedule, key)? else {
+    let Some((parent, edge)) = self.partition.inheritance().sole_parent(schedule, key)? else {
       return Ok(self.root_posterior(key));
     };
     let node = &self.node_states[&key];
@@ -560,7 +560,7 @@ impl SparseReconstruction {
 
   pub(crate) fn root_sequence(&self, graph: &Graph) -> Result<Seq, Report> {
     let schedule = GraphSchedule::new(graph)?;
-    let root_key = self.partition.inheritance.root(&schedule)?;
+    let root_key = self.partition.inheritance().root(&schedule)?;
     let sequence = fitch_sequence(&self.partition, &schedule, root_key)?;
     Ok(map_seq(
       &self.node_posterior(&schedule, root_key)?,
@@ -578,7 +578,7 @@ impl SparseReconstruction {
     let schedule = GraphSchedule::new(graph)?;
     let partition = &self.partition;
     let states = PathStates::new(partition, &schedule)?;
-    sample_internal_sequences(graph, &partition.inheritance, sample_mode, |key| {
+    sample_internal_sequences(graph, partition.inheritance(), sample_mode, |key| {
       let sequence = fitch_sequence(partition, &schedule, key)?;
       Ok(map_seq_sampled(
         &self.node_posterior_with(&schedule, Some(&states), key)?,
@@ -594,7 +594,7 @@ impl SparseReconstruction {
     let empty: &[Sub] = &[];
     let fitch_subs = self
       .partition
-      .obs_edges
+      .obs_edges()
       .get(edge_key)
       .map_or(empty, |edge| edge.fitch_subs());
     fitch_subs

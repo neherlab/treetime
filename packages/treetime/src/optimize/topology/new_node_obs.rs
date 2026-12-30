@@ -25,7 +25,7 @@ pub(crate) fn insert_new_node_obs(
     .map(|reconstruction| new_node_obs(graph, reconstruction, edge_key, child_keys))
     .collect::<Result<Vec<_>, Report>>()?;
   for (reconstruction, obs) in izip!(sparse.iter_mut(), new_obs) {
-    reconstruction.partition.obs_nodes.insert(node_key, obs);
+    reconstruction.partition.obs_nodes_mut().insert(node_key, obs);
   }
   Ok(())
 }
@@ -38,7 +38,7 @@ fn new_node_obs(
 ) -> Result<SparseNodeObs, Report> {
   let partition = &reconstruction.partition;
   let alphabet = &partition.alphabet;
-  let children = child_keys.iter().map(|key| &partition.obs_nodes[key]).collect_vec();
+  let children = child_keys.iter().map(|key| &partition.obs_nodes()[key]).collect_vec();
   let child_non_chars = children.iter().map(|child| &child.ranges.non_char).collect_vec();
   let child_gaps = children.iter().map(|child| &child.ranges.gaps).collect_vec();
   let unknown = compute_node_ranges(&child_non_chars, &child_gaps).unknown;
@@ -52,7 +52,7 @@ fn new_node_obs(
   )?;
   let sequence = parsimony_seq(
     (*parent_sequence).clone(),
-    &partition.obs_edges[&edge_key],
+    &partition.obs_edges()[&edge_key],
     &obs,
     alphabet,
   );

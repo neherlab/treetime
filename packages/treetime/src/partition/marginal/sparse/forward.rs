@@ -48,7 +48,7 @@ pub(crate) fn process_forward_indexed(
   cancel: &dyn Cancel,
 ) -> Result<MarginalForward<SparseNodeState, SparseEdgeForward, Vec<Sub>>, Report> {
   let schedule = GraphSchedule::new(graph)?;
-  let inheritance = &partition.inheritance;
+  let inheritance = partition.inheritance();
   inheritance.require_one_parent(&schedule)?;
   let states = PathStates::new(partition, &schedule)?;
   let pass = SparseForwardPass {
@@ -111,7 +111,7 @@ impl SparseForwardPass<'_> {
   ) -> Result<(SparseForwardOutput, ForwardMessage), Report> {
     self.cancel.check()?;
     let partition = self.partition;
-    let read_through = ReadThrough::new(partition, self.states, key, &partition.obs_nodes[&key], &node.no_data)?;
+    let read_through = ReadThrough::new(partition, self.states, key, &partition.obs_nodes()[&key], &node.no_data)?;
     let (edge, from_parent) = match (backward, parent) {
       (Some(backward), Some((parent_key, edge_key, parent))) => {
         let (edge, from_parent) = self.edge(key, parent_key, edge_key, &mut node, backward, parent, &read_through)?;
@@ -128,7 +128,7 @@ impl SparseForwardPass<'_> {
       },
     };
     let children = partition
-      .inheritance
+      .inheritance()
       .children(self.schedule, key)
       .map(|(_, child, edge)| (child, edge))
       .collect_vec();
@@ -211,7 +211,7 @@ impl SparseForwardPass<'_> {
       partition: self.partition,
       states: self.states,
       key,
-      obs: read_through.obs(&self.partition.obs_nodes[&key]),
+      obs: read_through.obs(&self.partition.obs_nodes()[&key]),
       no_data: &node.no_data,
       read_through: read_through.ranges(),
     }
@@ -270,7 +270,7 @@ impl SparseForwardPass<'_> {
     message: &ForwardMessage,
   ) -> Result<SparseSeqDistribution, Report> {
     let parent = &message.output.0;
-    let obs = &self.partition.obs_nodes[&parent_key];
+    let obs = &self.partition.obs_nodes()[&parent_key];
     let left_out = &self.backward[&edge_key];
     let factors = message
       .siblings
@@ -384,9 +384,9 @@ impl SparseForwardPass<'_> {
     let partition = self.partition;
     let gtr = self.gtr;
     let alphabet = &partition.alphabet;
-    let obs = &partition.obs_nodes[&key];
-    let edge_obs = &partition.obs_edges[&edge_key];
-    let parent_obs = &partition.obs_nodes[&parent_key];
+    let obs = &partition.obs_nodes()[&key];
+    let edge_obs = &partition.obs_edges()[&edge_key];
+    let parent_obs = &partition.obs_nodes()[&parent_key];
 
     let side = EdgeSide {
       states: self.states,

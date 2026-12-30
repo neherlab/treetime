@@ -349,14 +349,14 @@ fn merge_sibling_group(
     }
 
     for &ek in &group.edges {
-      partition.obs_edges.remove(ek);
+      partition.obs_edges_mut().remove(ek);
     }
 
-    let parent_edge = partition.obs_edges.entry(new_parent_edge_key).or_default();
+    let parent_edge = partition.obs_edges_mut().entry(new_parent_edge_key).or_default();
     parent_edge.set_fitch_subs(group.shared_subs[pi].clone());
 
     for (i, &new_ek) in new_child_edge_keys.iter().enumerate() {
-      let child_edge = partition.obs_edges.entry(new_ek).or_default();
+      let child_edge = partition.obs_edges_mut().entry(new_ek).or_default();
       child_edge.set_fitch_subs(remaining_subs[pi][i].clone());
     }
   }
@@ -385,7 +385,7 @@ fn remaining_mutations(
         .edges
         .iter()
         .map(|&ek| {
-          let all_subs = partition.obs_edges.get(ek).map_or(empty_subs, |e| e.fitch_subs());
+          let all_subs = partition.obs_edges().get(ek).map_or(empty_subs, |e| e.fitch_subs());
           iterator_difference(all_subs, &group.shared_subs[pi])
             .cloned()
             .collect_vec()

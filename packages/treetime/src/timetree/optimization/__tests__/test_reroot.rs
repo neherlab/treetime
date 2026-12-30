@@ -9,7 +9,7 @@ mod tests {
   use crate::o;
   use crate::partition::fitch::passes::create_fitch_partition;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
-  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
+  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::partition::marginal::sparse::reroot::reroot_sparse;
   use crate::partition::set::PartitionSet;
   use crate::partition::storage::sparse::{SparseNodeObs, SparseNodeState};
@@ -202,22 +202,13 @@ mod tests {
       ],
     );
 
-    let partition = PartitionMarginalSparse {
-      fold: FoldTolerance::default(),
-      alphabet: alphabet.clone(),
-      length: 16,
-      total_length: 16,
-      root_sequence: seq![AsciiChar::from_byte_unchecked(b'A'); 16],
-      obs_nodes: keymap! {
+    let partition = PartitionMarginalSparse::new(alphabet.clone(), 16, seq![AsciiChar::from_byte_unchecked(b'A'); 16], keymap! {
         root_key => SparseNodeObs::new(&seq![AsciiChar::from_byte_unchecked(b'A'); 16], &alphabet),
         a_key => SparseNodeObs::new(&seq![AsciiChar::from_byte_unchecked(b'A'); 16], &alphabet),
         b_key => SparseNodeObs::new(&seq![AsciiChar::from_byte_unchecked(b'A'); 16], &alphabet),
-      },
-      obs_edges: keymap! {
+      }, keymap! {
         edge_to_a_key => sparse_edge_obs(vec![sub_original], vec![indel_original]),
-      },
-      inheritance: Inheritance::ALL,
-    };
+      }, Inheritance::ALL);
     let node_states = keymap! {
       root_key => SparseNodeState::default(),
       a_key => SparseNodeState::default(),
@@ -235,7 +226,7 @@ mod tests {
     )?
     .remove(0);
 
-    let edge_data = &recon.partition.obs_edges[&edge_to_a_key];
+    let edge_data = &recon.partition.obs_edges()[&edge_to_a_key];
     let sub_after = &edge_data.fitch_subs()[0];
     assert_eq!(sub_after.reff(), c(b'G'), "Sub ref should be swapped to G");
     assert_eq!(sub_after.qry(), c(b'A'), "Sub qry should be swapped to A");
@@ -278,22 +269,13 @@ mod tests {
 
     let sub = Sub::new(c(b'G'), 2_usize, c(b'T'))?;
 
-    let partition = PartitionMarginalSparse {
-      fold: FoldTolerance::default(),
-      alphabet: alphabet.clone(),
-      length: 8,
-      total_length: 8,
-      root_sequence: root_seq.clone(),
-      obs_nodes: keymap! {
+    let partition = PartitionMarginalSparse::new(alphabet.clone(), 8, root_seq.clone(), keymap! {
         root_key => SparseNodeObs::new(&root_seq, &alphabet),
         a_key => SparseNodeObs::new(&seq![AsciiChar::from_byte_unchecked(b'A'); 8], &alphabet),
         b_key => SparseNodeObs::new(&seq![AsciiChar::from_byte_unchecked(b'A'); 8], &alphabet),
-      },
-      obs_edges: keymap! {
+      }, keymap! {
         edge_to_a_key => fitch_edge_obs(vec![sub]),
-      },
-      inheritance: Inheritance::ALL,
-    };
+      }, Inheritance::ALL);
     let node_states = keymap! {
       root_key => SparseNodeState::default(),
       a_key => SparseNodeState::default(),
@@ -311,7 +293,7 @@ mod tests {
     )?
     .remove(0);
 
-    let edge_data = &recon.partition.obs_edges[&edge_to_a_key];
+    let edge_data = &recon.partition.obs_edges()[&edge_to_a_key];
     assert_eq!(edge_data.fitch_subs().len(), 1);
     let inverted_sub = &edge_data.fitch_subs()[0];
     assert_eq!(
@@ -332,7 +314,7 @@ mod tests {
       s
     };
     assert_eq!(
-      recon.partition.root_sequence, expected_new_root_seq,
+      recon.partition.root_sequence(), &expected_new_root_seq,
       "root_sequence should reflect the new root's state after edge inversion"
     );
 
@@ -359,22 +341,13 @@ mod tests {
     let root_seq = Seq::try_from_slice(b"ACGTACGT")?;
     let indel = deletion((2, 4), seq![c(b'G'), c(b'T')]);
 
-    let partition = PartitionMarginalSparse {
-      fold: FoldTolerance::default(),
-      alphabet: alphabet.clone(),
-      length: 8,
-      total_length: 8,
-      root_sequence: root_seq.clone(),
-      obs_nodes: keymap! {
+    let partition = PartitionMarginalSparse::new(alphabet.clone(), 8, root_seq.clone(), keymap! {
         root_key => SparseNodeObs::new(&root_seq, &alphabet),
         a_key => SparseNodeObs::new(&seq![c(b'A'); 8], &alphabet),
         b_key => SparseNodeObs::new(&seq![c(b'A'); 8], &alphabet),
-      },
-      obs_edges: keymap! {
+      }, keymap! {
         edge_to_a_key => sparse_edge_obs(vec![], vec![indel]),
-      },
-      inheritance: Inheritance::ALL,
-    };
+      }, Inheritance::ALL);
     let node_states = keymap! {
       root_key => SparseNodeState::default(),
       a_key => SparseNodeState::default(),
@@ -396,7 +369,7 @@ mod tests {
     expected[2] = alphabet.gap();
     expected[3] = alphabet.gap();
     assert_eq!(
-      recon.partition.root_sequence, expected,
+      recon.partition.root_sequence(), &expected,
       "root_sequence should have gaps at positions 2-3 after indel-based reroot"
     );
 
@@ -433,25 +406,16 @@ mod tests {
     let sub2 = Sub::new(c(b'G'), 0_usize, c(b'T'))?;
     let sub3 = Sub::new(c(b'C'), 1_usize, c(b'A'))?;
 
-    let partition = PartitionMarginalSparse {
-      fold: FoldTolerance::default(),
-      alphabet: alphabet.clone(),
-      length: 8,
-      total_length: 8,
-      root_sequence: root_seq.clone(),
-      obs_nodes: keymap! {
+    let partition = PartitionMarginalSparse::new(alphabet.clone(), 8, root_seq.clone(), keymap! {
         root_key => SparseNodeObs::new(&root_seq, &alphabet),
         ab_key => SparseNodeObs::new(&seq![c(b'A'); 8], &alphabet),
         a_key => SparseNodeObs::new(&seq![c(b'A'); 8], &alphabet),
         b_key => SparseNodeObs::new(&seq![c(b'A'); 8], &alphabet),
         c_key => SparseNodeObs::new(&seq![c(b'A'); 8], &alphabet),
-      },
-      obs_edges: keymap! {
+      }, keymap! {
         edge_root_ab => fitch_edge_obs(vec![sub1]),
         edge_ab_a => fitch_edge_obs(vec![sub2, sub3]),
-      },
-      inheritance: Inheritance::ALL,
-    };
+      }, Inheritance::ALL);
     let node_states = keymap! {
       root_key => SparseNodeState::default(),
       ab_key => SparseNodeState::default(),
@@ -474,7 +438,7 @@ mod tests {
     expected[0] = c(b'T');
     expected[1] = c(b'A');
     assert_eq!(
-      recon.partition.root_sequence, expected,
+      recon.partition.root_sequence(), &expected,
       "root_sequence should reflect cumulative subs across multi-hop reroot"
     );
 

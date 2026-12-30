@@ -70,7 +70,7 @@ mod tests {
         let short_edge = find_edge_key(&graph, &names, "root", "P").unwrap();
         reconstruction
           .partition
-          .obs_edges
+          .obs_edges_mut()
           .insert(short_edge, sparse_edge_obs(estimate.clone(), indels));
         reconstruction.edges.estimates.insert(short_edge, estimate);
         branch_lengths.insert(short_edge, Some(length));

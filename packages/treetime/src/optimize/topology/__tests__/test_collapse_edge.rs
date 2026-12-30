@@ -4,7 +4,7 @@ mod tests {
   use crate::optimize::topology::collapse::collapse_edge;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
-  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
+  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs};
   use crate::seq::mutation::Sub;
   use crate::test_utils::sparse_topology_partitions;
@@ -30,30 +30,21 @@ mod tests {
 
   fn populate_test_nodes(recon: &mut PartitionMarginalSparse, graph: &Graph) {
     let ref_seq: treetime_primitives::Seq = std::iter::repeat_with(|| c(b'A')).take(recon.length).collect();
-    if recon.root_sequence.is_empty() {
-      recon.root_sequence = ref_seq;
+    if recon.root_sequence().is_empty() {
+      *recon.root_sequence_mut() = ref_seq;
     }
     let alphabet = recon.alphabet.clone();
     for node in graph.get_nodes() {
       let key = node.key();
       recon
-        .obs_nodes
+        .obs_nodes_mut()
         .entry(key)
         .or_insert_with(|| SparseNodeObs::empty(&alphabet));
     }
   }
 
   fn make_sparse_reconstruction(length: usize) -> Result<PartitionMarginalSparse, Report> {
-    let partition = PartitionMarginalSparse {
-      fold: FoldTolerance::default(),
-      alphabet: Alphabet::new(AlphabetName::Nuc)?,
-      length,
-      total_length: length,
-      obs_nodes: keymap! {},
-      obs_edges: keymap! {},
-      root_sequence: seq![],
-      inheritance: Inheritance::ALL,
-    };
+    let partition = PartitionMarginalSparse::new(Alphabet::new(AlphabetName::Nuc)?, length, seq![], keymap! {}, keymap! {}, Inheritance::ALL);
     Ok(partition)
   }
 
@@ -71,9 +62,9 @@ mod tests {
     let mut recon = make_sparse_reconstruction(100)?;
     populate_test_nodes(&mut recon, &graph);
 
-    recon.obs_edges.insert(ri_key, fitch_edge_obs(vec![sub(b'A', 0, b'T')]));
-    recon.obs_edges.insert(ia_key, fitch_edge_obs(vec![sub(b'G', 5, b'C')]));
-    recon.obs_edges.insert(ib_key, SparseEdgeObs::default());
+    recon.obs_edges_mut().insert(ri_key, fitch_edge_obs(vec![sub(b'A', 0, b'T')]));
+    recon.obs_edges_mut().insert(ia_key, fitch_edge_obs(vec![sub(b'G', 5, b'C')]));
+    recon.obs_edges_mut().insert(ib_key, SparseEdgeObs::default());
 
     let mut sparse = sparse_topology_partitions(vec![recon]);
 
@@ -91,7 +82,7 @@ mod tests {
     for edge in graph.get_edges() {
       let target = graph.get_node(edge.target()).unwrap();
       let target_name = &names[target.key()];
-      let edge_data = &p.obs_edges[&edge.key()];
+      let edge_data = &p.obs_edges()[&edge.key()];
       match target_name {
         "A" => {
           assert_eq!(edge_data.fitch_subs(), &[sub(b'A', 0, b'T'), sub(b'G', 5, b'C')]);
@@ -103,8 +94,8 @@ mod tests {
       }
     }
 
-    assert!(!p.obs_nodes.contains_key(i_node_key));
-    assert!(!p.obs_edges.contains_key(ri_key));
+    assert!(!p.obs_nodes().contains_key(i_node_key));
+    assert!(!p.obs_edges().contains_key(ri_key));
 
     Ok(())
   }
@@ -121,7 +112,7 @@ mod tests {
     let mut recon = make_sparse_reconstruction(100)?;
     populate_test_nodes(&mut recon, &graph);
     for key in [ri_key, ia_key, ib_key] {
-      recon.obs_edges.insert(key, SparseEdgeObs::default());
+      recon.obs_edges_mut().insert(key, SparseEdgeObs::default());
     }
     let mut sparse = sparse_topology_partitions(vec![recon]);
     let estimates = &mut sparse[0].edges.estimates;
@@ -313,12 +304,12 @@ mod tests {
     let child_a_indel = deletion((10, 12), [c(b'T'), c(b'T')].as_slice());
 
     recon
-      .obs_edges
+      .obs_edges_mut()
       .insert(ri_key, sparse_edge_obs(vec![], vec![collapsed_indel.clone()]));
     recon
-      .obs_edges
+      .obs_edges_mut()
       .insert(ia_key, sparse_edge_obs(vec![], vec![child_a_indel.clone()]));
-    recon.obs_edges.insert(ib_key, SparseEdgeObs::default());
+    recon.obs_edges_mut().insert(ib_key, SparseEdgeObs::default());
 
     let mut sparse = sparse_topology_partitions(vec![recon]);
 
@@ -331,7 +322,7 @@ mod tests {
     for edge in graph.get_edges() {
       let target = graph.get_node(edge.target()).unwrap();
       let target_name = &names[target.key()];
-      let edge_data = &p.obs_edges[&edge.key()];
+      let edge_data = &p.obs_edges()[&edge.key()];
       match target_name {
         "A" => {
           assert_eq!(edge_data.indels, vec![collapsed_indel.clone(), child_a_indel.clone()]);
@@ -359,8 +350,8 @@ mod tests {
     let mut recon = make_sparse_reconstruction(100)?;
     populate_test_nodes(&mut recon, &graph);
 
-    recon.obs_edges.insert(ri_key, fitch_edge_obs(vec![sub(b'A', 0, b'T')]));
-    recon.obs_edges.insert(ia_key, fitch_edge_obs(vec![sub(b'T', 0, b'A')]));
+    recon.obs_edges_mut().insert(ri_key, fitch_edge_obs(vec![sub(b'A', 0, b'T')]));
+    recon.obs_edges_mut().insert(ia_key, fitch_edge_obs(vec![sub(b'T', 0, b'A')]));
 
     let mut sparse = sparse_topology_partitions(vec![recon]);
 
@@ -378,7 +369,7 @@ mod tests {
       })
       .cloned()
       .unwrap();
-    let edge_data = &p.obs_edges[&root_to_a_edge.key()];
+    let edge_data = &p.obs_edges()[&root_to_a_edge.key()];
     let expected: &[Sub] = &[];
     assert_eq!(edge_data.fitch_subs(), expected);
 
@@ -422,18 +413,18 @@ mod tests {
     let mut recon_a = make_sparse_reconstruction(100)?;
     populate_test_nodes(&mut recon_a, &graph);
     recon_a
-      .obs_edges
+      .obs_edges_mut()
       .insert(ri_key, fitch_edge_obs(vec![sub(b'A', 0, b'T')]));
-    recon_a.obs_edges.insert(ia_key, SparseEdgeObs::default());
-    recon_a.obs_edges.insert(ib_key, SparseEdgeObs::default());
+    recon_a.obs_edges_mut().insert(ia_key, SparseEdgeObs::default());
+    recon_a.obs_edges_mut().insert(ib_key, SparseEdgeObs::default());
 
     let mut recon_b = make_sparse_reconstruction(100)?;
     populate_test_nodes(&mut recon_b, &graph);
     recon_b
-      .obs_edges
+      .obs_edges_mut()
       .insert(ri_key, fitch_edge_obs(vec![sub(b'G', 5, b'C')]));
-    recon_b.obs_edges.insert(ia_key, SparseEdgeObs::default());
-    recon_b.obs_edges.insert(ib_key, SparseEdgeObs::default());
+    recon_b.obs_edges_mut().insert(ia_key, SparseEdgeObs::default());
+    recon_b.obs_edges_mut().insert(ib_key, SparseEdgeObs::default());
 
     let mut sparse = sparse_topology_partitions(vec![recon_a, recon_b]);
 
@@ -444,7 +435,7 @@ mod tests {
 
     let p0 = &sparse[0].partition;
     for edge in graph.get_edges() {
-      let data = &p0.obs_edges[&edge.key()];
+      let data = &p0.obs_edges()[&edge.key()];
       assert_eq!(
         data.fitch_subs(),
         &[sub(b'A', 0, b'T')],
@@ -454,7 +445,7 @@ mod tests {
 
     let p1 = &sparse[1].partition;
     for edge in graph.get_edges() {
-      let data = &p1.obs_edges[&edge.key()];
+      let data = &p1.obs_edges()[&edge.key()];
       assert_eq!(
         data.fitch_subs(),
         &[sub(b'G', 5, b'C')],

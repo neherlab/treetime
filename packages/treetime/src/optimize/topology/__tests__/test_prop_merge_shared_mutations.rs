@@ -7,7 +7,7 @@
 mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::optimize::topology::merge_shared_mutations::merge_shared_mutation_branches;
-  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
+  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::partition::storage::sparse::{SparseNodeObs, SparseNodeState};
   use crate::seq::mutation::Sub;
   use crate::test_utils::sparse_topology_partitions;
@@ -62,7 +62,7 @@ mod tests {
       let p = &partitions[0].partition;
       let total_after: usize = graph
         .get_edges()
-        .filter_map(|e| p.obs_edges.get(e.key()))
+        .filter_map(|e| p.obs_edges().get(e.key()))
         .map(|e| e.fitch_subs().len())
         .sum();
 
@@ -181,7 +181,7 @@ mod tests {
 
         let child_sub_sets: Vec<BTreeSet<Sub>> = outbound
           .iter()
-          .filter_map(|ek| p.obs_edges.get(ek))
+          .filter_map(|ek| p.obs_edges().get(ek))
           .map(|e| e.fitch_subs().iter().cloned().collect::<BTreeSet<_>>())
           .collect();
 
@@ -338,8 +338,8 @@ mod tests {
       let p = &mut partition;
       let edge_c = find_edge_key(&graph, &names, "root", "C").expect("edge root->C");
       let edge_d = find_edge_key(&graph, &names, "root", "D").expect("edge root->D");
-      p.obs_edges.get_mut(edge_c).expect("partition edge C").indels = vec![shared_indel.clone()];
-      p.obs_edges.get_mut(edge_d).expect("partition edge D").indels = vec![shared_indel];
+      p.obs_edges_mut().get_mut(edge_c).expect("partition edge C").indels = vec![shared_indel.clone()];
+      p.obs_edges_mut().get_mut(edge_d).expect("partition edge D").indels = vec![shared_indel];
     }
 
     let mut partitions = sparse_topology_partitions(vec![partition]);
@@ -484,16 +484,7 @@ mod tests {
         obs_edges.insert(edge_key, fitch_edge_obs(subs.clone()));
       }
 
-      let partition = PartitionMarginalSparse {
-        fold: FoldTolerance::default(),
-        alphabet,
-        length,
-        total_length: length,
-        root_sequence: ref_seq,
-        obs_nodes,
-        obs_edges,
-        inheritance: Inheritance::ALL,
-      };
+      let partition = PartitionMarginalSparse::new(alphabet, length, ref_seq, obs_nodes, obs_edges, Inheritance::ALL);
 
       Ok(partition)
     }

@@ -5,7 +5,7 @@ mod tests {
   use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::partition::marginal::reconstruction::SparseReconstruction;
-  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
+  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::partition::marginal::sparse::reroot::reroot_sparse;
   use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs, SparseNodeState};
   use crate::progress::NoopProgress;
@@ -41,28 +41,19 @@ mod tests {
     let (stem_edge, r_a_edge, r_b_edge) = (edge("STEM", "R"), edge("R", "A"), edge("R", "B"));
     let stem_seq = Seq::try_from_slice(b"ACGTACGT")?;
     let r_seq = Seq::try_from_slice(b"ACTTA--T")?;
-    let partition = PartitionMarginalSparse {
-      fold: FoldTolerance::default(),
-      alphabet: alphabet.clone(),
-      length: 8,
-      total_length: 8,
-      root_sequence: stem_seq.clone(),
-      obs_nodes: keymap! {
+    let partition = PartitionMarginalSparse::new(alphabet.clone(), 8, stem_seq.clone(), keymap! {
         stem_key => SparseNodeObs::new(&stem_seq, &alphabet),
         r_key => SparseNodeObs::new(&r_seq, &alphabet),
         a_key => SparseNodeObs::new(&r_seq, &alphabet),
         b_key => SparseNodeObs::new(&r_seq, &alphabet),
-      },
-      obs_edges: keymap! {
+      }, keymap! {
         stem_edge => sparse_edge_obs(
           vec![Sub::new(c(b'G'), 2_usize, c(b'T'))?],
           vec![deletion((5, 7), Seq::try_from_slice(b"CG")?)],
         ),
         r_a_edge => SparseEdgeObs::default(),
         r_b_edge => SparseEdgeObs::default(),
-      },
-      inheritance: Inheritance::ALL,
-    };
+      }, Inheritance::ALL);
     let node_states = keymap! {
       stem_key => SparseNodeState::default(),
       r_key => SparseNodeState::default(),
@@ -86,14 +77,14 @@ mod tests {
     )?
     .remove(0);
 
-    assert_eq!(r_seq, recon.partition.root_sequence);
+    assert_eq!(&r_seq, recon.partition.root_sequence());
     assert_eq!(
       vec![r_key, a_key, b_key].into_iter().sorted().collect_vec(),
-      recon.partition.obs_nodes.keys().collect_vec()
+      recon.partition.obs_nodes().keys().collect_vec()
     );
     assert_eq!(
       vec![r_a_edge, r_b_edge].into_iter().sorted().collect_vec(),
-      recon.partition.obs_edges.keys().collect_vec()
+      recon.partition.obs_edges().keys().collect_vec()
     );
     assert_eq!(
       vec![r_key, a_key, b_key].into_iter().sorted().collect_vec(),
@@ -190,7 +181,7 @@ mod tests {
       lengths: &EdgeMap<f64>,
       expected: f64,
     ) -> Result<(), Report> {
-      for (key, obs) in &recon.partition.obs_edges {
+      for (key, obs) in recon.partition.obs_edges() {
         let backward = &recon.edges.backward[&key];
         let forward = &recon.edges.forward[&key];
         let transition = recon.gtr.expQt(lengths[&key]);

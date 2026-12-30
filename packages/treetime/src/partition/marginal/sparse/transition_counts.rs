@@ -29,13 +29,13 @@ impl TransitionCounts for PartitionMarginalSparse {
     let mut sums = CountSums::new(n_states);
     for edge in graph.get_edges() {
       let key = edge.key();
-      if !self.inheritance.carries(key) {
+      if !self.inheritance().carries(key) {
         continue;
       }
       let length = fix_branch_length(self.total_length, branch_lengths[&key]);
       let exp_qt = gtr.expQt(length) + SUPERTINY_NUMBER;
       let back = &backward[&key];
-      let observed = visit_edge_profiles(back, &forward[&key], &self.obs_edges[&key], gtr.pi(), |pair| {
+      let observed = visit_edge_profiles(back, &forward[&key], &self.obs_edges()[&key], gtr.pi(), |pair| {
         sums.add_site(pair.count.to_f64_exact(), &pair.outside, pair.subtree, &exp_qt, length);
       })?;
       let missing: usize = back.child_no_data.iter().map(|&(start, end)| end - start).sum();
@@ -48,7 +48,7 @@ impl TransitionCounts for PartitionMarginalSparse {
     }
     let schedule = GraphSchedule::new(graph)?;
     let mut root_state = Array1::zeros(n_states);
-    for root_key in self.inheritance.roots(&schedule) {
+    for root_key in self.inheritance().roots(&schedule) {
       let root = &node_states[&root_key];
       for (_, posterior) in &root.profile.variable {
         add_root_profile(&mut root_state, posterior.dis, 1.0);

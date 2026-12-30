@@ -188,7 +188,7 @@ mod tests {
           result.edges.backward[&edge.key()].msg_to_parent.variable.len(),
           result.edges.forward[&edge.key()].msg_to_child.variable.len()
         )?;
-        for indel in &result.partition.obs_edges[&edge.key()].indels {
+        for indel in &result.partition.obs_edges()[&edge.key()].indels {
           write!(line, " indel {indel:?};")?;
         }
       }

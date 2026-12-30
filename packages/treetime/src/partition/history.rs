@@ -46,14 +46,14 @@ impl<'a> History<'a> {
   fn observations(self, key: GraphNodeKey) -> &'a SparseNodeObs {
     match self {
       Self::Fitch(part) => &part.nodes[&key].seq.obs,
-      Self::Marginal(part) => &part.partition.obs_nodes[&key],
+      Self::Marginal(part) => &part.partition.obs_nodes()[&key],
     }
   }
 
   pub(crate) fn inheritance(self) -> &'a Inheritance {
     match self {
       Self::Fitch(part) => &part.inheritance,
-      Self::Marginal(part) => &part.partition.inheritance,
+      Self::Marginal(part) => part.partition.inheritance(),
     }
   }
 
@@ -62,7 +62,7 @@ impl<'a> History<'a> {
       Self::Fitch(part) => part.nodes[&key].seq.sequence.clone(),
       Self::Marginal(part) => map_seq(
         &part.root_posterior(key),
-        &part.partition.root_sequence,
+        part.partition.root_sequence(),
         &part.partition.alphabet,
       ),
     }
@@ -141,8 +141,8 @@ impl<'a> History<'a> {
     if let Self::Marginal(part) = self {
       let alphabet = &part.partition.alphabet;
       let unobserved = range_intersection(&[
-        part.partition.obs_nodes[&key].ranges.unknown.clone(),
-        part.partition.obs_nodes[&root].ranges.unknown.clone(),
+        part.partition.obs_nodes()[&key].ranges.unknown.clone(),
+        part.partition.obs_nodes()[&root].ranges.unknown.clone(),
       ]);
       let root = part.root_posterior(root);
       for (start, end) in unobserved {

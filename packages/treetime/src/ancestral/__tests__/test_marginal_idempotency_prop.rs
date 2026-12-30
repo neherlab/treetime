@@ -47,7 +47,7 @@ mod tests {
       let sequences = recon.fitch_sequences(&graph).unwrap();
       let compositions_match = sequences.iter().all(|(key, sequence)| {
         let alphabet = &recon.partition.alphabet;
-        let obs = &recon.partition.obs_nodes[key];
+        let obs = &recon.partition.obs_nodes()[key];
         Composition::with_seq(mark_unknown((**sequence).clone(), obs, alphabet), alphabet) == obs.composition
       });
       prop_assert!(compositions_match);

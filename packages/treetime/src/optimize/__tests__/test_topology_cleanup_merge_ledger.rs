@@ -77,7 +77,7 @@ mod tests {
           } else {
             fitch_edge_obs(subs)
           };
-          reconstruction.partition.obs_edges.insert(edge_key, edge);
+          reconstruction.partition.obs_edges_mut().insert(edge_key, edge);
         }
         Ok(Self {
           graph,

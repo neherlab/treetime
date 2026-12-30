@@ -4,7 +4,7 @@ mod tests {
   use crate::optimize::params::TopologyOps;
   use crate::optimize::topology::merge_shared_mutations::MergeLedger;
   use crate::optimize::topology::resolve_polytomy::resolve_polytomies;
-  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
+  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::seq::mutation::Sub;
   use crate::test_utils::sparse_topology_partition;
   use crate::test_utils::{find_node_key_by_name, fitch_edge_obs};
@@ -288,7 +288,7 @@ mod tests {
     pub(super) fn total_subs(graph: &Graph, recon: &PartitionMarginalSparse) -> usize {
       graph
         .get_edges()
-        .filter_map(|e| recon.obs_edges.get(e.key()))
+        .filter_map(|e| recon.obs_edges().get(e.key()))
         .map(|e| e.fitch_subs().len())
         .sum()
     }
@@ -296,7 +296,7 @@ mod tests {
     pub(super) fn reversion_present(graph: &Graph, recon: &PartitionMarginalSparse, needle: &Sub) -> bool {
       graph
         .get_edges()
-        .filter_map(|e| recon.obs_edges.get(e.key()))
+        .filter_map(|e| recon.obs_edges().get(e.key()))
         .any(|e| e.fitch_subs().contains(needle))
     }
 
@@ -332,16 +332,7 @@ mod tests {
         obs_edges.insert(edge_key, fitch_edge_obs(subs.clone()));
       }
 
-      let partition = PartitionMarginalSparse {
-        fold: FoldTolerance::default(),
-        alphabet,
-        length,
-        total_length: length,
-        root_sequence: ref_seq,
-        obs_nodes,
-        obs_edges,
-        inheritance: Inheritance::ALL,
-      };
+      let partition = PartitionMarginalSparse::new(alphabet, length, ref_seq, obs_nodes, obs_edges, Inheritance::ALL);
 
       (partition, node_states)
     }

@@ -208,7 +208,7 @@ fn retire_created_helpers(
       }
       let edge_key = edge.key();
       let mutation_free = sparse.iter().all(
-        |reconstruction| match reconstruction.partition.obs_edges.get(edge_key) {
+        |reconstruction| match reconstruction.partition.obs_edges().get(edge_key) {
           Some(edge_data) => {
             edge_data.fitch_subs().is_empty()
               && (ledger.indel_policy() == IndelPolicy::Exclude || edge_data.indels.is_empty())

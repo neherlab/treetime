@@ -48,7 +48,7 @@ mod tests {
     branch_lengths_with.insert(first_edge_key, Some(0.1));
     sparse_reconstruction_mut(&mut reconstruction_with)
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .get_mut(first_edge_key)
       .unwrap()
       .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
@@ -57,7 +57,7 @@ mod tests {
     branch_lengths_without.insert(first_edge_key_without, Some(0.1));
     sparse_reconstruction_mut(&mut reconstruction_without)
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .get_mut(first_edge_key_without)
       .unwrap()
       .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
@@ -136,7 +136,7 @@ mod tests {
     branch_lengths.insert(first_edge_key, Some(0.05));
     sparse_reconstruction_mut(&mut reconstruction)
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .get_mut(first_edge_key)
       .unwrap()
       .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];

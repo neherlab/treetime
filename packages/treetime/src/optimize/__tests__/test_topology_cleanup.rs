@@ -19,7 +19,7 @@ pub(super) mod tests {
   use crate::partition::marginal::dense::partition::PartitionMarginalDense;
   use crate::partition::marginal::reconstruction::{DenseReconstruction, SparseReconstruction};
   use crate::partition::marginal::shared::update::MarginalEdges;
-  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
+  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::partition::set::PartitionSet;
   use crate::partition::storage::sparse::SparseNodeObs;
   use crate::progress::NoopProgress;
@@ -693,16 +693,7 @@ pub(super) mod tests {
 
     pub(crate) fn empty_sparse_recon() -> Result<SparseReconstruction, Report> {
       Ok(SparseReconstruction {
-        partition: PartitionMarginalSparse {
-          fold: FoldTolerance::default(),
-          alphabet: Alphabet::new(AlphabetName::Nuc)?,
-          length: 100,
-          total_length: 100,
-          root_sequence: seq![],
-          obs_nodes: keymap! {},
-          obs_edges: keymap! {},
-          inheritance: Inheritance::ALL,
-        },
+        partition: PartitionMarginalSparse::new(Alphabet::new(AlphabetName::Nuc)?, 100, seq![], keymap! {}, keymap! {}, Inheritance::ALL),
         gtr: jc69(JC69Params::default())?,
         node_states: keymap! {},
         edges: MarginalEdges::default(),
@@ -711,19 +702,19 @@ pub(super) mod tests {
     }
 
     pub(crate) fn populate_test_nodes(recon: &mut SparseReconstruction, graph: &Graph) {
-      recon.partition.obs_edges = unchanged_edges(graph);
+      *recon.partition.obs_edges_mut() = unchanged_edges(graph);
       let ref_seq: treetime_primitives::Seq = std::iter::repeat_with(|| c(b'A'))
         .take(recon.partition.length)
         .collect();
-      if recon.partition.root_sequence.is_empty() {
-        recon.partition.root_sequence = ref_seq;
+      if recon.partition.root_sequence().is_empty() {
+        *recon.partition.root_sequence_mut() = ref_seq;
       }
       let alphabet = recon.partition.alphabet.clone();
       for node in graph.get_nodes() {
         let key = node.key();
         recon
           .partition
-          .obs_nodes
+          .obs_nodes_mut()
           .entry(key)
           .or_insert_with(|| SparseNodeObs::empty(&alphabet));
         recon.node_states.entry(key).or_default();

@@ -42,7 +42,7 @@ mod tests {
 
     assert!(changes.edge_merge.is_some(), "the old root is merged away");
     let partition = &case.sparse().partition;
-    let merged_edge = &partition.obs_edges[&find_edge_key(&case.graph, &case.names, "AB", "CD").expect("merged edge")];
+    let merged_edge = &partition.obs_edges()[&find_edge_key(&case.graph, &case.names, "AB", "CD").expect("merged edge")];
     assert_eq!(
       (
         o!("ACATCCCTGTA--G--"),
@@ -50,7 +50,7 @@ mod tests {
         vec_of_owned!["11--13: -- -> TT"],
       ),
       (
-        partition.root_sequence.as_str().to_owned(),
+        partition.root_sequence().as_str().to_owned(),
         edge_subs(&case, "AB", "CD").into_iter().sorted().collect_vec(),
         merged_edge.indels.iter().map(ToString::to_string).collect_vec(),
       )
@@ -296,7 +296,7 @@ mod tests {
 
     pub(super) fn edge_subs(case: &Case, source: &str, target: &str) -> Vec<String> {
       let edge_key = find_edge_key(&case.graph, &case.names, source, target).expect("the tree has the edge");
-      case.sparse().partition.obs_edges[&edge_key]
+      case.sparse().partition.obs_edges()[&edge_key]
         .fitch_subs()
         .iter()
         .map(ToString::to_string)

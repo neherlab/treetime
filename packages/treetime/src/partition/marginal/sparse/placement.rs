@@ -185,7 +185,7 @@ fn collecting_obs(
   key: GraphNodeKey,
 ) -> Result<SparseNodeObs, Report> {
   let alphabet = &partition.alphabet;
-  let own = &partition.obs_nodes[&key];
+  let own = &partition.obs_nodes()[&key];
   let mut composition = own.composition.clone();
   let (gained, inherited) = if own.ranges.non_char.is_empty() {
     (vec![], vec![])
@@ -1070,7 +1070,7 @@ impl<'a> Placements<'a> {
         "The partitions of one placement take different total lengths"
       ));
     }
-    if parts.iter().any(|part| !part.partition.inheritance.is_all()) {
+    if parts.iter().any(|part| !part.partition.inheritance().is_all()) {
       return Err(make_internal_report!(
         "A placement does not support partitions that follow part of the graph"
       ));
@@ -1862,7 +1862,7 @@ impl Walk<'_> {
       side: FactorSide::Remote {
         key: &[],
         no_data: &[],
-        gaps: &self.partition.obs_nodes[&frame.key].ranges.gaps,
+        gaps: &self.partition.obs_nodes()[&frame.key].ranges.gaps,
       },
       length: near,
     }
@@ -1880,7 +1880,7 @@ impl Walk<'_> {
         FactorSide::Remote {
           key,
           no_data: &pruned_back.child_no_data,
-          gaps: &self.partition.obs_nodes[&context.subtree].ranges.gaps,
+          gaps: &self.partition.obs_nodes()[&context.subtree].ranges.gaps,
         },
       ),
     ];
@@ -1967,7 +1967,7 @@ impl Walk<'_> {
         FactorSide::Remote {
           key: &[],
           no_data: &[],
-          gaps: &self.partition.obs_nodes[&frame.key].ranges.gaps,
+          gaps: &self.partition.obs_nodes()[&frame.key].ranges.gaps,
         },
       ),
       VertexFactor::new(beyond.message, beyond.side),
@@ -1976,7 +1976,7 @@ impl Walk<'_> {
         FactorSide::Remote {
           key,
           no_data: &pruned_back.child_no_data,
-          gaps: &self.partition.obs_nodes[&context.subtree].ranges.gaps,
+          gaps: &self.partition.obs_nodes()[&context.subtree].ranges.gaps,
         },
       ),
     ];
@@ -2116,7 +2116,7 @@ impl Walk<'_> {
         side: FactorSide::Remote {
           key,
           no_data: &self.backward[edge].child_no_data,
-          gaps: &self.partition.obs_nodes[remote].ranges.gaps,
+          gaps: &self.partition.obs_nodes()[remote].ranges.gaps,
         },
         // Each of the two edges propagates at no less than the shortest length, so the arm spans the sum of those.
         length: edges
@@ -2185,7 +2185,7 @@ impl Walk<'_> {
       side: FactorSide::Remote {
         key: &carried.key,
         no_data: &[],
-        gaps: &self.partition.obs_nodes[&carried.at].ranges.gaps,
+        gaps: &self.partition.obs_nodes()[&carried.at].ranges.gaps,
       },
       length: self.lengths[&edge] * fraction,
     })

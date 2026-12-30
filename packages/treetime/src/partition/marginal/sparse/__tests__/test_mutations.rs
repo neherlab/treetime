@@ -20,7 +20,7 @@ mod tests {
     })?;
     let (_, part) = run_sparse_marginal_with_newick(tree, alignment, &model)?;
     let graph = nwk_read(tree.as_bytes())?.graph;
-    assert_eq!(part.partition.root_sequence.as_str(), "C");
+    assert_eq!(part.partition.root_sequence().as_str(), "C");
     assert_eq!(part.root_sequence(&graph)?.as_str(), "A");
     let mutations = History::Marginal(&part)
       .stream(
@@ -44,7 +44,7 @@ mod tests {
     let alignment = ">A\nAAAA\n>B\nNAAA\n>C\nNAAA\n>D\nNAAA\n>E\nNAAA\n";
     let (_, part) = run_sparse_marginal_with_newick(tree, alignment, &make_nonuniform_gtr()?)?;
     let graph = nwk_read(tree.as_bytes())?.graph;
-    assert_eq!(part.partition.root_sequence.as_str(), "AAAA");
+    assert_eq!(part.partition.root_sequence().as_str(), "AAAA");
     assert_eq!(part.root_sequence(&graph)?.as_str(), "TAAA");
     let mutations = History::Marginal(&part)
       .stream(

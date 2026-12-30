@@ -67,15 +67,15 @@ pub(crate) fn slide_bifurcating_root_for_child(
 ) -> Result<(), Report> {
   for SparseReconstruction { partition, edges, .. } in sparse.iter_mut() {
     let parent_subs = partition
-      .obs_edges
+      .obs_edges()
       .get(parent_edge_key)
       .map_or(Vec::new(), |e| e.fitch_subs().to_vec());
     let sibling_subs = partition
-      .obs_edges
+      .obs_edges()
       .get(sibling_edge_key)
       .map_or(Vec::new(), |e| e.fitch_subs().to_vec());
     let child_by_pos: BTreeMap<usize, (AsciiChar, AsciiChar)> = partition
-      .obs_edges
+      .obs_edges()
       .get(child_edge_key)
       .map_or(Vec::new(), |e| e.fitch_subs().to_vec())
       .iter()
@@ -92,8 +92,8 @@ pub(crate) fn slide_bifurcating_root_for_child(
         .is_some_and(|&(reff, qry)| reff == sibling_sub.reff() && qry == sibling_sub.qry());
       if !parent_positions.contains(&sibling_sub.pos()) && reverted_by_child {
         let pos = sibling_sub.pos();
-        partition.root_sequence[pos] = sibling_sub.qry();
-        if let Some(root_obs) = partition.obs_nodes.get_mut(root_key) {
+        partition.root_sequence_mut()[pos] = sibling_sub.qry();
+        if let Some(root_obs) = partition.obs_nodes_mut().get_mut(root_key) {
           root_obs.composition.add_sub(&sibling_sub);
         }
         let mut inverted = sibling_sub.clone();
@@ -112,11 +112,11 @@ pub(crate) fn slide_bifurcating_root_for_child(
     edges.estimates.remove(parent_edge_key);
     edges.estimates.remove(sibling_edge_key);
 
-    if let Some(sibling_edge) = partition.obs_edges.get_mut(sibling_edge_key) {
+    if let Some(sibling_edge) = partition.obs_edges_mut().get_mut(sibling_edge_key) {
       sibling_edge.set_fitch_subs(remaining_sibling);
     }
     partition
-      .obs_edges
+      .obs_edges_mut()
       .entry(parent_edge_key)
       .or_default()
       .set_fitch_subs(hoisted_parent);
@@ -139,7 +139,7 @@ pub(crate) fn hoist_reverting_child(
   let mut total_parent_subs = 0_usize;
   let mut total_hoisted_subs = 0_usize;
   for SparseReconstruction { partition, .. } in sparse.iter() {
-    let obs_edges = &partition.obs_edges;
+    let obs_edges = partition.obs_edges();
     let parent_subs = obs_edges
       .get(parent_edge_key)
       .map_or(Vec::new(), |e| e.fitch_subs().to_vec());
@@ -192,10 +192,10 @@ pub(crate) fn hoist_reverting_child(
       estimates.insert(parent_edge_key, estimate_split.kept);
     }
 
-    let un_edge = partition.obs_edges.entry(un_edge_key).or_default();
+    let un_edge = partition.obs_edges_mut().entry(un_edge_key).or_default();
     un_edge.set_fitch_subs(split.hoisted);
 
-    let nv_edge = partition.obs_edges.entry(parent_edge_key).or_default();
+    let nv_edge = partition.obs_edges_mut().entry(parent_edge_key).or_default();
     nv_edge.set_fitch_subs(split.kept);
 
     edges.forward.remove(parent_edge_key);

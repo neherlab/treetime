@@ -48,7 +48,7 @@ pub(super) mod tests {
         dense.edges.estimates.get_mut(first_edge_key).unwrap().indels = indels.to_vec();
       },
       ReconstructionMut::Sparse(sparse) => {
-        sparse.partition.obs_edges.get_mut(first_edge_key).unwrap().indels = indels.to_vec();
+        sparse.partition.obs_edges_mut().get_mut(first_edge_key).unwrap().indels = indels.to_vec();
       },
     }
     first_edge_key
@@ -406,7 +406,7 @@ pub(super) mod tests {
     let first_edge_key = graph.get_edges().collect::<Vec<_>>()[0].key();
     sparse_reconstruction_mut(&mut reconstruction)
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .get_mut(first_edge_key)
       .unwrap()
       .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];

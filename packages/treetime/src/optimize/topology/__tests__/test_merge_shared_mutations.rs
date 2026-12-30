@@ -9,7 +9,7 @@ pub(crate) mod tests {
   use crate::gtr::jc_distance::jukes_cantor_distance;
   use crate::optimize::topology::merge_shared_mutations::merge_shared_mutation_branches;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
-  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
+  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs, SparseNodeState};
   use crate::seq::mutation::Sub;
   use crate::test_utils::sparse_topology_partitions;
@@ -116,7 +116,7 @@ pub(crate) mod tests {
     for edge in graph.get_edges() {
       let target = graph.get_node(edge.target()).unwrap();
       let target_name = input_name(&names, target.key());
-      if let Some(edge_data) = p.obs_edges.get(edge.key()) {
+      if let Some(edge_data) = p.obs_edges().get(edge.key()) {
         match target_name {
           Some("A" | "B") => assert_eq!(
             edge_data.fitch_subs().len(),
@@ -227,7 +227,7 @@ pub(crate) mod tests {
     for edge in graph.get_edges() {
       let target = graph.get_node(edge.target()).unwrap();
       let target_name = input_name(&names, target.key());
-      if let Some(edge_data) = p.obs_edges.get(edge.key()) {
+      if let Some(edge_data) = p.obs_edges().get(edge.key()) {
         match target_name {
           Some("A") => assert_eq!(edge_data.fitch_subs().len(), 0),
           Some("B") => {
@@ -287,7 +287,7 @@ pub(crate) mod tests {
       let target = graph.get_node(edge.target()).unwrap();
       let target_name = input_name(&names, target.key());
       if target_name.is_none() {
-        if let Some(edge_data) = p.obs_edges.get(edge.key()) {
+        if let Some(edge_data) = p.obs_edges().get(edge.key()) {
           assert_eq!(edge_data.fitch_subs().len(), 3);
         }
       }
@@ -334,16 +334,7 @@ pub(crate) mod tests {
     p2_obs_edges.insert(edge_b, fitch_edge_obs(vec![sub(b'C', 50, b'G')]));
     p2_obs_edges.insert(edge_c, SparseEdgeObs::default());
 
-    let p2 = PartitionMarginalSparse {
-      fold: FoldTolerance::default(),
-      alphabet: p2_alphabet,
-      length: 200,
-      total_length: 200,
-      root_sequence: p2_ref_seq,
-      obs_nodes: p2_obs_nodes,
-      obs_edges: p2_obs_edges,
-      inheritance: Inheritance::ALL,
-    };
+    let p2 = PartitionMarginalSparse::new(p2_alphabet, 200, p2_ref_seq, p2_obs_nodes, p2_obs_edges, Inheritance::ALL);
 
     let mut partitions = sparse_topology_partitions(vec![p1, p2]);
 
@@ -370,9 +361,9 @@ pub(crate) mod tests {
       let target = graph.get_node(edge.target()).unwrap();
       let target_name = input_name(&names, target.key());
       if target_name == Some("B") {
-        assert_eq!(p1.obs_edges[&edge.key()].fitch_subs().len(), 1);
-        assert_eq!(p1.obs_edges[&edge.key()].fitch_subs()[0], sub(b'G', 5, b'C'));
-        assert_eq!(p2.obs_edges[&edge.key()].fitch_subs().len(), 0);
+        assert_eq!(p1.obs_edges()[&edge.key()].fitch_subs().len(), 1);
+        assert_eq!(p1.obs_edges()[&edge.key()].fitch_subs()[0], sub(b'G', 5, b'C'));
+        assert_eq!(p2.obs_edges()[&edge.key()].fitch_subs().len(), 0);
       }
     }
 
@@ -549,8 +540,8 @@ pub(crate) mod tests {
       let p = &mut partition;
       let edge_a = find_edge_key(&graph, &names, "root", "A").expect("edge root->A");
       let edge_b = find_edge_key(&graph, &names, "root", "B").expect("edge root->B");
-      p.obs_edges.get_mut(edge_a).expect("partition edge A").indels = vec![shared_indel.clone()];
-      p.obs_edges.get_mut(edge_b).expect("partition edge B").indels = vec![shared_indel];
+      p.obs_edges_mut().get_mut(edge_a).expect("partition edge A").indels = vec![shared_indel.clone()];
+      p.obs_edges_mut().get_mut(edge_b).expect("partition edge B").indels = vec![shared_indel];
     }
 
     let mut partitions = sparse_topology_partitions(vec![partition]);
@@ -583,8 +574,8 @@ pub(crate) mod tests {
       let p = &mut partition;
       let edge_a = find_edge_key(&graph, &names, "root", "A").expect("edge root->A");
       let edge_b = find_edge_key(&graph, &names, "root", "B").expect("edge root->B");
-      p.obs_edges.get_mut(edge_a).expect("partition edge A").indels = vec![shared_indel.clone()];
-      p.obs_edges.get_mut(edge_b).expect("partition edge B").indels = vec![shared_indel];
+      p.obs_edges_mut().get_mut(edge_a).expect("partition edge A").indels = vec![shared_indel.clone()];
+      p.obs_edges_mut().get_mut(edge_b).expect("partition edge B").indels = vec![shared_indel];
     }
 
     let mut partitions = sparse_topology_partitions(vec![partition]);
@@ -639,7 +630,7 @@ pub(crate) mod tests {
       for edge in graph.get_edges() {
         let target = graph.get_node(edge.target()).expect("target node");
         let target_name = input_name(names, target.key());
-        if let Some(edge_data) = p.obs_edges.get(edge.key()) {
+        if let Some(edge_data) = p.obs_edges().get(edge.key()) {
           let key: Option<&'a str> = match target_name {
             Some("A") => Some("A"),
             Some("B") => Some("B"),
@@ -716,16 +707,7 @@ pub(crate) mod tests {
         obs_edges.insert(edge_key, fitch_edge_obs(subs.clone()));
       }
 
-      let partition = PartitionMarginalSparse {
-        fold: FoldTolerance::default(),
-        alphabet,
-        length,
-        total_length: length,
-        root_sequence: ref_seq,
-        obs_nodes,
-        obs_edges,
-        inheritance: Inheritance::ALL,
-      };
+      let partition = PartitionMarginalSparse::new(alphabet, length, ref_seq, obs_nodes, obs_edges, Inheritance::ALL);
 
       Ok(partition)
     }
@@ -812,16 +794,7 @@ pub(crate) mod tests {
         obs_edges.insert(edge_key, fitch_edge_obs(subs.clone()));
       }
 
-      let partition = PartitionMarginalSparse {
-        fold: FoldTolerance::default(),
-        alphabet,
-        length,
-        total_length: length,
-        root_sequence: ref_seq,
-        obs_nodes,
-        obs_edges,
-        inheritance: Inheritance::ALL,
-      };
+      let partition = PartitionMarginalSparse::new(alphabet, length, ref_seq, obs_nodes, obs_edges, Inheritance::ALL);
 
       Ok(partition)
     }

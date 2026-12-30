@@ -153,7 +153,7 @@ fn test_resolved_history_dense_oracle_with_parent_correction() -> Result<(), Rep
         &parsed.names[key]
       );
     } else {
-      assert_eq!("A", sparse.partition.root_sequence[0].to_string());
+      assert_eq!("A", sparse.partition.root_sequence()[0].to_string());
       assert_eq!("T", seq[0].to_string());
     }
     let replayed = History::Marginal(&sparse).sequence(&schedule, key, true)?;
@@ -347,7 +347,7 @@ fn test_resolved_history_indels_use_inferred_letters(
     let edits = history.edge(edge.key())?;
     let parent = history.sequence(&schedule, edge.source(), true)?;
     let child = history.sequence(&schedule, edge.target(), true)?;
-    for (indel, original) in edits.indels.iter().zip(&part.partition.obs_edges[&edge.key()].indels) {
+    for (indel, original) in edits.indels.iter().zip(&part.partition.obs_edges()[&edge.key()].indels) {
       let sequence = if indel.is_deletion() { &parent } else { &child };
       let (start, end) = indel.range;
       assert_eq!(indel.seq.as_slice(), &sequence[start..end]);

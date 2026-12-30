@@ -466,7 +466,7 @@ mod tests {
         for (partition, indels) in pieces {
           self.sparse()[*partition]
             .partition
-            .obs_edges
+            .obs_edges_mut()
             .entry(edge_key)
             .or_default()
             .indels
@@ -476,7 +476,7 @@ mod tests {
 
       pub(super) fn pieces(&self, source: &str, target: &str, partition: usize) -> Vec<InDel> {
         let edge_key = find_edge_key(&self.graph, &self.names, source, target).expect("the tree has the edge");
-        self.sparse_ref()[partition].partition.obs_edges[&edge_key]
+        self.sparse_ref()[partition].partition.obs_edges()[&edge_key]
           .indels
           .clone()
       }
@@ -512,9 +512,8 @@ mod tests {
           let sequence = partition_parsimony_sequences(&self.graph, partition)?
             .remove(key)
             .expect("the node exists");
-          partition
-            .obs_nodes
-            .insert(key, SparseNodeObs::new(&sequence, &partition.alphabet));
+          let obs = SparseNodeObs::new(&sequence, &partition.alphabet);
+          partition.obs_nodes_mut().insert(key, obs);
         }
         self.parsimony_sequences()
       }
@@ -536,7 +535,7 @@ mod tests {
         let root_sequence = group.layout.assemble_sequence(
           &members
             .iter()
-            .map(|member| member.partition.root_sequence.clone())
+            .map(|member| member.partition.root_sequence().clone())
             .collect_vec(),
         )?;
         let counts = gather_edge_indel_counts(&self.graph, &self.partitions)?;
@@ -550,7 +549,7 @@ mod tests {
               .map(|member| {
                 member
                   .partition
-                  .obs_edges
+                  .obs_edges()
                   .get(key)
                   .map_or_else(Vec::new, |edge| edge.fitch_subs().to_vec())
               })
@@ -667,11 +666,11 @@ mod tests {
       let mut sequences: NodeMap<Seq> = NodeMap::new();
       for &key in schedule.preorder() {
         let sequence = match schedule.parents(key) {
-          [] => partition.root_sequence.clone(),
+          [] => partition.root_sequence().clone(),
           [(parent_key, edge_key)] => parsimony_seq(
             sequences[parent_key].clone(),
-            &partition.obs_edges[edge_key],
-            &partition.obs_nodes[&key],
+            &partition.obs_edges()[edge_key],
+            &partition.obs_nodes()[&key],
             &partition.alphabet,
           ),
           _ => panic!("the case is a tree"),

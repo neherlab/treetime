@@ -5,7 +5,7 @@ mod tests {
   use crate::optimize::topology::merge_shared_mutations::merge_shared_mutation_branches;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
-  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
+  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::partition::storage::sparse::SparseEdgeObs;
   use crate::pretty_assert_ulps_eq;
   use crate::prune::__tests__::test_prune::tests::helpers::*;
@@ -178,26 +178,17 @@ mod tests {
     let internal_a_edge_key = find_edge_key(&graph, &names, "internal", "A").unwrap();
     let internal_b_edge_key = find_edge_key(&graph, &names, "internal", "B").unwrap();
 
-    let mut partition = PartitionMarginalSparse {
-      fold: FoldTolerance::default(),
-      alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
-      length: 100,
-      total_length: 100,
-      root_sequence: seq![],
-      obs_nodes: keymap! {},
-      obs_edges: keymap! {},
-      inheritance: Inheritance::ALL,
-    };
+    let mut partition = PartitionMarginalSparse::new(Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?, 100, seq![], keymap! {}, keymap! {}, Inheritance::ALL);
     populate_test_nodes(&mut partition, &graph);
 
-    partition.obs_edges.insert(
+    partition.obs_edges_mut().insert(
       root_internal_edge_key,
       fitch_edge_obs(vec![
         Sub::new(c(b'A'), 0_usize, c(b'T'))?,
         Sub::new(c(b'A'), 1_usize, c(b'C'))?,
       ]),
     );
-    partition.obs_edges.insert(
+    partition.obs_edges_mut().insert(
       internal_a_edge_key,
       fitch_edge_obs(vec![
         Sub::new(c(b'G'), 2_usize, c(b'T'))?,
@@ -205,7 +196,7 @@ mod tests {
       ]),
     );
     partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(internal_b_edge_key, SparseEdgeObs::default());
 
     let mut partitions = sparse_topology_partitions(vec![partition]);
@@ -232,7 +223,7 @@ mod tests {
       let target_key = edge.target();
       let target_name = graph.get_node(target_key).map(|n| names[n.key()].to_owned());
 
-      if let Some(edge_partition) = partition.obs_edges.get(edge_key) {
+      if let Some(edge_partition) = partition.obs_edges().get(edge_key) {
         if target_name.as_deref() == Some("A") {
           a_muts_count = edge_partition.fitch_subs().len();
         } else if target_name.as_deref() == Some("B") {
@@ -259,28 +250,19 @@ mod tests {
     let internal_a_edge_key = find_edge_key(&graph, &names, "internal", "A").unwrap();
     let internal_b_edge_key = find_edge_key(&graph, &names, "internal", "B").unwrap();
 
-    let mut partition = PartitionMarginalSparse {
-      fold: FoldTolerance::default(),
-      alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
-      length: 100,
-      total_length: 100,
-      root_sequence: seq![],
-      obs_nodes: keymap! {},
-      obs_edges: keymap! {},
-      inheritance: Inheritance::ALL,
-    };
+    let mut partition = PartitionMarginalSparse::new(Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?, 100, seq![], keymap! {}, keymap! {}, Inheritance::ALL);
     populate_test_nodes(&mut partition, &graph);
 
-    partition.obs_edges.insert(
+    partition.obs_edges_mut().insert(
       root_internal_edge_key,
       fitch_edge_obs(vec![Sub::new(c(b'A'), 0_usize, c(b'G'))?]),
     );
-    partition.obs_edges.insert(
+    partition.obs_edges_mut().insert(
       internal_a_edge_key,
       fitch_edge_obs(vec![Sub::new(c(b'G'), 0_usize, c(b'T'))?]),
     );
     partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(internal_b_edge_key, SparseEdgeObs::default());
 
     let mut partitions = sparse_topology_partitions(vec![partition]);
@@ -301,7 +283,7 @@ mod tests {
       let target_name = graph.get_node(target_key).map(|n| names[n.key()].to_owned());
 
       if target_name.as_deref() == Some("A") {
-        let edge_partition = &partition.obs_edges[&edge_key];
+        let edge_partition = &partition.obs_edges()[&edge_key];
         assert_eq!(edge_partition.fitch_subs().len(), 1);
         assert_eq!(edge_partition.fitch_subs()[0].reff(), c(b'A'));
         assert_eq!(edge_partition.fitch_subs()[0].qry(), c(b'T'));
@@ -323,28 +305,19 @@ mod tests {
     let internal_a_edge_key = find_edge_key(&graph, &names, "internal", "A").unwrap();
     let internal_b_edge_key = find_edge_key(&graph, &names, "internal", "B").unwrap();
 
-    let mut partition = PartitionMarginalSparse {
-      fold: FoldTolerance::default(),
-      alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
-      length: 100,
-      total_length: 100,
-      root_sequence: seq![],
-      obs_nodes: keymap! {},
-      obs_edges: keymap! {},
-      inheritance: Inheritance::ALL,
-    };
+    let mut partition = PartitionMarginalSparse::new(Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?, 100, seq![], keymap! {}, keymap! {}, Inheritance::ALL);
     populate_test_nodes(&mut partition, &graph);
 
-    partition.obs_edges.insert(
+    partition.obs_edges_mut().insert(
       root_internal_edge_key,
       fitch_edge_obs(vec![Sub::new(c(b'A'), 0_usize, c(b'G'))?]),
     );
-    partition.obs_edges.insert(
+    partition.obs_edges_mut().insert(
       internal_a_edge_key,
       fitch_edge_obs(vec![Sub::new(c(b'G'), 0_usize, c(b'A'))?]),
     );
     partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(internal_b_edge_key, SparseEdgeObs::default());
 
     let mut partitions = sparse_topology_partitions(vec![partition]);
@@ -365,7 +338,7 @@ mod tests {
       let target_name = graph.get_node(target_key).map(|n| names[n.key()].to_owned());
 
       if target_name.as_deref() == Some("A") {
-        let edge_partition = &partition.obs_edges[&edge_key];
+        let edge_partition = &partition.obs_edges()[&edge_key];
         assert_eq!(edge_partition.fitch_subs().len(), 0);
       }
     }
@@ -385,53 +358,35 @@ mod tests {
     let internal_a_edge_key = find_edge_key(&graph, &names, "internal", "A").unwrap();
     let internal_b_edge_key = find_edge_key(&graph, &names, "internal", "B").unwrap();
 
-    let mut partition1 = PartitionMarginalSparse {
-      fold: FoldTolerance::default(),
-      alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
-      length: 100,
-      total_length: 100,
-      root_sequence: seq![],
-      obs_nodes: keymap! {},
-      obs_edges: keymap! {},
-      inheritance: Inheritance::ALL,
-    };
+    let mut partition1 = PartitionMarginalSparse::new(Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?, 100, seq![], keymap! {}, keymap! {}, Inheritance::ALL);
     populate_test_nodes(&mut partition1, &graph);
-    partition1.obs_edges.insert(
+    partition1.obs_edges_mut().insert(
       root_internal_edge_key,
       fitch_edge_obs(vec![Sub::new(c(b'A'), 0_usize, c(b'T'))?]),
     );
-    partition1.obs_edges.insert(
+    partition1.obs_edges_mut().insert(
       internal_a_edge_key,
       fitch_edge_obs(vec![Sub::new(c(b'G'), 1_usize, c(b'C'))?]),
     );
     partition1
-      .obs_edges
+      .obs_edges_mut()
       .insert(internal_b_edge_key, SparseEdgeObs::default());
 
-    let mut partition2 = PartitionMarginalSparse {
-      fold: FoldTolerance::default(),
-      alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
-      length: 100,
-      total_length: 100,
-      root_sequence: seq![],
-      obs_nodes: keymap! {},
-      obs_edges: keymap! {},
-      inheritance: Inheritance::ALL,
-    };
+    let mut partition2 = PartitionMarginalSparse::new(Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?, 100, seq![], keymap! {}, keymap! {}, Inheritance::ALL);
     populate_test_nodes(&mut partition2, &graph);
-    partition2.obs_edges.insert(
+    partition2.obs_edges_mut().insert(
       root_internal_edge_key,
       fitch_edge_obs(vec![
         Sub::new(c(b'C'), 10_usize, c(b'A'))?,
         Sub::new(c(b'T'), 11_usize, c(b'G'))?,
       ]),
     );
-    partition2.obs_edges.insert(
+    partition2.obs_edges_mut().insert(
       internal_a_edge_key,
       fitch_edge_obs(vec![Sub::new(c(b'A'), 12_usize, c(b'T'))?]),
     );
     partition2
-      .obs_edges
+      .obs_edges_mut()
       .insert(internal_b_edge_key, SparseEdgeObs::default());
 
     let mut partitions = sparse_topology_partitions(vec![partition1, partition2]);
@@ -456,8 +411,8 @@ mod tests {
       let target_name = graph.get_node(target_key).map(|n| names[n.key()].to_owned());
 
       if target_name.as_deref() == Some("A") {
-        assert_eq!(p1.obs_edges[&edge_key].fitch_subs().len(), 2);
-        assert_eq!(p2.obs_edges[&edge_key].fitch_subs().len(), 3);
+        assert_eq!(p1.obs_edges()[&edge_key].fitch_subs().len(), 2);
+        assert_eq!(p2.obs_edges()[&edge_key].fitch_subs().len(), 3);
       }
     }
 
@@ -688,40 +643,31 @@ mod tests {
     let mut branch_lengths = nwk_parsed.branch_lengths;
     let mut graph: Graph = graph;
 
-    let mut partition = PartitionMarginalSparse {
-      fold: FoldTolerance::default(),
-      alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
-      length: 100,
-      total_length: 100,
-      root_sequence: seq![],
-      obs_nodes: keymap! {},
-      obs_edges: keymap! {},
-      inheritance: Inheritance::ALL,
-    };
+    let mut partition = PartitionMarginalSparse::new(Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?, 100, seq![], keymap! {}, keymap! {}, Inheritance::ALL);
 
     populate_test_nodes(&mut partition, &graph);
 
     let pi_key = find_edge_key(&graph, &names, "root", "I").unwrap();
-    partition.obs_edges.insert(pi_key, SparseEdgeObs::default());
+    partition.obs_edges_mut().insert(pi_key, SparseEdgeObs::default());
 
     let ia_key = find_edge_key(&graph, &names, "I", "A").unwrap();
     partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(ia_key, fitch_edge_obs(vec![Sub::new(c(b'A'), 0_usize, c(b'T'))?]));
 
     let ib_key = find_edge_key(&graph, &names, "I", "B").unwrap();
     partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(ib_key, fitch_edge_obs(vec![Sub::new(c(b'A'), 0_usize, c(b'T'))?]));
 
     let pc_key = find_edge_key(&graph, &names, "root", "C").unwrap();
     partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(pc_key, fitch_edge_obs(vec![Sub::new(c(b'A'), 0_usize, c(b'T'))?]));
 
     let pd_key = find_edge_key(&graph, &names, "root", "D").unwrap();
     partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(pd_key, fitch_edge_obs(vec![Sub::new(c(b'A'), 5_usize, c(b'T'))?]));
 
     let mut partitions = sparse_topology_partitions(vec![partition]);
@@ -767,29 +713,20 @@ mod tests {
     let internal_a_edge_key = find_edge_key(&graph, &names, "internal", "A").unwrap();
     let internal_b_edge_key = find_edge_key(&graph, &names, "internal", "B").unwrap();
 
-    let mut partition = PartitionMarginalSparse {
-      fold: FoldTolerance::default(),
-      alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
-      length: 100,
-      total_length: 100,
-      root_sequence: seq![],
-      obs_nodes: keymap! {},
-      obs_edges: keymap! {},
-      inheritance: Inheritance::ALL,
-    };
+    let mut partition = PartitionMarginalSparse::new(Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?, 100, seq![], keymap! {}, keymap! {}, Inheritance::ALL);
 
     populate_test_nodes(&mut partition, &graph);
     let parent_indel = deletion((10, 15), [c(b'A'), c(b'C'), c(b'G'), c(b'T'), c(b'A')].as_slice());
     let child_indel = insertion((20, 23), [c(b'G'), c(b'G'), c(b'C')].as_slice());
 
     partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(root_internal_edge_key, sparse_edge_obs(vec![], vec![parent_indel]));
     partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(internal_a_edge_key, sparse_edge_obs(vec![], vec![child_indel]));
     partition
-      .obs_edges
+      .obs_edges_mut()
       .insert(internal_b_edge_key, SparseEdgeObs::default());
 
     let mut partitions = sparse_topology_partitions(vec![partition]);
@@ -810,14 +747,14 @@ mod tests {
       let target_name = graph.get_node(target_key).map(|n| names[n.key()].to_owned());
 
       if target_name.as_deref() == Some("A") {
-        let edge_partition = &partition.obs_edges[&edge_key];
+        let edge_partition = &partition.obs_edges()[&edge_key];
         assert_eq!(edge_partition.indels.len(), 2);
         assert_eq!(edge_partition.indels[0].range, (10, 15));
         assert!(edge_partition.indels[0].is_deletion());
         assert_eq!(edge_partition.indels[1].range, (20, 23));
         assert!(!edge_partition.indels[1].is_deletion());
       } else if target_name.as_deref() == Some("B") {
-        let edge_partition = &partition.obs_edges[&edge_key];
+        let edge_partition = &partition.obs_edges()[&edge_key];
         assert_eq!(edge_partition.indels.len(), 1);
         assert_eq!(edge_partition.indels[0].range, (10, 15));
       }

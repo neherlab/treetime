@@ -64,7 +64,7 @@ pub(crate) fn merge_edge_pair(
       Source::Fitch,
     )?;
     for (&index, edge) in izip!(&group.partitions, merged) {
-      let edges = &mut partitions[index].partition.obs_edges;
+      let edges = partitions[index].partition.obs_edges_mut();
       edges.remove(merge.parent_edge_key);
       edges.remove(merge.child_edge_key);
       edges.insert(merge.merged_edge_key, edge);
@@ -84,7 +84,7 @@ pub(crate) fn chain_into_child(
   let unknown = group.layout.assemble_ranges(
     &members
       .iter()
-      .map(|part| part.partition.obs_nodes[&target].ranges.unknown.as_slice())
+      .map(|part| part.partition.obs_nodes()[&target].ranges.unknown.as_slice())
       .collect_vec(),
   )?;
   let merged = compose_edges(group, partitions, parent, child, &unknown, Source::Fitch)?;
@@ -108,7 +108,7 @@ pub(crate) fn chain_into_child(
       part.edges.estimates.remove(child);
       part.edges.forward.remove(child);
     }
-    part.partition.obs_edges.insert(child, edge);
+    part.partition.obs_edges_mut().insert(child, edge);
   }
   Ok(())
 }
@@ -167,7 +167,7 @@ fn assembled_edge(
       let part = &partitions[index];
       match source {
         Source::Fitch => {
-          let obs = part.partition.obs_edges.get(key).unwrap_or(&empty);
+          let obs = part.partition.obs_edges().get(key).unwrap_or(&empty);
           (obs.fitch_subs().to_vec(), obs.indels.clone())
         },
         Source::Marginal => (part.edges.estimates[&key].clone(), part.resolved_indels(key).to_vec()),
@@ -282,7 +282,7 @@ fn store_edge_pieces(
   for (&index, pieces) in izip!(&group.partitions, pieces) {
     partitions[index]
       .partition
-      .obs_edges
+      .obs_edges_mut()
       .entry(edge_key)
       .or_default()
       .indels = pieces;
@@ -296,7 +296,7 @@ fn edge_pieces(group: &AlignmentGroup, partitions: &[SparseReconstruction], edge
     .map(|partition| {
       partition
         .partition
-        .obs_edges
+        .obs_edges()
         .get(edge_key)
         .map_or_else(Vec::new, |edge| edge.indels.clone())
     })

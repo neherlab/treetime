@@ -4,7 +4,7 @@ mod tests {
     count_child_reversions, hoist_reverting_child, slide_bifurcating_root_for_child,
   };
   use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
-  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
+  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::seq::indel::InDel;
   use crate::seq::indel::InDelKind;
   use crate::seq::mutation::Sub;
@@ -353,8 +353,8 @@ mod tests {
     let ins = insertion((20, 23), [c(b'A'), c(b'A'), c(b'A')].as_slice());
     {
       let p = &mut partition;
-      p.obs_edges.get_mut(uv).unwrap().indels = vec![del.clone()];
-      p.obs_edges.get_mut(va).unwrap().indels = vec![ins];
+      p.obs_edges_mut().get_mut(uv).unwrap().indels = vec![del.clone()];
+      p.obs_edges_mut().get_mut(va).unwrap().indels = vec![ins];
     }
     let mut sparse = sparse_topology_partitions(vec![partition]);
 
@@ -400,8 +400,8 @@ mod tests {
     let child_del = deletion((22, 28), [c(b'A'); 6].as_slice());
     {
       let p = &mut partition;
-      p.obs_edges.get_mut(uv).unwrap().indels = vec![parent_del.clone()];
-      p.obs_edges.get_mut(va).unwrap().indels = vec![child_del];
+      p.obs_edges_mut().get_mut(uv).unwrap().indels = vec![parent_del.clone()];
+      p.obs_edges_mut().get_mut(va).unwrap().indels = vec![child_del];
     }
     let mut sparse = sparse_topology_partitions(vec![partition]);
 
@@ -451,8 +451,8 @@ mod tests {
     let child_del = deletion((50, 53), [c(b'A'); 3].as_slice());
     {
       let p = &mut partition;
-      p.obs_edges.get_mut(uv).unwrap().indels = vec![parent_del.clone()];
-      p.obs_edges.get_mut(va).unwrap().indels = vec![child_del.clone()];
+      p.obs_edges_mut().get_mut(uv).unwrap().indels = vec![parent_del.clone()];
+      p.obs_edges_mut().get_mut(va).unwrap().indels = vec![child_del.clone()];
     }
     let mut sparse = sparse_topology_partitions(vec![partition]);
 
@@ -503,7 +503,7 @@ mod tests {
     slide_bifurcating_root_for_child(&mut sparse, root_key, root_v, root_s, v_c1)?;
 
     let p = &sparse[0].partition;
-    assert_eq!(p.root_sequence[3], c(b'G'));
+    assert_eq!(p.root_sequence()[3], c(b'G'));
     assert_eq!(edge_subs(p, root_s), Vec::<Sub>::new());
     assert_eq!(edge_subs(p, root_v), vec![sub(b'G', 3, b'A')]);
     Ok(())
@@ -599,17 +599,17 @@ mod tests {
     }
 
     pub(super) fn edge_subs(recon: &PartitionMarginalSparse, edge_key: GraphEdgeKey) -> Vec<Sub> {
-      recon.obs_edges[&edge_key].fitch_subs().to_vec()
+      recon.obs_edges()[&edge_key].fitch_subs().to_vec()
     }
 
     pub(super) fn edge_indels(recon: &PartitionMarginalSparse, edge_key: GraphEdgeKey) -> Vec<InDel> {
-      recon.obs_edges[&edge_key].indels.clone()
+      recon.obs_edges()[&edge_key].indels.clone()
     }
 
     pub(super) fn total_subs(graph: &Graph, recon: &PartitionMarginalSparse) -> usize {
       graph
         .get_edges()
-        .filter_map(|e| recon.obs_edges.get(e.key()))
+        .filter_map(|e| recon.obs_edges().get(e.key()))
         .map(|e| e.fitch_subs().len())
         .sum()
     }
@@ -646,16 +646,7 @@ mod tests {
         obs_edges.insert(edge_key, fitch_edge_obs(subs.clone()));
       }
 
-      let partition = PartitionMarginalSparse {
-        fold: FoldTolerance::default(),
-        alphabet,
-        length,
-        total_length: length,
-        root_sequence: ref_seq,
-        obs_nodes,
-        obs_edges,
-        inheritance: Inheritance::ALL,
-      };
+      let partition = PartitionMarginalSparse::new(alphabet, length, ref_seq, obs_nodes, obs_edges, Inheritance::ALL);
 
       (partition, node_states)
     }

@@ -38,10 +38,10 @@ pub(crate) fn process_backward_indexed(
   cancel: &dyn Cancel,
 ) -> Result<MarginalBackward<SparseNodeState, SparseEdgeBackward>, Report> {
   let schedule = GraphSchedule::new(graph)?;
-  let inheritance = &partition.inheritance;
+  let inheritance = partition.inheritance();
   inheritance.require_one_parent(&schedule)?;
   let states = PathStates::new(partition, &schedule)?;
-  let nodes = partition.obs_nodes.iter().collect();
+  let nodes = partition.obs_nodes().iter().collect();
   let pass = SparseBackwardPass {
     schedule: &schedule,
     states: &states,
@@ -50,7 +50,7 @@ pub(crate) fn process_backward_indexed(
     branch_lengths,
     cancel,
   };
-  let edges = partition.obs_edges.iter().collect();
+  let edges = partition.obs_edges().iter().collect();
   let outputs = schedule.scan_up(
     inheritance.join_parent_edge(&schedule, nodes, edges),
     |key, (obs, edge_obs), children| match obs {
@@ -86,7 +86,7 @@ impl SparseBackwardPass<'_> {
     let partition = self.partition;
     let gtr = self.gtr;
 
-    let inheritance = &partition.inheritance;
+    let inheritance = partition.inheritance();
     let children = inheritance.child_messages(self.schedule, key, children)?;
     let (msg_to_parent, no_data) = if children.is_empty() {
       (

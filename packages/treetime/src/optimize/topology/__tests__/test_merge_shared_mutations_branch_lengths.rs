@@ -188,7 +188,7 @@ mod tests {
     {
       let p = &mut partition;
       let edge_a = find_edge_key(&graph, &names, "root", "A").expect("edge root->A");
-      p.obs_edges.get_mut(edge_a).expect("partition edge A").indels =
+      p.obs_edges_mut().get_mut(edge_a).expect("partition edge A").indels =
         vec![deletion((10, 13), Seq::try_from_str("GTA").unwrap())];
     }
 

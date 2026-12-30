@@ -1,6 +1,6 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::partition::marginal::dense::partition::PartitionMarginalDense;
-use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
+use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::storage::sparse::{FitchNodeData, SparseEdgeObs, SparseNodeState};
 use crate::seq::alignment::NodeSeqInput;
 use eyre::Report;
@@ -24,7 +24,8 @@ impl PartitionFitch {
     self,
     graph: &Graph,
   ) -> Result<(PartitionMarginalSparse, NodeMap<SparseNodeState>), Report> {
-    let root_key = self.inheritance.root(&GraphSchedule::new(graph)?)?;
+    let schedule = GraphSchedule::new(graph)?;
+    let root_key = self.inheritance.root(&schedule)?;
     let root_sequence = self.nodes[&root_key].seq.sequence.clone();
 
     let mut obs_nodes = NodeMap::new();
@@ -34,16 +35,15 @@ impl PartitionFitch {
       obs_nodes.insert(key, node_data.seq.obs);
     }
 
-    let partition = PartitionMarginalSparse {
-      fold: FoldTolerance::default(),
-      alphabet: self.alphabet,
-      length: self.length,
-      total_length: self.length,
+    let mut partition = PartitionMarginalSparse::new(
+      self.alphabet,
+      self.length,
       root_sequence,
       obs_nodes,
-      obs_edges: self.edges,
-      inheritance: self.inheritance,
-    };
+      self.edges,
+      self.inheritance,
+    );
+    drop(partition.rebuild_composition(&schedule)?);
     Ok((partition, node_states))
   }
 

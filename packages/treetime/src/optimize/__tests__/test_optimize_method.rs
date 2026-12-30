@@ -161,7 +161,7 @@ pub(super) mod tests {
 
       sparse_reconstruction_mut(&mut reconstruction)
         .partition
-        .obs_edges
+        .obs_edges_mut()
         .get_mut(first_edge_key)
         .unwrap()
         .indels = indels;

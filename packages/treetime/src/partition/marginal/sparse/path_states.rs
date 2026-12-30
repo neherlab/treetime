@@ -1,6 +1,7 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::make_internal_report;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+use crate::partition::storage::composition_index::{CompositionIndex, CompositionMode};
 use crate::partition::storage::sparse::INLINE_STATES;
 use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
@@ -11,7 +12,9 @@ use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
-use treetime_primitives::{AsciiChar, AsciiTable, Seq};
+#[cfg(test)]
+use treetime_primitives::AsciiTable;
+use treetime_primitives::{AsciiChar, Seq};
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_intersection::range_intersection;
 use treetime_utils::interval::range_union::range_union;
@@ -88,82 +91,183 @@ enum Reading {
   Ancestral,
 }
 
-type Source = (GraphEdgeKey, usize);
+pub(crate) type InsertionSource = (GraphEdgeKey, usize);
 
-type Change = (usize, AsciiChar, AsciiChar);
-
-pub(crate) struct PathStates<'a> {
-  partition: &'a PartitionMarginalSparse,
-  parents: NodeMap<(GraphNodeKey, GraphEdgeKey)>,
-  sorted_subs: EdgeMap<Vec<Sub>>,
-  spans: EdgeMap<(usize, usize)>,
-  root_counts: NodeMap<BlockCounts>,
-  sources: NodeMap<Vec<((usize, usize), Source)>>,
-  readable: NodeMap<Arc<[((usize, usize), Source)]>>,
-  gained: EdgeMap<Vec<Change>>,
-  changes: EdgeMap<Vec<Change>>,
-  parsimony: OnceLock<EdgeMap<Vec<Change>>>,
+/// Partition-local inheritance topology and deterministic descendant insertion sources shared by `PathStates` and
+/// `CompositionIndex`.
+pub(crate) struct SparseTreeSources {
+  pub(crate) preorder: Vec<GraphNodeKey>,
+  pub(crate) roots: Vec<GraphNodeKey>,
+  pub(crate) parents: NodeMap<(GraphNodeKey, GraphEdgeKey)>,
+  pub(crate) sources: NodeMap<Vec<((usize, usize), InsertionSource)>>,
 }
 
-impl<'a> PathStates<'a> {
-  pub(crate) fn new(partition: &'a PartitionMarginalSparse, schedule: &GraphSchedule<'_>) -> Result<Self, Report> {
-    let inheritance = &partition.inheritance;
+impl SparseTreeSources {
+  pub(crate) fn new(partition: &PartitionMarginalSparse, schedule: &GraphSchedule<'_>) -> Result<Self, Report> {
+    let inheritance = partition.inheritance();
+    let mut preorder = Vec::new();
+    let mut roots = Vec::new();
+    let mut is_root = NodeMap::new();
     let mut parents = NodeMap::new();
-    let mut sorted_subs = EdgeMap::new();
-    let mut spans = EdgeMap::new();
-    let mut root_counts = NodeMap::new();
     for &key in schedule.preorder() {
-      if !partition.obs_nodes.contains_key(key) {
+      if !partition.obs_nodes().contains_key(key) {
         continue;
       }
+      preorder.push(key);
       match inheritance.parent(schedule, key) {
         None => {
-          root_counts.insert(key, BlockCounts::new(&partition.root_sequence, &partition.alphabet));
+          roots.push(key);
+          is_root.insert(key, ());
         },
         Some((_, parent, edge)) => {
-          if !root_counts.contains_key(parent) && !parents.contains_key(parent) {
+          if !is_root.contains_key(parent) && !parents.contains_key(parent) {
             return Err(make_internal_report!(
               "Node {key} has no sequence of its own and its parent {parent} has no state to inherit"
             ));
           }
-          let edge_obs = partition
-            .obs_edges
-            .get(edge)
-            .ok_or_else(|| make_internal_report!("Edge {edge} carries sites but has no observation"))?;
-          let subs = edge_obs.fitch_subs();
-          let starts = subs
-            .iter()
-            .map(Sub::pos)
-            .chain(edge_obs.indels.iter().map(|indel| indel.range.0));
-          let ends = subs
-            .iter()
-            .map(|sub| sub.pos() + 1)
-            .chain(edge_obs.indels.iter().map(|indel| indel.range.1));
-          if let (Some(start), Some(end)) = (starts.min(), ends.max()) {
-            spans.insert(edge, (start, end));
-          }
-          if !subs.is_sorted_by_key(Sub::pos) {
-            let mut subs = subs.to_vec();
-            subs.sort_by_key(Sub::pos);
-            sorted_subs.insert(edge, subs);
+          if !partition.obs_edges().contains_key(edge) {
+            return Err(make_internal_report!("Edge {edge} carries sites but has no observation"));
           }
           parents.insert(key, (parent, edge));
         },
       }
     }
+    let sources = collect_sources(partition, schedule, &parents);
+    Ok(Self {
+      preorder,
+      roots,
+      parents,
+      sources,
+    })
+  }
+}
+
+fn collect_sources(
+  partition: &PartitionMarginalSparse,
+  schedule: &GraphSchedule<'_>,
+  parents: &NodeMap<(GraphNodeKey, GraphEdgeKey)>,
+) -> NodeMap<Vec<((usize, usize), InsertionSource)>> {
+  let mut children: NodeMap<Vec<(GraphEdgeKey, GraphNodeKey)>> = NodeMap::new();
+  for (child, &(parent, edge)) in parents {
+    children.entry(parent).or_default().push((edge, child));
+  }
+  let mut sources: NodeMap<Vec<((usize, usize), InsertionSource)>> = NodeMap::new();
+  for &key in schedule.preorder().iter().rev() {
+    let Some(below) = children.get_mut(key) else {
+      continue;
+    };
+    below.sort_unstable();
+    let gaps = &partition.obs_nodes()[&key].ranges.non_char;
+    let mut entries: Vec<((usize, usize), InsertionSource)> = vec![];
+    let mut covered: Vec<(usize, usize)> = vec![];
+    for &(edge, child) in below.iter() {
+      let inserted = partition.obs_edges()[&edge]
+        .indels
+        .iter()
+        .enumerate()
+        .filter(|(_, indel)| !indel.is_deletion())
+        .map(|(index, indel)| (indel.range, (edge, index)));
+      let carried = sources
+        .get(child)
+        .into_iter()
+        .flatten()
+        .flat_map(|&(range, source)| {
+          range_intersection(&[vec![range], gaps.clone()])
+            .into_iter()
+            .map(move |piece| (piece, source))
+        })
+        .collect::<Vec<_>>();
+      for (range, source) in inserted.chain(carried) {
+        let pieces = range_difference(&[range], &covered);
+        if pieces.is_empty() {
+          continue;
+        }
+        covered = range_union(&[covered, pieces.clone()]);
+        entries.extend(pieces.into_iter().map(|piece| (piece, source)));
+      }
+    }
+    if !entries.is_empty() {
+      entries.sort_unstable_by_key(|&((start, _), _)| start);
+      sources.insert(key, entries);
+    }
+  }
+  sources
+}
+
+type Source = InsertionSource;
+
+type Change = (usize, AsciiChar, AsciiChar);
+
+pub(crate) struct PathStates<'a> {
+  partition: &'a PartitionMarginalSparse,
+  preorder: Vec<GraphNodeKey>,
+  parents: NodeMap<(GraphNodeKey, GraphEdgeKey)>,
+  sorted_subs: EdgeMap<Vec<Sub>>,
+  spans: EdgeMap<(usize, usize)>,
+  roots: NodeMap<()>,
+  sources: NodeMap<Vec<((usize, usize), Source)>>,
+  readable: NodeMap<Arc<[((usize, usize), Source)]>>,
+  gained: EdgeMap<Vec<Change>>,
+  changes: EdgeMap<Vec<Change>>,
+  parsimony: OnceLock<EdgeMap<Vec<Change>>>,
+  composition: Arc<CompositionIndex>,
+  full_composition: OnceLock<Option<Arc<CompositionIndex>>>,
+  #[cfg(test)]
+  legacy_root_counts: OnceLock<NodeMap<BlockCounts>>,
+}
+
+impl<'a> PathStates<'a> {
+  pub(crate) fn new(partition: &'a PartitionMarginalSparse, schedule: &GraphSchedule<'_>) -> Result<Self, Report> {
+    let SparseTreeSources {
+      preorder,
+      roots: root_keys,
+      parents,
+      sources,
+    } = SparseTreeSources::new(partition, schedule)?;
+    let composition = partition.composition_index(schedule)?;
+    let mut sorted_subs = EdgeMap::new();
+    let mut spans = EdgeMap::new();
+    let mut roots = NodeMap::new();
+    for key in root_keys {
+      roots.insert(key, ());
+    }
+    for &(_, edge) in parents.values() {
+      let edge_obs = &partition.obs_edges()[&edge];
+      let subs = edge_obs.fitch_subs();
+      let starts = subs
+        .iter()
+        .map(Sub::pos)
+        .chain(edge_obs.indels.iter().map(|indel| indel.range.0));
+      let ends = subs
+        .iter()
+        .map(|sub| sub.pos() + 1)
+        .chain(edge_obs.indels.iter().map(|indel| indel.range.1));
+      if let (Some(start), Some(end)) = (starts.min(), ends.max()) {
+        spans.insert(edge, (start, end));
+      }
+      if !subs.is_sorted_by_key(Sub::pos) {
+        let mut subs = subs.to_vec();
+        subs.sort_by_key(Sub::pos);
+        sorted_subs.insert(edge, subs);
+      }
+    }
     let mut states = Self {
       partition,
+      preorder,
       parents,
       sorted_subs,
       spans,
-      root_counts,
-      sources: NodeMap::new(),
+      roots,
+      sources,
       readable: NodeMap::new(),
       gained: EdgeMap::new(),
       changes: EdgeMap::new(),
       parsimony: OnceLock::new(),
+      composition,
+      full_composition: OnceLock::new(),
+      #[cfg(test)]
+      legacy_root_counts: OnceLock::new(),
     };
-    states.sources = states.collect_sources(schedule);
     states.readable = states.collect_readable(schedule);
     let (gained, changes) = states.collect_changes();
     states.gained = gained;
@@ -171,52 +275,25 @@ impl<'a> PathStates<'a> {
     Ok(states)
   }
 
-  fn collect_sources(&self, schedule: &GraphSchedule<'_>) -> NodeMap<Vec<((usize, usize), Source)>> {
-    let mut children: NodeMap<Vec<(GraphEdgeKey, GraphNodeKey)>> = NodeMap::new();
-    for (child, &(parent, edge)) in &self.parents {
-      children.entry(parent).or_default().push((edge, child));
-    }
-    let mut sources: NodeMap<Vec<((usize, usize), Source)>> = NodeMap::new();
-    for &key in schedule.preorder().iter().rev() {
-      let Some(below) = children.get_mut(key) else {
-        continue;
-      };
-      below.sort_unstable();
-      let gaps = &self.partition.obs_nodes[&key].ranges.non_char;
-      let mut entries: Vec<((usize, usize), Source)> = vec![];
-      let mut covered: Vec<(usize, usize)> = vec![];
-      for &(edge, child) in below.iter() {
-        let inserted = self.partition.obs_edges[&edge]
-          .indels
-          .iter()
-          .enumerate()
-          .filter(|(_, indel)| !indel.is_deletion())
-          .map(|(index, indel)| (indel.range, (edge, index)));
-        let carried = sources
-          .get(child)
-          .into_iter()
-          .flatten()
-          .flat_map(|&(range, source)| {
-            range_intersection(&[vec![range], gaps.clone()])
-              .into_iter()
-              .map(move |piece| (piece, source))
-          })
-          .collect::<Vec<_>>();
-        for (range, source) in inserted.chain(carried) {
-          let pieces = range_difference(&[range], &covered);
-          if pieces.is_empty() {
-            continue;
-          }
-          covered = range_union(&[covered, pieces.clone()]);
-          entries.extend(pieces.into_iter().map(|piece| (piece, source)));
+  fn full_composition(&self) -> Option<&Arc<CompositionIndex>> {
+    self
+      .full_composition
+      .get_or_init(|| {
+        let built = CompositionIndex::new_from_sources(
+          self.partition,
+          &self.preorder,
+          &self.parents,
+          &self.sources,
+          self.composition.topology_fingerprint(),
+        )
+        .ok()
+        .map(Arc::new);
+        if let Some(index) = &built {
+          self.partition.cache_composition_index(Arc::clone(index));
         }
-      }
-      if !entries.is_empty() {
-        entries.sort_unstable_by_key(|&((start, _), _)| start);
-        sources.insert(key, entries);
-      }
-    }
-    sources
+        built
+      })
+      .as_ref()
   }
 
   fn collect_readable(&self, schedule: &GraphSchedule<'_>) -> NodeMap<Arc<[((usize, usize), Source)]>> {
@@ -254,7 +331,7 @@ impl<'a> PathStates<'a> {
   }
 
   fn source_slice(&self, (edge, index): Source, (start, end): (usize, usize)) -> &[AsciiChar] {
-    let indel = &self.partition.obs_edges[&edge].indels[index];
+    let indel = &self.partition.obs_edges()[&edge].indels[index];
     &indel.seq[start - indel.range.0..end - indel.range.0]
   }
 
@@ -264,7 +341,7 @@ impl<'a> PathStates<'a> {
     for (child, &(parent, edge)) in &self.parents {
       let mut found: Vec<Change> = vec![];
       let parent_sources = self.sources.get(parent).map_or(&[][..], Vec::as_slice);
-      for indel in &self.partition.obs_edges[&edge].indels {
+      for indel in &self.partition.obs_edges()[&edge].indels {
         if indel.is_deletion() {
           continue;
         }
@@ -330,7 +407,7 @@ impl<'a> PathStates<'a> {
     let mut parsimony = EdgeMap::new();
     for &(parent, edge) in self.parents.values() {
       let mut found: Vec<Change> = vec![];
-      for indel in &self.partition.obs_edges[&edge].indels {
+      for indel in &self.partition.obs_edges()[&edge].indels {
         if indel.is_deletion() {
           continue;
         }
@@ -402,7 +479,7 @@ impl<'a> PathStates<'a> {
     self
       .sorted_subs
       .get(edge)
-      .map_or_else(|| self.partition.obs_edges[&edge].fitch_subs(), Vec::as_slice)
+      .map_or_else(|| self.partition.obs_edges()[&edge].fitch_subs(), Vec::as_slice)
   }
 
   pub(crate) fn child_state(&self, edge: GraphEdgeKey, pos: usize, parent_state: AsciiChar) -> AsciiChar {
@@ -440,7 +517,7 @@ impl<'a> PathStates<'a> {
   }
 
   fn edge_event(&self, edge: GraphEdgeKey, pos: usize) -> Option<EdgeEvent<'_>> {
-    let edge_obs = &self.partition.obs_edges[&edge];
+    let edge_obs = &self.partition.obs_edges()[&edge];
     if let Some(indel) = edge_obs
       .indels
       .iter()
@@ -470,7 +547,7 @@ impl<'a> PathStates<'a> {
           parts,
         };
       }
-      if self.root_counts.contains_key(key) {
+      if self.roots.contains_key(key) {
         if reading == Reading::Ancestral
           && let Some(entries) = self.readable.get(origin)
         {
@@ -502,7 +579,7 @@ impl<'a> PathStates<'a> {
         );
         continue;
       };
-      let unknown = &self.partition.obs_nodes[&key].ranges.unknown;
+      let unknown = &self.partition.obs_nodes()[&key].ranges.unknown;
       let (low, high) = (remaining[0].0, remaining[remaining.len() - 1].1);
       let overlaps = reading == Reading::States
         && matches!((unknown.first(), unknown.last()), (Some(first), Some(last)) if first.0 < high && low < last.1);
@@ -524,7 +601,7 @@ impl<'a> PathStates<'a> {
         key = parent;
         continue;
       }
-      for indel in self.partition.obs_edges[&edge].indels.iter().rev() {
+      for indel in self.partition.obs_edges()[&edge].indels.iter().rev() {
         claim(&mut remaining, &mut parts, indel.range, |(start, end)| {
           if indel.is_deletion() && matches!(reading, Reading::States | Reading::Reference) {
             Part::Fill(alphabet.gap())
@@ -647,7 +724,7 @@ impl PathSeq<'_, '_> {
     match base {
       Some(base) => gaps.extend(range_intersection(&[
         remaining,
-        self.states.partition.obs_nodes[&base].ranges.non_char.clone(),
+        self.states.partition.obs_nodes()[&base].ranges.non_char.clone(),
       ])),
       None => gaps.extend(remaining),
     }
@@ -661,11 +738,52 @@ impl PathSeq<'_, '_> {
     listed: &[usize],
     reading: Reading,
   ) -> SmallVec<[usize; INLINE_STATES]> {
-    let Overrides { base, remaining, parts } = self.states.overrides(self.key, ranges, reading);
+    let mode = match reading {
+      Reading::States => CompositionMode::States,
+      Reading::Reference => CompositionMode::Reference,
+      Reading::Ancestral => CompositionMode::Ancestral,
+      Reading::ThroughDeletions => {
+        return smallvec![0; alphabet.n_canonical()];
+      },
+    };
+    let counts = if self.states.composition.supports(self.key, mode) {
+      self.states.composition.count_ranges_clamped(self.key, mode, ranges, listed)
+    } else if let Some(full) = self.states.full_composition() {
+      full.count_ranges_clamped(self.key, mode, ranges, listed)
+    } else {
+      smallvec![0; alphabet.n_canonical()]
+    };
+    #[cfg(test)]
+    record_count_query(self.key, reading, ranges, listed, &counts);
+    counts
+  }
+
+  /// Legacy overrides-walk reader retained only in test builds as an independent oracle and benchmark baseline.
+  #[cfg(test)]
+  pub(crate) fn count_legacy(
+    &self,
+    alphabet: &Alphabet,
+    mode: CompositionMode,
+    ranges: &[(usize, usize)],
+    listed: &[usize],
+  ) -> SmallVec<[usize; INLINE_STATES]> {
+    let reading = match mode {
+      CompositionMode::States => Reading::States,
+      CompositionMode::Reference => Reading::Reference,
+      CompositionMode::Ancestral => Reading::Ancestral,
+    };
     let states = self.states;
+    let root_counts = states.legacy_root_counts.get_or_init(|| {
+      states
+        .roots
+        .keys()
+        .map(|key| (key, BlockCounts::new(states.partition.root_sequence(), &states.partition.alphabet)))
+        .collect()
+    });
+    let Overrides { base, remaining, parts } = states.overrides(self.key, ranges, reading);
     let mut counts = match base {
       None => smallvec![0; alphabet.n_canonical()],
-      Some(base) => states.root_counts[&base].count(&states.partition.root_sequence, &remaining, listed),
+      Some(base) => root_counts[&base].count(states.partition.root_sequence(), &remaining, listed),
     };
     for ((start, end), part) in parts {
       if let Part::Fill(state) = &part
@@ -693,7 +811,7 @@ impl PathSeq<'_, '_> {
       .chain(remaining.into_iter().map(|range| (range, None)))
       .collect::<Vec<_>>();
     pieces.sort_unstable_by_key(|&((start, _), _)| start);
-    let base = base.map(|_| &self.states.partition.root_sequence);
+    let base = base.map(|_| self.states.partition.root_sequence());
     for ((start, end), part) in pieces {
       for pos in start..end {
         let state = match (&part, base) {
@@ -777,12 +895,14 @@ impl Part<'_> {
   }
 }
 
+#[cfg(test)]
 struct BlockCounts {
   n_states: usize,
   index: AsciiTable<u8>,
   cumulative: Vec<usize>,
 }
 
+#[cfg(test)]
 impl BlockCounts {
   const BLOCK: usize = 64;
 
@@ -850,5 +970,69 @@ impl BlockCounts {
       }
     }
     counts
+  }
+}
+
+#[cfg(test)]
+#[derive(Clone, Debug)]
+pub(crate) struct RecordedCountQuery {
+  pub(crate) key: GraphNodeKey,
+  pub(crate) mode: CompositionMode,
+  pub(crate) ranges: Vec<(usize, usize)>,
+  pub(crate) listed: Vec<usize>,
+  pub(crate) counts: SmallVec<[usize; INLINE_STATES]>,
+}
+
+#[cfg(test)]
+static COUNT_TRACE_ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(test)]
+static COUNT_TRACE: parking_lot::Mutex<Option<Vec<RecordedCountQuery>>> = parking_lot::Mutex::new(None);
+
+#[cfg(test)]
+pub(crate) fn trace_count_queries<T>(run: impl FnOnce() -> T) -> (T, Vec<RecordedCountQuery>) {
+  struct Guard;
+  impl Drop for Guard {
+    fn drop(&mut self) {
+      COUNT_TRACE_ENABLED.store(false, std::sync::atomic::Ordering::Release);
+      *COUNT_TRACE.lock() = None;
+    }
+  }
+  *COUNT_TRACE.lock() = Some(Vec::new());
+  COUNT_TRACE_ENABLED.store(true, std::sync::atomic::Ordering::Release);
+  let guard = Guard;
+  let output = run();
+  COUNT_TRACE_ENABLED.store(false, std::sync::atomic::Ordering::Release);
+  let recorded = COUNT_TRACE.lock().take().unwrap_or_default();
+  drop(guard);
+  (output, recorded)
+}
+
+#[cfg(test)]
+fn record_count_query(
+  key: GraphNodeKey,
+  reading: Reading,
+  ranges: &[(usize, usize)],
+  listed: &[usize],
+  counts: &SmallVec<[usize; INLINE_STATES]>,
+) {
+  if !COUNT_TRACE_ENABLED.load(std::sync::atomic::Ordering::Acquire) {
+    return;
+  }
+  let mode = match reading {
+    Reading::States => CompositionMode::States,
+    Reading::Reference => CompositionMode::Reference,
+    Reading::Ancestral => CompositionMode::Ancestral,
+    Reading::ThroughDeletions => return,
+  };
+  let mut guard = COUNT_TRACE.lock();
+  if let Some(trace) = guard.as_mut() {
+    trace.push(RecordedCountQuery {
+      key,
+      mode,
+      ranges: ranges.to_vec(),
+      listed: listed.to_vec(),
+      counts: counts.clone(),
+    });
   }
 }

@@ -474,7 +474,7 @@ mod tests {
       refined
         .partitions
         .iter()
-        .filter_map(|part| part.partition.obs_edges.get(edge))
+        .filter_map(|part| part.partition.obs_edges().get(edge))
         .map(|obs| obs.fitch_subs().len() + obs.indels.len())
         .sum()
     };
@@ -899,7 +899,7 @@ mod tests {
             .first()
             .is_some_and(|&(start, _)| range_contains(no_data, start))
         };
-        let subs = partition.obs_edges[&key].fitch_subs();
+        let subs = partition.obs_edges()[&key].fitch_subs();
         for state in partition.alphabet.canonical() {
           let truth = down
             .shared
@@ -914,7 +914,7 @@ mod tests {
               .iter()
               .filter(|(pos, site)| site.state == state && range_contains(no_data, **pos))
               .count();
-          let count = |node, state| partition.obs_nodes[&node].composition.get(state).unwrap_or(0);
+          let count = |node, state| partition.obs_nodes()[&node].composition.get(state).unwrap_or(0);
           let arithmetic = count(parent, state).cast_signed() - count(child, state).cast_signed()
             + subs.iter().filter(|sub| sub.qry() == state).count().cast_signed()
             - subs.iter().filter(|sub| sub.reff() == state).count().cast_signed();
@@ -1009,7 +1009,7 @@ mod tests {
   fn print_walk_nodes(refined: &Refined, nodes: &BTreeMap<(&'static str, usize), [usize; 3]>) -> Result<(), Report> {
     let graph = &refined.graph;
     let partition = &refined.partitions[0].partition;
-    let subs = |edge: GraphEdgeKey| partition.obs_edges[&edge].fitch_subs().len();
+    let subs = |edge: GraphEdgeKey| partition.obs_edges()[&edge].fitch_subs().len();
     for phase in ["division", "full product", "narrow product", "attachment"] {
       let mut rows = nodes
         .iter()
@@ -1199,7 +1199,7 @@ mod tests {
           continue;
         };
         let child = edge.target();
-        let obs = &part.partition.obs_nodes[&child];
+        let obs = &part.partition.obs_nodes()[&child];
         let gapped = range_difference(&obs.ranges.non_char, &part.node_states[&child].no_data);
         let n_children = refined.graph.get_edges().filter(|e| e.source() == child).count();
         eprintln!(
@@ -1278,7 +1278,7 @@ mod tests {
       for node in refined.graph.get_nodes() {
         let key = node.key();
         let gapped = range_difference(
-          &part.partition.obs_nodes[&key].ranges.non_char,
+          &part.partition.obs_nodes()[&key].ranges.non_char,
           &part.node_states[&key].no_data,
         );
         if gapped.is_empty() {
@@ -1429,7 +1429,7 @@ mod tests {
     let abs_edges = [1e-9, 1e-6, 1e-3, 1e-1];
     for part in &refined.partitions {
       let subs = |edge: GraphEdgeKey| -> BTreeSet<usize> {
-        part.partition.obs_edges[&edge]
+        part.partition.obs_edges()[&edge]
           .fitch_subs()
           .iter()
           .map(Sub::pos)

@@ -87,8 +87,8 @@ pub(crate) fn collapse_edge(
   }
 
   for reconstruction in sparse.iter_mut() {
-    reconstruction.partition.obs_nodes.remove(target_node_key);
-    reconstruction.partition.obs_edges.remove(edge_key);
+    reconstruction.partition.obs_nodes_mut().remove(target_node_key);
+    reconstruction.partition.obs_edges_mut().remove(edge_key);
     reconstruction.edges.estimates.remove(edge_key);
   }
 

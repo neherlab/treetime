@@ -74,7 +74,7 @@ mod tests {
       let expected = fitch_node_sequences(&partition, &schedule, &node_states, &NoopCancel)?;
       let states = PathStates::new(&partition, &schedule)?;
       for (key, fitch) in &expected {
-        let sequence = &mark_unknown((**fitch).clone(), &partition.obs_nodes[&key], &alphabet);
+        let sequence = &mark_unknown((**fitch).clone(), &partition.obs_nodes()[&key], &alphabet);
         check_view(&states.node(key), sequence, ranges, listed, &format!("node {key}"));
       }
       Ok(())
