@@ -63,14 +63,14 @@ At a newly missing site the child's likelihood factor is one. The outside produc
 > [!NOTE]
 > Implemented on 2026-12-30 in `combine_messages`. A forced missing spec whose rows all equal the outgoing default bit for bit joins one missing table per message. `test_merging_missing_tables_changes_no_row_count_or_likelihood` compares the merged and unmerged passes, including an explicit site inside a merged range. `measure_missing_merge_on_data` (one thread, the fitted seed 1 trees) gave these results:
 >
-> | Downward ranged tables | Mpox before | Mpox after | SARS-CoV-2 |
-> | --- | ---: | ---: | ---: |
-> | Into leaves | 27,958 | 4,886 | 3,175, unchanged |
-> | Into internal nodes | 2,459 | 1,222 | 657, unchanged |
-> | Intervals | 95,518 | 66,257 | 7,966, unchanged |
-> | Retained (tables, range index, distinct interval allocations) | 12.0 MiB | 3.9 MiB | 1.4 MiB, unchanged |
+> | Downward ranged tables | Mpox before | Mpox after | SARS-CoV-2 before | SARS-CoV-2 after |
+> | --- | ---: | ---: | ---: | ---: |
+> | Into leaves | 39,975 | 8,932 | 8,002 | 7,992 |
+> | Into internal nodes | 5,206 | 2,583 | 2,146 | 2,146 |
+> | Intervals | 114,361 | 74,422 | 15,251 | 15,251 |
+> | Retained (tables, range index, distinct interval allocations) | 16.9 MiB | 5.8 MiB | 3.4 MiB | 3.4 MiB |
 >
-> Likelihoods are unchanged and the first pass took 2.0 and 1.9 s on mpox. Single-thread SPR searches made the same moves with the same final likelihoods: search 112 s against 115 s on mpox and 25 s against 26 s on SARS-CoV-2, within noise. Peak memory stayed at 172 MB on mpox. No SARS-CoV-2 table matches the default on all four rows bit for bit, so any gain there needs stage 2.
+> These counts fill terminal gaps as the command line does by default. The first version of this note used the round harness before it applied the fill, which listed terminal gap runs as explicit rows. See the [locality report](../reports/2026-12-30-sparse-message-locality.md). Likelihoods are unchanged. Single-thread SPR searches from the command line, which always filled terminal gaps, made the same moves with the same final likelihoods: search 112 s against 115 s on mpox and 25 s against 26 s on SARS-CoV-2, within noise. Peak memory stayed at 172 MB on mpox. Almost no SARS-CoV-2 table matches the default on all four rows bit for bit, so any gain there needs stage 2.
 
 
 Implement directly in the ranged output loop of [combine_messages](../../packages/treetime/src/partition/marginal/sparse/message.rs). Enable the accumulator only for a downward product with the excluded child's layout. [msg_to_child](../../packages/treetime/src/partition/marginal/sparse/forward.rs) appends inherited rows later. Do not apply this to ordinary retained groups, log products, or temporary SPR products.
@@ -96,13 +96,19 @@ This is an optional comparison mode in the same builder, with a separate accurac
 Replacing a near match before candidate processing can change whether a candidate folds. Preserve the original comparison for candidates overlapping a proposed approximate merge, and check the final representative directly as well. A conservative first variant keeps such specs on the exact path. Never turn an exceptional range into explicit sites. Use the product's counts and original state keys under deletions. Use range counts from the state walk as a test oracle.
 
 > [!NOTE]
-> After stage 1, approximate merging could fold 1,454 newly missing SARS-CoV-2 tables and 2,431 mpox tables, about 0.4 and 0.7 MiB. No table passes on occupied rows alone, so all rows can be compared. It was not implemented. See the [issue](../issues/N-sparse-boundary-default.md) for the census.
+> After stage 1, approximate merging could fold 3,921 newly missing SARS-CoV-2 tables and 3,741 mpox tables, about 1.1 MiB each. Another 258 and 935 differ beyond the tolerance. No table passes on occupied rows alone, so all rows can be compared. The counts fill terminal gaps. It was not implemented. See the [issue](../issues/N-sparse-boundary-default.md) for the census.
 
 On mpox 22,267 of 24,689 newly missing tables matched the default bit for bit. All 24,689 matched within tolerance on all four rows. On SARS-CoV-2, 256 matched exactly and 16 of 1,693 failed even at tolerance. Ten involved another missing child, three a ranged input from above and three a ranged sibling input. All covered genuine ranges at the last informative ancestor. Even at zero distance two tables with all four rows occupied differed by 4.52e−8. Distance alone cannot identify them.
+
+> [!NOTE]
+> The [locality report](../reports/2026-12-30-sparse-message-locality.md#where-the-downward-tables-are) found that newly missing tables are also read in every SPR walk product and are the sources of all inherited ranges. Their value lies in search work as well as storage. `PathStates` can count their ranges on demand, so a count vector on the default's rows needs no stored table.
 
 ## Stage 3. Evaluate deferred propagation of inherited ranges
 
 Deferred. Outside the proposed builder change. Revisit only if the eager implementation still spends appreciable resources on inherited ranges.
+
+> [!NOTE]
+> After stage 1, inherited tables are the largest class in downward messages into internal nodes: 915 on SARS-CoV-2 and 953 on mpox, against 479 and 805 observed tables. Every SPR walk product evaluates them, although groups with one operand with data take a modest share of search time. The [locality report](../reports/2026-12-30-sparse-message-locality.md#inherited-rows-and-their-source) also shows that the closed form serves placement. A subtree attached in a missing clade sees T(d + pendant) applied to the boundary row, with an analytic derivative along the edge. The [walk measurement](../reports/2026-12-30-sparse-message-locality.md#walk-products) gives that work.
 
 [Investigation](../issues/N-sparse-inherited-profile-distance.md)
 

@@ -1,5 +1,8 @@
 # Where the stored sparse groups sit
 
+> [!IMPORTANT]
+> These counts come from the round harness before it filled terminal gaps as the command line does by default. Terminal gap runs then became explicit rows. The [locality report](2026-12-30-sparse-message-locality.md) repeats the censuses with the fill.
+
 I counted the nondefault ranged tables in both directions of every edge after a fresh JC69 marginal pass on the fitted seed 1 trees from the [500-tip benchmarks](2026-12-30-spr-benchmark-rerun.md). One group can cover many disjoint intervals. The counts exclude the default table of each message, explicit site rows, node posteriors and the temporary products built during a search. The [earlier search counters](2026-12-30-spr-review-fixes.md) count work across many visits.
 
 ## Why groups exist
