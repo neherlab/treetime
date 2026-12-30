@@ -95,6 +95,9 @@ This is an optional comparison mode in the same builder, with a separate accurac
 
 Replacing a near match before candidate processing can change whether a candidate folds. Preserve the original comparison for candidates overlapping a proposed approximate merge, and check the final representative directly as well. A conservative first variant keeps such specs on the exact path. Never turn an exceptional range into explicit sites. Use the product's counts and original state keys under deletions. Use range counts from the state walk as a test oracle.
 
+> [!NOTE]
+> After stage 1, approximate merging could fold 1,454 newly missing SARS-CoV-2 tables and 2,431 mpox tables, about 0.4 and 0.7 MiB. No table passes on occupied rows alone, so all rows can be compared. It was not implemented. See the [issue](../issues/N-sparse-boundary-default.md) for the census.
+
 On mpox 22,267 of 24,689 newly missing tables matched the default bit for bit. All 24,689 matched within tolerance on all four rows. On SARS-CoV-2, 256 matched exactly and 16 of 1,693 failed even at tolerance. Ten involved another missing child, three a ranged input from above and three a ranged sibling input. All covered genuine ranges at the last informative ancestor. Even at zero distance two tables with all four rows occupied differed by 4.52e−8. Distance alone cannot identify them.
 
 ## Stage 3. Evaluate deferred propagation of inherited ranges
