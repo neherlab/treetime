@@ -5,14 +5,17 @@ mod tests {
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::placement::{
-    Arm, FittedStay, Frame, Lengths, ParsimonySplit, Placement, Walk, cross_key, down_changes, outgoing, up_changes,
-    vertex_log_lh,
+    Arm, FittedStay, Frame, Lengths, ParsimonySplit, Placement, Walk, cross_key, divisor_spread, down_changes,
+    outgoing, saturated_winner, up_changes, vertex_log_lh,
   };
   use crate::partition::marginal::sparse::vertex::FactorSide;
+  use crate::partition::storage::sparse::{SharedProfiles, SharedTables, SparseSeqDistribution};
+  use crate::partition::storage::var_pos_map::VarPosMap;
   use crate::test_utils::{make_nonuniform_gtr, nuc_records, run_sparse_marginal_with_fold};
   use eyre::Report;
   use itertools::Itertools;
   use rstest::rstest;
+  use smallvec::smallvec;
   use std::collections::{BTreeMap, BTreeSet};
   use treetime_graph::graph::Graph;
   use treetime_graph::key_map::EdgeMap;
@@ -21,6 +24,7 @@ mod tests {
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_primitives::AsciiChar;
+  use treetime_primitives::LogLh;
   use treetime_utils::interval::range::range_contains;
   use treetime_utils::pretty_assert_map_abs_diff_eq;
 
@@ -1023,5 +1027,42 @@ mod tests {
     }
     assert_eq!(expected, actual);
     Ok(())
+  }
+
+  #[rstest]
+  #[case::inside_the_bound(&[0.0, -760.1, -800.0, -1000.0], 10.0, Some(0))]
+  #[case::on_the_bound(&[-800.0, 0.0, -760.0, -1000.0], 10.0, None)]
+  #[case::outside_the_bound(&[-800.0, -755.0, 0.0, -1000.0], 10.0, None)]
+  #[case::winner_not_exactly_zero(&[-1e-300, -800.0, -800.0, -800.0], 0.0, None)]
+  #[case::infinite_spread(&[0.0, -800.0, -800.0, -800.0], f64::INFINITY, None)]
+  #[trace]
+  fn test_saturated_winner_needs_every_other_state_below_the_underflow_gap_and_the_spread(
+    #[case] row: &[f64],
+    #[case] spread: f64,
+    #[case] expected: Option<usize>,
+  ) {
+    assert_eq!(saturated_winner(row, spread), expected);
+  }
+
+  #[test]
+  fn test_divisor_spread_covers_every_row_and_is_infinite_at_a_zero() {
+    let char = AsciiChar::from_byte_unchecked;
+    let message = |default: [f64; 4], explicit: [f64; 4]| {
+      let mut shared = SharedProfiles::default();
+      shared.insert(char(b'A'), 1, smallvec![default[0], default[1], default[2], default[3]]);
+      let mut variable = VarPosMap::with_capacity(1);
+      variable.insert(3, char(b'C'), &explicit);
+      SparseSeqDistribution {
+        shared: SharedTables::new(shared, []),
+        variable,
+        log_lh: LogLh::new(0.0),
+      }
+    };
+    let spread = divisor_spread(&message([0.5, 0.25, 0.125, 0.125], [0.97, 0.01, 0.01, 0.01]));
+    assert!((spread - 97.0_f64.ln()).abs() < 1e-12, "{spread}");
+    assert_eq!(
+      divisor_spread(&message([0.5, 0.25, 0.25, 0.0], [0.25; 4])),
+      f64::INFINITY
+    );
   }
 }

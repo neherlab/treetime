@@ -565,7 +565,7 @@ pub(crate) fn take_saturated_away() -> usize {
 
 const UNDERFLOW_GAP: f64 = -750.0;
 
-fn divisor_spread(message: &SparseSeqDistribution) -> f64 {
+pub(crate) fn divisor_spread(message: &SparseSeqDistribution) -> f64 {
   let spread = |row: &[f64]| {
     let (min, max) = row.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), &v| {
       (min.min(v), max.max(v))
@@ -585,7 +585,7 @@ fn divisor_spread(message: &SparseSeqDistribution) -> f64 {
     .fold(0.0, f64::max)
 }
 
-fn saturated_winner(row: &[f64], spread: f64) -> Option<usize> {
+pub(crate) fn saturated_winner(row: &[f64], spread: f64) -> Option<usize> {
   let winner = row.iter().position(|&v| v == 0.0)?;
   let threshold = UNDERFLOW_GAP - spread;
   row
