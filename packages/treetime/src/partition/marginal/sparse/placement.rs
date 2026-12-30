@@ -7,6 +7,7 @@
 //! message of `s` keeps the states of `s` as its reference, translated by the key: the positions where the states of
 //! `s` and `a` differ.
 
+use crate::alphabet::alphabet::Alphabet;
 use crate::gtr::expanding_bracket::{SearchRange, minimize_with_expanding_bracket};
 use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
@@ -16,7 +17,7 @@ use crate::partition::marginal::sparse::message::{ProfileSpace, propagate_raw, w
 use crate::partition::marginal::sparse::message::{SiteRow, SiteRows};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::PathStates;
-use crate::partition::marginal::sparse::path_states::ReferenceSeq;
+use crate::partition::marginal::sparse::path_states::{NodeSeq, ReferenceSeq};
 use crate::partition::marginal::sparse::vertex::{
   FactorSide, Vertex, VertexFactor, vertex_product_with_sequence, vertex_site_rows,
 };
@@ -547,36 +548,46 @@ pub(crate) fn saturated_winner(row: &[f64], spread: f64) -> Option<usize> {
     .then_some(winner)
 }
 
-fn fold_saturated(full: &mut SparseSeqDistribution, spread: f64) {
+pub(crate) fn fold_saturated(
+  full: &mut SparseSeqDistribution,
+  spread: f64,
+  sequence: &dyn NodeSeq,
+  alphabet: &Alphabet,
+) {
   if !spread.is_finite() {
     return;
   }
-  let default = &full.shared.default;
-  let same_winner = |state: AsciiChar, row: &[f64]| {
-    saturated_winner(row, spread).is_some_and(|winner| {
-      default
-        .get(state)
-        .and_then(|shared| saturated_winner(&shared.dis, spread))
-        == Some(winner)
-    })
+  let default_winner = |state: AsciiChar, shared: &SharedProfiles| {
+    shared
+      .get(state)
+      .and_then(|profile| saturated_winner(&profile.dis, spread))
   };
-  full.variable.retain(|_, state, dis| !same_winner(state, dis));
-  if full.shared.ranged.tables().is_empty() {
+  if !full.shared.ranged.tables().is_empty() {
+    let default = &full.shared.default;
+    let foldable = |table: &SharedTable| {
+      table.profiles.iter().all(|profile| {
+        saturated_winner(&profile.dis, spread)
+          .is_some_and(|winner| default_winner(profile.state, default) == Some(winner))
+      })
+    };
+    let ranged = std::mem::take(&mut full.shared.ranged);
+    full.shared.ranged = ranged.retained(|table| !foldable(table));
+  }
+  let positions = full.variable.iter().map(|(&pos, _)| (pos, pos + 1)).collect_vec();
+  if positions.is_empty() {
     return;
   }
-  let default = &full.shared.default;
-  let foldable = |table: &SharedTable| {
-    table.profiles.iter().all(|profile| {
-      saturated_winner(&profile.dis, spread).is_some_and(|winner| {
-        default
-          .get(profile.state)
-          .and_then(|shared| saturated_winner(&shared.dis, spread))
-          == Some(winner)
-      })
-    })
-  };
-  let ranged = std::mem::take(&mut full.shared.ranged);
-  full.shared.ranged = ranged.retained(|table| !foldable(table));
+  let mut references = Vec::with_capacity(positions.len());
+  sequence.for_each_state(&positions, &mut |pos, state| references.push((pos, state)));
+  let shared = &full.shared;
+  full.variable.retain(|pos, label, dis| {
+    let readable = references
+      .binary_search_by_key(&pos, |&(at, _)| at)
+      .is_ok_and(|index| references[index].1 == label && alphabet.is_canonical(label));
+    let foldable = readable
+      && saturated_winner(dis, spread).is_some_and(|winner| default_winner(label, shared.at(pos)) == Some(winner));
+    !foldable
+  });
 }
 
 #[cfg(test)]
@@ -1722,7 +1733,12 @@ impl Walk<'_> {
         INTERNED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.tables().len()));
         #[cfg(test)]
         let before = full.shared.ranged.tables().len();
-        fold_saturated(&mut full, spread);
+        fold_saturated(
+          &mut full,
+          spread,
+          &ReferenceSeq(self.states.node(node)),
+          &self.partition.alphabet,
+        );
         #[cfg(test)]
         SATURATED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.tables().len()));
       }

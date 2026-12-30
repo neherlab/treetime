@@ -1,21 +1,25 @@
 #[cfg(test)]
 mod tests {
+  use crate::alphabet::alphabet::Alphabet;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::partition::FoldTolerance;
+  use crate::partition::marginal::sparse::path_states::NodeSeq;
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::placement::{
     Arm, FittedStay, Frame, Lengths, ParsimonySplit, Placement, Walk, cross_key, divisor_spread, down_changes,
-    outgoing, saturated_winner, up_changes, vertex_log_lh,
+    fold_saturated, outgoing, saturated_winner, up_changes, vertex_log_lh,
   };
   use crate::partition::marginal::sparse::vertex::FactorSide;
-  use crate::partition::storage::sparse::{SharedProfiles, SharedTables, SparseSeqDistribution};
+  use crate::partition::storage::sparse::{
+    INLINE_STATES, SharedProfiles, SharedTable, SharedTables, SiteProfile, SparseSeqDistribution,
+  };
   use crate::partition::storage::var_pos_map::VarPosMap;
   use crate::test_utils::{make_nonuniform_gtr, nuc_records, run_sparse_marginal_with_fold};
   use eyre::Report;
   use itertools::Itertools;
   use rstest::rstest;
-  use smallvec::smallvec;
+  use smallvec::{SmallVec, smallvec};
   use std::collections::{BTreeMap, BTreeSet};
   use treetime_graph::graph::Graph;
   use treetime_graph::key_map::EdgeMap;
@@ -1042,6 +1046,91 @@ mod tests {
     #[case] expected: Option<usize>,
   ) {
     assert_eq!(saturated_winner(row, spread), expected);
+  }
+
+  struct States(Vec<(usize, u8)>);
+
+  impl NodeSeq for States {
+    fn count_states(&self, _: &Alphabet, _: &[(usize, usize)], _: &[usize]) -> SmallVec<[usize; INLINE_STATES]> {
+      SmallVec::new()
+    }
+
+    fn count_reference_states(
+      &self,
+      _: &Alphabet,
+      _: &[(usize, usize)],
+      _: &[usize],
+    ) -> SmallVec<[usize; INLINE_STATES]> {
+      SmallVec::new()
+    }
+
+    fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
+      for &(pos, state) in &self.0 {
+        if range_contains(ranges, pos) {
+          visit(pos, AsciiChar::from_byte_unchecked(state));
+        }
+      }
+    }
+  }
+
+  fn saturated_log_row(winner: usize) -> SiteProfile {
+    (0..4).map(|index| if index == winner { 0.0 } else { -800.0 }).collect()
+  }
+
+  fn product_with_rows(tables: Vec<SharedTable>, rows: &[(usize, u8, usize)]) -> SparseSeqDistribution {
+    let char = AsciiChar::from_byte_unchecked;
+    let mut default = SharedProfiles::default();
+    for (index, &state) in b"ACGT".iter().enumerate() {
+      default.insert(char(state), 10, saturated_log_row(index));
+    }
+    let mut variable = VarPosMap::with_capacity(rows.len());
+    for &(pos, label, winner) in rows {
+      variable.insert(pos, char(label), &saturated_log_row(winner));
+    }
+    SparseSeqDistribution {
+      shared: SharedTables::new(default, tables),
+      variable,
+      log_lh: LogLh::new(0.0),
+    }
+  }
+
+  fn table(ranges: &[(usize, usize)], row: impl Fn(usize) -> SiteProfile) -> SharedTable {
+    let mut profiles = SharedProfiles::default();
+    for (index, &state) in b"ACGT".iter().enumerate() {
+      profiles.insert(AsciiChar::from_byte_unchecked(state), 1, row(index));
+    }
+    SharedTable {
+      ranges: ranges.into(),
+      profiles,
+    }
+  }
+
+  fn kept_positions(product: &SparseSeqDistribution) -> Vec<usize> {
+    product.variable.iter().map(|(&pos, _)| pos).collect()
+  }
+
+  #[test]
+  fn test_saturated_explicit_rows_fold_only_onto_the_profile_they_expose() {
+    let unsaturated = table(&[(0, 10)], |index| {
+      (0..4).map(|other| if other == index { 0.0 } else { -1.0 }).collect()
+    });
+    let saturated = table(&[(30, 40)], saturated_log_row);
+    let mut product = product_with_rows(
+      vec![unsaturated, saturated],
+      &[(5, b'A', 0), (20, b'A', 0), (35, b'C', 1)],
+    );
+    let states = States(vec![(5, b'A'), (20, b'A'), (35, b'C')]);
+    fold_saturated(&mut product, 0.0, &states, &Alphabet::default());
+    assert_eq!(product.shared.ranged.tables().len(), 1);
+    assert_eq!(kept_positions(&product), vec![5]);
+  }
+
+  #[test]
+  fn test_saturated_explicit_rows_stay_where_the_vertex_has_no_canonical_state() {
+    let mut product = product_with_rows(vec![], &[(7, b'A', 0), (20, b'A', 0), (25, b'C', 1)]);
+    let states = States(vec![(7, b'N'), (20, b'A'), (25, b'G')]);
+    fold_saturated(&mut product, 0.0, &states, &Alphabet::default());
+    assert_eq!(kept_positions(&product), vec![7, 25]);
   }
 
   #[test]
