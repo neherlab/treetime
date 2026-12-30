@@ -134,6 +134,50 @@ mod tests {
     Ok(())
   }
 
+  #[test]
+  fn test_division_recovers_a_state_that_underflows_in_the_full_product() -> Result<(), Report> {
+    use crate::partition::marginal::sparse::placement::{divisor_spread, saturated_winner};
+
+    let alphabet = &*NUC_ALPHABET;
+    let sequence = Seq::try_from_str("A")?;
+    let mut full = SparseSeqDistribution::default();
+    let mut divisor = SparseSeqDistribution::default();
+    let log_row = [0.0_f64, -751.0, -900.0, -900.0];
+    let arm = [1.0, (-48.0_f64).exp(), 1.0, 1.0];
+    for state in alphabet.canonical() {
+      let count = usize::from(state == sequence[0]);
+      full.shared.default.insert(state, count, log_row.into_iter().collect());
+      divisor.shared.default.insert(state, count, arm.into_iter().collect());
+    }
+    assert_eq!(log_row[1].exp(), 0.0);
+    assert_eq!(saturated_winner(&log_row, 0.0), Some(0));
+    assert_eq!(saturated_winner(&log_row, divisor_spread(&divisor)), None);
+    let divided = combine_messages(
+      &Composition::with_seq(sequence.as_slice(), alphabet),
+      &[
+        Operand {
+          space: ProfileSpace::LogProbability,
+          ..Operand::multiply(&full)
+        },
+        Operand {
+          operation: Operation::Divide,
+          ..Operand::multiply(&divisor)
+        },
+      ],
+      &CandidateSiteEvents::with_capacity(2, 0).finish(),
+      alphabet,
+      None,
+      &sequence,
+      std::iter::empty(),
+      FoldTolerance::EXACT,
+      ProfileSpace::Probability,
+    )?;
+    let recovered = divided.shared.default[sequence[0]].dis[1];
+    assert!(recovered > 0.0);
+    assert!((recovered.ln() + 703.0).abs() < 1e-10);
+    Ok(())
+  }
+
   /// A message of zero likelihood cannot be divided out of a product: the result would be minus infinity minus minus
   /// infinity.
   #[test]

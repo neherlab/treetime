@@ -368,6 +368,70 @@ mod tests {
   }
 
   #[test]
+  fn test_saturated_division_with_indels_and_mixed_rates() -> Result<(), Report> {
+    let mut tree = Tree { nodes: vec![], root: 0 };
+    let root = tree.add("root", None, 0.0);
+    let mut seqs = BTreeMap::new();
+    for index in 0..160 {
+      let name = format!("L{index}");
+      let leaf = tree.add(&name, Some(root), 0.001);
+      tree.nodes[root].children.push(leaf);
+      let mut seq = BASES.repeat(30);
+      for offset in [0, 40, 80] {
+        let start = offset + 2 + index % 24;
+        seq[start..start + 3].fill(if index % 3 == 0 { b'N' } else { b'-' });
+        if index == 1 {
+          seq[offset + 32] = b'T';
+        }
+      }
+      seq[38..43].fill(if index == 2 { b'C' } else { b'-' });
+      seqs.insert(name, seq);
+    }
+    let case = Case {
+      tree,
+      seqs,
+      nonuniform: true,
+    };
+    let run = Partitioned::new(&case, &[0, 40, 80, 120], &mixed_gtrs()?)?;
+    let states = run.states()?;
+    let messages = run.messages(&states);
+    let pruned = run
+      .graph
+      .get_edges()
+      .next()
+      .ok_or_else(|| eyre::eyre!("no edge"))?
+      .key();
+    for part in &messages {
+      assert!(part.partition.obs_edges.iter().any(|(_, obs)| !obs.indels.is_empty()));
+      take_saturated_away();
+      run.placements(std::slice::from_ref(part), pruned)?.scores(1)?;
+      assert!(take_saturated_away() > 0, "no saturated table in partition");
+    }
+    let placements = run.placements(&messages, pruned)?;
+    let folded = placements.scores(1)?;
+    let plain = without_interning(|| placements.scores(1))?;
+    let direct = placements.scores_dividing_from(1, usize::MAX)?;
+    assert_eq!(folded.len(), 159);
+    assert_eq!(plain.len(), folded.len());
+    assert_eq!(direct.len(), folded.len());
+    for (a, b, c) in izip!(folded, plain, direct) {
+      assert_eq!((a.target, a.cost), (b.target, b.cost));
+      assert_eq!((a.target, a.cost), (c.target, c.cost));
+      assert!(
+        (a.log_lh.value() - b.log_lh.value()).abs() < 1e-9,
+        "target {}",
+        a.target
+      );
+      assert!(
+        (a.log_lh.value() - c.log_lh.value()).abs() < 1e-8,
+        "target {}",
+        a.target
+      );
+    }
+    Ok(())
+  }
+
+  #[test]
   fn test_interning_the_full_product_changes_no_score() -> Result<(), Report> {
     let mut compared = 0;
     let mut interned_away = 0;
