@@ -1,12 +1,12 @@
 # When sparse sites share a probability profile
 
-**Rule:** Share a profile only if every state passes both limits: `1e-3` on the absolute log ratio and `1e-9` on the absolute probability difference. A zero matches only zero. Neither limit adds a floor. The absolute limit was `1e-12` until the sweep under [Absolute limit](#absolute-limit).
+**Rule:** Share a probability profile only if every state differs by at most `1e-8` in probability. A zero matches only zero. Rows of products kept in log space must also pass `1e-3` on the absolute log ratio. The probability rows had that relative limit too until 2026-12-30; see [Dropping the relative limit](#dropping-the-relative-limit-for-probability-rows). The absolute limit was `1e-12`, then `1e-9`; see [Absolute limit](#absolute-limit).
 
 In [message.rs](../../packages/treetime/src/partition/marginal/sparse/message.rs), `combine_messages()` replaces a site's profile $p$ with its shared profile $q$ when each pair is zero or both values are positive and satisfy
 
-$$|\ln(p_i/q_i)| \le \tau = 10^{-3} \quad\text{and}\quad |p_i-q_i| \le 10^{-9}.$$
+$$|p_i-q_i| \le 10^{-8}.$$
 
-`FoldTolerance` in [partition.rs](../../packages/treetime/src/partition/marginal/sparse/partition.rs) holds both limits and applies to both marginal passes. Products kept in log space compare log rows by the same limits. `FoldTolerance::EXACT` turns folding off; tests use it to compare sparse with dense exactly. The Fitch state selects the row. Its most probable state can differ from that key.
+For log rows it requires $|\ln p_i - \ln q_i| \le \tau = 10^{-3}$ as well. `FoldTolerance` in [partition.rs](../../packages/treetime/src/partition/marginal/sparse/partition.rs) holds both limits, `absolute` and `log_relative`, and applies to both marginal passes. `FoldTolerance::EXACT` turns folding off; tests use it to compare sparse with dense exactly. The Fitch state selects the row. Its most probable state can differ from that key.
 
 **Trade-off:** On a synthetic tree, both limits together took 0.38 s and 64 MiB. A strict log ratio of `1e-12` took 0.93 s and 156 MiB. Both gave the same internal letters. The limits apply to one replacement, not the final tree.
 
@@ -57,11 +57,15 @@ Release build of the redesigned sparse passes, 4 threads, one host. Rows count e
 
 </details>
 
-Without the relative limit, an absolute limit of `1e-8` gave the same SPR refinement on ebola and rsv with the search 30 % to 72 % faster, and failed three accuracy tests, among them `test_missing_sibling_outside_odds`: [kb/reports/2026-12-29-fold-tolerance-spr.md](../reports/2026-12-29-fold-tolerance-spr.md). To be revisited.
+## Dropping the relative limit for probability rows
+
+On 2026-12-30 the relative limit was dropped for probability rows and the absolute limit set to `1e-8`. Log rows keep both limits. Without the relative limit for probability rows, the SPR refinement made the same moves on ebola_362, rsv_a_1000, ncov_500 and mpox_500, with the search 30 % to 55 % faster and peak memory 18 % to 46 % lower: [fold-tolerance report](../reports/2026-12-29-fold-tolerance-spr.md), [review fixes](../reports/2026-12-30-spr-review-fixes.md#folding-and-merging-on-absolute-tolerance). Dropping the relative limit for log rows as well was faster still but is not safe: a division can recover a state that the absolute limit folded away.
+
+The relative limit had protected the odds of rare states. Under the new rule, odds between states below `1e-8` follow the shared row. On `(A:1e-5,B:1e-5,C:1e-5,D:0.1)` with D missing at one site, the log odds of C versus A sent to tip A become −30.13 instead of the dense −26.24. The probability of C is about `4e-12` in both, so the likelihood moves by at most `1e-8` times the outside factor. `test_missing_sibling_outside_odds` checks the exact odds under exact folding and the probabilities to `1e-8` under the default.
 
 Folding the messages towards children after propagating them along the child's edge, with a relative limit on the propagated rows, folded 12% to 37% more rows at `1e-4` but spread node log-likelihoods by up to 2.3e-3 on Lassa, and its error grows when branch optimization shortens the edge. It was not adopted.
 
-**Tests:** `test_prop_marginal_dense_sparse_simulated_agree_on_likelihood` compares exact folding with dense to a relative `1e-13`. `..._with_default_folding` requires default folding to stay within `1e-6` of dense in log-likelihood on simulated alignments. That budget checks small simulated cases; it is not a guarantee for arbitrary datasets.
+**Tests:** `test_prop_marginal_dense_sparse_simulated_agree_on_likelihood` compares exact folding with dense to a relative `1e-13`. `..._with_default_folding` requires default folding to stay within the absolute limit times the number of sites of dense in log-likelihood on simulated alignments of 300 to 1500 sites. `test_prop_marginal_dense_sparse_gap_free_consistency` uses the same budget on random trees. These budgets check small cases; they are not a guarantee for arbitrary datasets.
 
 ## Evidence
 
@@ -118,7 +122,7 @@ Ten random subtree moves per dataset, nonuniform GTR, subtree from a separate re
 | $\tau = 10^{-2}$ | 6.3e-5 / 8.4e-5 | 0.012 / 0.014 | 0.040 / 0.036 |
 
 - `flu/h3n2/500`, fixed topology, 917 edges: maximum sparse versus dense length difference 3.4e-4 with the absolute rule (398 above 1e-7), 2.4e-10 with the relative rule. The below-root cases of `test_root_polytomy_sparse_matches_dense` now pass
-- Relative log-likelihood tolerances: `test_prop_marginal_dense_sparse_gap_free_consistency` uses 1e-14 on random trees; `test_prop_marginal_dense_sparse_simulated_agree_on_likelihood` uses 1e-13 on simulated alignments with exact folding
+- Log-likelihood tolerances: `test_prop_marginal_dense_sparse_gap_free_consistency` used a relative 1e-14 on random trees until the relative limit was dropped; `test_prop_marginal_dense_sparse_simulated_agree_on_likelihood` uses 1e-13 on simulated alignments with exact folding
 - Saturation brings profiles toward equilibrium. Sites outside tolerance stay explicit. `test_reconstruct_aa_gives_a_named_model_the_same_mutations_at_every_branch_length_scale` gives the same mutations at original and 1000-fold lengths
 
 </details>

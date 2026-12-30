@@ -133,10 +133,6 @@ Measured with `perf record --call-graph lbr` on one search cycle, as inclusive s
 ## Open items
 
 - [Late-round scans](../issues/M-spr-late-round-search.md): test a local-first policy end to end.
-- **The relative limit:** the case for an absolute-only rule for probability rows is stronger now. It is 30 % to 50 % faster, and its three failures are known.
-
-> [!IMPORTANT]
-> **Decision required.** Change the [folding rule](../decisions/sparse-fold-relative-tolerance.md) to an absolute limit for probability rows only, keeping the relative limit for log-space products. Before that, the default-folding likelihood test needs a budget based on the absolute limit and the number of sites.
-
+- **The relative limit:** dropped for probability rows on 2026-12-30, with the absolute limit at `1e-8`; log rows keep it. See [the folding rule](../decisions/sparse-fold-relative-tolerance.md#dropping-the-relative-limit-for-probability-rows).
 - **Explicit rows in fits:** in `rows_log_lh`, form the product of the arms a fit does not vary once per row and candidate, and propagate only the varied arm at each trial length. That addresses the largest cost on rsv_a_1000 and changes no result.
 - **Merging:** not worth its complexity. With either key it saves no time.
