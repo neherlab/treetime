@@ -11,7 +11,7 @@ Reviewed `3e03a8b68` on 2026-12-29, including the [optimizer integration](../pro
 | M | Evaluate the last fit (fixed in `46bf53fda`) | With one iteration, the search starts before any length update takes effect. |
 | M | Poll cancellation within search (fixed in `d48848fec`) | A whole search can run between checks. |
 | M | Reuse shortlist messages (fixed in `7c9ff0512`: fitted places are scored on their rows) | The last two walks rebuild the same paths for the same targets. |
-| M | [Reduce late-round scans](../issues/M-spr-late-round-search.md) | Empty rounds accounted for 37% of search time in the SARS-CoV-2 run. |
+| M | [Reduce late-round scans](../issues/M-spr-late-round-search.md) (measured 2026-12-30, policy still to test) | Empty rounds accounted for 37% of search time in the SARS-CoV-2 run. |
 | M | Release rejected trials (fixed in `4c945f9f3`) | Failed trials overlap retries. Peak memory impact needs measurement. |
 | M | Audit distinct attachments (measured 2026-12-30: filling three distinct places changes no gain on ebola_362 or rsv_a_1000 and 0.001 on ncov_500, for 10 % to 50 % more search; heuristic kept) | Three slots can represent one node. The effect on final likelihood is open. |
 | N | Report search progress (fixed in `d48848fec`) | The mpox run went over three minutes without a round result. |
