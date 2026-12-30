@@ -26,7 +26,9 @@ use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::optimize::sparse::{GroupedSiteContributions, PartitionContribution};
 use crate::partition::storage::observation_ranges::ObservationRanges;
 use crate::partition::storage::sparse::INLINE_STATES;
-use crate::partition::storage::sparse::{FitchSeqDistribution, SparseNodeObs, SparseSeqDistribution};
+use crate::partition::storage::sparse::{
+  FitchSeqDistribution, SharedProfiles, SharedTable, SparseNodeObs, SparseSeqDistribution,
+};
 use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward};
 use eyre::Report;
 use itertools::{Itertools, izip};
@@ -553,6 +555,63 @@ fn rescoring() -> bool {
 thread_local! {
   static NO_INTERNING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
   static INTERNED_AWAY: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+  static SATURATED_AWAY: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_saturated_away() -> usize {
+  SATURATED_AWAY.with(|count| count.replace(0))
+}
+
+const UNDERFLOW_GAP: f64 = -750.0;
+
+fn divisor_spread(message: &SparseSeqDistribution) -> f64 {
+  let spread = |row: &[f64]| {
+    let (min, max) = row.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), &v| {
+      (min.min(v), max.max(v))
+    });
+    if min > 0.0 && max.is_finite() {
+      max.ln() - min.ln()
+    } else {
+      f64::INFINITY
+    }
+  };
+  message
+    .shared
+    .tables()
+    .flat_map(SharedProfiles::iter)
+    .map(|profile| spread(&profile.dis))
+    .chain(message.variable.iter().map(|(_, site)| spread(site.dis)))
+    .fold(0.0, f64::max)
+}
+
+fn saturated_winner(row: &[f64], spread: f64) -> Option<usize> {
+  let winner = row.iter().position(|&v| v == 0.0)?;
+  let threshold = UNDERFLOW_GAP - spread;
+  row
+    .iter()
+    .enumerate()
+    .all(|(index, &v)| index == winner || v < threshold)
+    .then_some(winner)
+}
+
+fn fold_saturated(full: &mut SparseSeqDistribution, spread: f64) {
+  if !spread.is_finite() || full.shared.ranged.tables().is_empty() {
+    return;
+  }
+  let default = &full.shared.default;
+  let foldable = |table: &SharedTable| {
+    table.profiles.iter().all(|profile| {
+      saturated_winner(&profile.dis, spread).is_some_and(|winner| {
+        default
+          .get(profile.state)
+          .and_then(|shared| saturated_winner(&shared.dis, spread))
+          == Some(winner)
+      })
+    })
+  };
+  let ranged = std::mem::take(&mut full.shared.ranged);
+  full.shared.ranged = ranged.retained(|table| !foldable(table));
 }
 
 #[cfg(test)]
@@ -1677,6 +1736,16 @@ impl Walk<'_> {
         full.shared.ranged = std::mem::take(&mut full.shared.ranged).interned();
         #[cfg(test)]
         INTERNED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.tables().len()));
+        let spread = arms
+          .iter()
+          .filter(|(step, _)| step.is_some_and(is_target))
+          .map(|(_, arm)| divisor_spread(&arm.message))
+          .fold(0.0, f64::max);
+        #[cfg(test)]
+        let before = full.shared.ranged.tables().len();
+        fold_saturated(&mut full, spread);
+        #[cfg(test)]
+        SATURATED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.tables().len()));
       }
       Some(full)
     } else {

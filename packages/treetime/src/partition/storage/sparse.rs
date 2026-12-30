@@ -453,6 +453,15 @@ impl RangedTables {
       .find(|profile| profile.state == state)
   }
 
+  pub(crate) fn retained(self, mut keep: impl FnMut(&SharedTable) -> bool) -> Self {
+    let before = self.tables.len();
+    let tables = self.tables.iter().filter(|table| keep(table)).cloned().collect_vec();
+    if tables.len() == before {
+      return self;
+    }
+    tables.into_iter().collect()
+  }
+
   pub(crate) fn interned(self) -> Self {
     let mut merged: IndexMap<Vec<(AsciiChar, Vec<u64>)>, (Vec<(usize, usize)>, SharedProfiles)> = IndexMap::new();
     for table in &self.tables {

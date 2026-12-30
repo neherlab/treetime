@@ -8,7 +8,8 @@ mod tests {
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::placement::{
-    Lengths, PartitionMessages, Placement, Placements, Walk, rescoring_fitted, take_interned_away, without_interning,
+    Lengths, PartitionMessages, Placement, Placements, Walk, rescoring_fitted, take_interned_away, take_saturated_away,
+    without_interning,
   };
   use crate::partition::marginal::sparse::regraft::{Move, MoveBatch};
   use crate::partition::marginal::sparse::rounds::{Candidate, Refined, RoundSettings, select};
@@ -278,6 +279,91 @@ mod tests {
       ]),
       epsilon = 1e-8
     );
+    Ok(())
+  }
+
+  #[test]
+  fn test_folding_saturated_tables_of_a_wide_product_changes_no_score() -> Result<(), Report> {
+    let n_leaves = 150;
+    let n_sites = 200;
+    let mut rng = get_random_number_generator(11);
+    let root: Vec<u8> = std::iter::repeat_with(|| BASES[rng.random_range(0..4)])
+      .take(n_sites)
+      .collect();
+    let mut fasta = String::new();
+    let mut leaves = vec![];
+    for index in 0..n_leaves {
+      let mut seq = root
+        .iter()
+        .map(|&base| {
+          if rng.random_bool(0.0005) {
+            BASES[rng.random_range(0..4)]
+          } else {
+            base
+          }
+        })
+        .collect::<Vec<_>>();
+      if rng.random_bool(0.5) {
+        let length = rng.random_range(5..40);
+        let start = rng.random_range(0..n_sites - length);
+        seq[start..start + length].fill(b'N');
+      }
+      writeln!(fasta, ">L{index}\n{}", String::from_utf8(seq)?)?;
+      leaves.push(format!("L{index}:0.00{}", 1 + index % 9));
+    }
+    let newick = format!("({})root;", leaves.join(","));
+    let gtr = jc69(JC69Params::default())?;
+    let NwkParse {
+      graph,
+      branch_lengths,
+      names,
+      ..
+    } = nwk_read(newick.as_bytes())?;
+    let records = nuc_records(&fasta)?;
+    let (_, recon) =
+      run_sparse_marginal_with_fold(&graph, &branch_lengths, &names, &records, gtr, FoldTolerance::EXACT)?;
+    let lengths: EdgeMap<f64> = branch_lengths
+      .iter()
+      .map(|(key, length)| (key, length.unwrap_or(0.0)))
+      .collect();
+    let schedule = GraphSchedule::new(&graph)?;
+    let states = PathStates::new(&recon.partition, &schedule)?;
+    let pruned = graph.get_edges().next().ok_or_else(|| eyre::eyre!("no edge"))?.key();
+    let walk = Walk {
+      graph: &graph,
+      partition: &recon.partition,
+      states: &states,
+      gtr: &recon.gtr,
+      lengths: &lengths,
+      backward: &recon.edges.backward,
+      forward: &recon.edges.forward,
+      pruned,
+    };
+
+    take_saturated_away();
+    let folded = walk.scores(usize::MAX)?;
+    let saturated_away = take_saturated_away();
+    let plain = without_interning(|| walk.scores(usize::MAX))?;
+    let undivided = walk.scores_dividing_from(usize::MAX, usize::MAX)?;
+
+    assert!(saturated_away > 0, "no table of the wide product was saturated");
+    assert_eq!(folded.len(), n_leaves - 1);
+    for (folded, plain, undivided) in izip!(&folded, &plain, &undivided) {
+      assert_eq!((folded.target, folded.cost), (plain.target, plain.cost));
+      assert_eq!(folded.target, undivided.target);
+      assert!(
+        (folded.log_lh.value() - plain.log_lh.value()).abs() < 1e-10,
+        "folded {} against plain division {}",
+        folded.log_lh.value(),
+        plain.log_lh.value()
+      );
+      assert!(
+        (folded.log_lh.value() - undivided.log_lh.value()).abs() < 1e-8,
+        "folded {} against no division {}",
+        folded.log_lh.value(),
+        undivided.log_lh.value()
+      );
+    }
     Ok(())
   }
 
