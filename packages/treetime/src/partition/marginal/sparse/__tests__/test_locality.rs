@@ -3,7 +3,9 @@ mod tests {
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::storage::sparse::{SharedProfiles, SparseSeqDistribution};
-  use crate::test_utils::{NUC_ALPHABET, nuc_records, run_sparse_marginal_with_total_length};
+  use crate::test_utils::{
+    NUC_ALPHABET, nuc_records, run_dense_marginal_with_total_length, run_sparse_marginal_with_total_length,
+  };
   use eyre::Report;
   use itertools::{Itertools, izip};
   use std::fmt::Write;
@@ -138,6 +140,59 @@ mod tests {
         eprint!("{}", positions(&run.edges.forward[&key].msg_to_child)?);
         eprint!("{}", describe(&run.edges.forward[&key].msg_to_child)?);
       }
+    }
+    Ok(())
+  }
+
+  #[test]
+  #[ignore = "prints explicit rows where gapped ancestors have data below"]
+  fn print_gapped_range_explicit_rows() -> Result<(), Report> {
+    for (gapped, run) in [("ABCDEF", 20_usize), ("BCDEF", 200), ("BC", 20), ("BC", 200)] {
+      let n_sites = run + 20;
+      let base: Vec<u8> = (0..n_sites).map(|i| b"ACGT"[(i * 7 + i.div_euclid(3)) % 4]).collect();
+      let mut fasta = String::new();
+      for name in ["A", "B", "C", "D", "E", "F"] {
+        let mut seq = base.clone();
+        if gapped.contains(name) && !(gapped == "ABCDEF" && name == "A") {
+          seq[10..10 + run].fill(b'-');
+        }
+        writeln!(fasta, ">{name}\n{}", String::from_utf8(seq)?)?;
+      }
+      let tree = "(((A:0.001,B:0.001)n1:0.001,C:0.001)n2:0.001,(D:0.001,(E:0.001,F:0.001)n3:0.001)n4:0.001)root;";
+      let parsed = nwk_read(tree.as_bytes())?;
+      let (log_lh, result) = run_sparse_marginal_with_total_length(
+        &parsed.graph,
+        &parsed.branch_lengths,
+        &parsed.names,
+        &nuc_records(&fasta)?,
+        jc69(JC69Params::default())?,
+        FoldTolerance::default(),
+        Some(30_000),
+      )?;
+      let (dense_lh, _) = run_dense_marginal_with_total_length(
+        &parsed.graph,
+        &parsed.branch_lengths,
+        &parsed.names,
+        &nuc_records(&fasta)?,
+        jc69(JC69Params::default())?,
+        Some(30_000),
+      )?;
+      let mut line = format!("gapped {gapped} run {run}, log-likelihood {log_lh:.9} dense {dense_lh:.9}:");
+      for edge in parsed.graph.get_edges() {
+        let (parent, child) = parsed.graph.edge_endpoints(edge.key())?;
+        write!(
+          line,
+          " {}->{} up {} down {};",
+          &parsed.names[parent],
+          &parsed.names[child],
+          result.edges.backward[&edge.key()].msg_to_parent.variable.len(),
+          result.edges.forward[&edge.key()].msg_to_child.variable.len()
+        )?;
+        for indel in &result.partition.obs_edges[&edge.key()].indels {
+          write!(line, " indel {indel:?};")?;
+        }
+      }
+      eprintln!("{line}");
     }
     Ok(())
   }

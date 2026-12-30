@@ -28,6 +28,7 @@ mod tests {
   use treetime_primitives::AsciiChar;
   use treetime_utils::cast::ToF64Exact;
   use treetime_utils::interval::range::range_contains;
+  use treetime_utils::interval::range_difference::range_difference;
   use treetime_utils::interval::range_intersection::range_intersection;
 
   fn setting<T: FromStr>(name: &str, default: T) -> T {
@@ -1145,6 +1146,76 @@ mod tests {
 
   #[test]
   #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_single_move_gains_on_data() -> Result<(), Report> {
+    let Some(refined) = load()? else {
+      return Ok(());
+    };
+    if let Ok(edges) = std::env::var("SPR_STAY") {
+      let wanted = edges
+        .split(',')
+        .map(str::parse::<usize>)
+        .collect::<Result<Vec<_>, _>>()?;
+      let pruned = refined
+        .graph
+        .get_edges()
+        .map(|e| e.key())
+        .filter(|key| wanted.contains(&key.as_usize()))
+        .collect_vec();
+      for (edge, stay) in izip!(&pruned, refined.fitted_stay_gains(&pruned)?) {
+        eprintln!("stay {edge:?}: fitted gain {stay:.6}");
+      }
+      return Ok(());
+    }
+    let candidates = refined.candidates(&settings())?;
+    let mut worst: f64 = 0.0;
+    for candidate in &candidates {
+      let applied = refined.applied(std::slice::from_ref(candidate), &NoopCancel)?;
+      let realised = applied.log_lh - refined.log_lh;
+      worst = worst.max((realised - candidate.gain).abs());
+      eprintln!(
+        "move {:?} -> {:?}: predicted {:.6} realised {:.6} difference {:.2e}",
+        candidate.mv.pruned,
+        candidate.mv.target,
+        candidate.gain,
+        realised,
+        realised - candidate.gain
+      );
+    }
+    eprintln!("{} candidates, largest difference {worst:.2e}", candidates.len());
+    let pruned = candidates
+      .iter()
+      .map(|candidate| candidate.mv.pruned)
+      .sorted_unstable()
+      .dedup()
+      .collect_vec();
+    for (edge, stay) in izip!(&pruned, refined.fitted_stay_gains(&pruned)?) {
+      eprintln!("stay {edge:?}: fitted gain {stay:.6}");
+    }
+    if let Ok(edges) = std::env::var("SPR_EDGE") {
+      let part = &refined.partitions[0];
+      for wanted in edges.split(',') {
+        let wanted: usize = wanted.parse()?;
+        let Some(edge) = refined.graph.get_edges().find(|e| e.key().as_usize() == wanted) else {
+          continue;
+        };
+        let child = edge.target();
+        let obs = &part.partition.obs_nodes[&child];
+        let gapped = range_difference(&obs.ranges.non_char, &part.node_states[&child].no_data);
+        let n_children = refined.graph.get_edges().filter(|e| e.source() == child).count();
+        eprintln!(
+          "edge {wanted} {:?}->{child:?} length {:.2e}: {n_children} children, gapped with data {gapped:?}, explicit up {} down {}",
+          edge.source(),
+          refined.lengths[&edge.key()],
+          part.edges.backward[&edge.key()].msg_to_parent.variable.len(),
+          part.edges.forward[&edge.key()].msg_to_child.variable.len()
+        );
+      }
+    }
+    Ok(())
+  }
+
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
   fn measure_walk_missing_ranges_on_data() -> Result<(), Report> {
     let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
     pool.install(|| -> Result<(), Report> {
@@ -1191,6 +1262,40 @@ mod tests {
       }
       Ok(())
     })
+  }
+
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_gapped_ranges_with_data_on_data() -> Result<(), Report> {
+    let Some(refined) = load()? else {
+      return Ok(());
+    };
+    for part in &refined.partitions {
+      let mut nodes = 0;
+      let mut sites = 0;
+      let mut runs = 0;
+      let mut largest = (0, 0);
+      for node in refined.graph.get_nodes() {
+        let key = node.key();
+        let gapped = range_difference(
+          &part.partition.obs_nodes[&key].ranges.non_char,
+          &part.node_states[&key].no_data,
+        );
+        if gapped.is_empty() {
+          continue;
+        }
+        nodes += 1;
+        runs += gapped.len();
+        let size = span(&gapped);
+        sites += size;
+        largest = largest.max((size, key.as_usize()));
+      }
+      eprintln!(
+        "gapped positions with data below: {nodes} nodes, {runs} runs, {sites} sites, largest {} sites at node {}",
+        largest.0, largest.1
+      );
+    }
+    Ok(())
   }
 
   #[test]
