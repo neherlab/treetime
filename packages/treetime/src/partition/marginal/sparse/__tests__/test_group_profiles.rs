@@ -3,10 +3,13 @@ mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
   use crate::cancel::NoopCancel;
   use crate::make_report;
+  use crate::optimize::likelihood::evaluate_partitions;
   use crate::partition::history::History;
   use crate::partition::marginal::sparse::backward::leaf_message;
   use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-  use crate::partition::marginal::sparse::message::{Operand, Operation, ProfileSpace, combine_messages, group_specs};
+  use crate::partition::marginal::sparse::message::{
+    Operand, Operation, ProfileSpace, combine_messages, group_specs, without_merging_missing,
+  };
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::storage::sparse::{SharedTable, SharedTables, SparseNodeObs, SparseSeqDistribution};
   use crate::seq::composition::Composition;
@@ -16,13 +19,15 @@ mod tests {
     run_sparse_marginal_with_fold, run_sparse_marginal_with_newick,
   };
   use eyre::Report;
-  use itertools::Itertools;
+  use itertools::{Itertools, izip};
   use ndarray::{ArrayView1, aview1};
   use proptest::prelude::{ProptestConfig, prop_assert_eq, proptest};
   use proptest::test_runner::RngSeed;
+  use std::fmt::Write;
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::nwk_read;
-  use treetime_primitives::{LogLh, Seq};
+  use treetime_primitives::{AsciiChar, LogLh, Seq};
+  use treetime_utils::interval::range::range_contains;
   use treetime_utils::pretty_assert_abs_diff_eq;
 
   #[test]
@@ -267,6 +272,157 @@ mod tests {
     for (&a, &b) in before.zip_eq(after) {
       pretty_assert_abs_diff_eq!(a, b, epsilon = 1e-10);
     }
+    Ok(())
+  }
+
+  fn state_totals(message: &SparseSeqDistribution) -> Vec<(AsciiChar, usize)> {
+    let mut totals = std::collections::BTreeMap::new();
+    for profiles in message.shared.tables() {
+      for profile in profiles.iter() {
+        *totals.entry(profile.state).or_insert(0) += profile.count;
+      }
+    }
+    for (_, profile) in &message.variable {
+      *totals.entry(profile.state).or_insert(0) += 1;
+    }
+    totals.into_iter().collect()
+  }
+
+  #[test]
+  fn test_merging_missing_tables_changes_no_row_count_or_likelihood() -> Result<(), Report> {
+    let n_sites: usize = 120;
+    let base: Vec<u8> = (0..n_sites).map(|i| b"ACGT"[(i * 7 + i.div_euclid(5)) % 4]).collect();
+    let mut fasta = String::new();
+    let mut leaves = vec![];
+    for index in 0..62 {
+      let mut seq = base.clone();
+      let start = (index * 13) % 90;
+      let end = start + 6 + index % 5;
+      seq[start..end].fill(b'N');
+      if index % 2 == 0 {
+        seq[end + 4..end + 7].fill(b'N');
+      }
+      if (30..60).contains(&index) && !(start..end).contains(&2) {
+        seq[2] = b'T';
+      }
+      let name = if index < 60 {
+        format!("L{index}")
+      } else {
+        seq[100..110].fill(b'N');
+        format!("X{index}")
+      };
+      writeln!(fasta, ">{name}\n{}", String::from_utf8(seq)?)?;
+      if index < 60 {
+        leaves.push(format!("{name}:0.00001"));
+      }
+    }
+    let tree = format!("({},(X60:0.00001,X61:0.00001)X:0.00001)root;", leaves.join(","));
+    let model = make_nonuniform_gtr()?;
+    let parsed = nwk_read(tree.as_bytes())?;
+    let records = nuc_records(&fasta)?;
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
+    let run = |merge: bool| {
+      pool.install(|| {
+        let go = || {
+          run_sparse_marginal_with_fold(
+            &parsed.graph,
+            &parsed.branch_lengths,
+            &parsed.names,
+            &records,
+            model.clone(),
+            FoldTolerance::default(),
+          )
+        };
+        if merge { go() } else { without_merging_missing(go) }
+      })
+    };
+    let (merged_lh, merged) = run(true)?;
+    let (plain_lh, plain) = run(false)?;
+    pretty_assert_abs_diff_eq!(merged_lh, plain_lh, epsilon = 1e-10);
+
+    let alphabet = &*NUC_ALPHABET;
+    let mut tables = (0, 0);
+    for edge in parsed.graph.get_edges() {
+      let key = edge.key();
+      let a = &merged.edges.forward[&key].msg_to_child;
+      let b = &plain.edges.forward[&key].msg_to_child;
+      tables.0 += a.shared.ranged.tables().len();
+      tables.1 += b.shared.ranged.tables().len();
+      assert_eq!(state_totals(a), state_totals(b), "edge {key}");
+      let no_data = &merged.edges.backward[&key].child_no_data;
+      for table in a.shared.ranged.tables() {
+        let inside = table
+          .ranges
+          .iter()
+          .flat_map(|&(start, end)| start..end)
+          .map(|pos| range_contains(no_data, pos))
+          .collect_vec();
+        assert!(inside.iter().all(|&x| x) || !inside.iter().any(|&x| x), "edge {key}");
+      }
+      for pos in 0..n_sites {
+        for state in alphabet.canonical() {
+          match (a.profile_at(pos, state), b.profile_at(pos, state)) {
+            (Some(x), Some(y)) => pretty_assert_abs_diff_eq!(aview1(x), aview1(y), epsilon = 1e-12),
+            (x, y) => assert_eq!(x.is_none(), y.is_none(), "edge {key} position {pos}"),
+          }
+        }
+      }
+      let contribution = |recon: &crate::partition::marginal::reconstruction::SparseReconstruction| {
+        recon
+          .partition
+          .create_edge_contribution(&recon.gtr, &recon.edges.backward, &recon.edges.forward, key)
+      };
+      let (ca, cb) = (contribution(&merged)?, contribution(&plain)?);
+      for length in [1e-6, 1e-3, 0.1] {
+        let x = evaluate_partitions(std::slice::from_ref(&ca), length)?;
+        let y = evaluate_partitions(std::slice::from_ref(&cb), length)?;
+        pretty_assert_abs_diff_eq!(x.log_lh.value(), y.log_lh.value(), epsilon = 1e-9);
+        pretty_assert_abs_diff_eq!(x.derivative, y.derivative, epsilon = 1e-6);
+      }
+    }
+    for key in parsed.graph.get_nodes().map(|node| node.key()) {
+      let (a, b) = (&merged.node_states[&key].profile, &plain.node_states[&key].profile);
+      for pos in 0..n_sites {
+        for state in alphabet.canonical() {
+          if let (Some(x), Some(y)) = (a.profile_at(pos, state), b.profile_at(pos, state)) {
+            pretty_assert_abs_diff_eq!(aview1(x), aview1(y), epsilon = 1e-12);
+          }
+        }
+      }
+    }
+    assert!(tables.0 < tables.1, "merged {} of {} tables", tables.0, tables.1);
+
+    let l0 = parsed
+      .graph
+      .get_edges()
+      .find(|edge| parsed.names[edge.target()] == *"L0")
+      .ok_or_else(|| make_report!("no edge to L0"))?
+      .key();
+    let message = &merged.edges.forward[&l0].msg_to_child;
+    assert!(message.variable.get(2).is_some());
+    assert!(plain.edges.forward[&l0].msg_to_child.variable.get(2).is_some());
+    let table = message
+      .shared
+      .ranged
+      .index_at(2)
+      .ok_or_else(|| make_report!("no table at position 2 towards L0"))?;
+    let table = &message.shared.ranged.tables()[table];
+    for (profile, default) in izip!(table.profiles.iter(), message.shared.default.iter()) {
+      assert_eq!(profile.state, default.state);
+      assert!(izip!(&profile.dis, &default.dis).all(|(a, b)| a.to_bits() == b.to_bits()));
+    }
+    let positions = table.ranges.iter().map(|&(start, end)| end - start).sum::<usize>();
+    let explicit = table
+      .ranges
+      .iter()
+      .flat_map(|&(start, end)| start..end)
+      .filter(|&pos| message.variable.get(pos).is_some())
+      .count();
+    assert!(explicit >= 1);
+    assert_eq!(
+      table.profiles.iter().map(|profile| profile.count).sum::<usize>() + explicit,
+      positions
+    );
     Ok(())
   }
 

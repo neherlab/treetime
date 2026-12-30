@@ -185,6 +185,7 @@ pub(crate) fn combine_messages(
     })
     .collect();
   let mut ranged = Vec::new();
+  let mut missing: Option<MissingTable> = None;
   for (spec, counts) in counted_groups(specs, sites, sequence, alphabet) {
     let profiles = canonical
       .iter()
@@ -233,6 +234,10 @@ pub(crate) fn combine_messages(
     let keep = spec.keep
       || izip!(&profiles, &shared, &counts)
         .any(|((dis, _), shared, &count)| count > 0 && !output.is_close(fold, dis, &shared.dis));
+    let joins_missing = spec.keep
+      && output == ProfileSpace::Probability
+      && merge_missing_tables()
+      && izip!(&profiles, &shared).all(|((dis, _), shared)| same_bits(dis, &shared.dis));
     let mut profiles_kept = SharedProfiles::default();
     for (index, (&state, (dis, log_norm))) in izip!(&canonical, profiles).enumerate() {
       let count = counts[index];
@@ -244,15 +249,53 @@ pub(crate) fn combine_messages(
         kept_counts[index] = kept_counts[index]
           .checked_sub(count)
           .ok_or_else(|| make_internal_report!("Ranged tables exceed composition for {state}"))?;
-        profiles_kept.insert(state, count, dis);
+        if !joins_missing {
+          profiles_kept.insert(state, count, dis);
+        }
       }
     }
-    if keep {
+    if joins_missing {
+      let table = missing.get_or_insert_with(|| {
+        ranged.push(SharedTable::default());
+        MissingTable {
+          index: ranged.len() - 1,
+          counts: smallvec![0; n_states],
+          ranges: vec![],
+        }
+      });
+      for (total, count) in izip!(&mut table.counts, &counts) {
+        *total += count;
+      }
+      table.ranges.extend(spec.ranges);
+    } else if keep {
       ranged.push(SharedTable {
         ranges: spec.ranges.into(),
         profiles: profiles_kept,
       });
     }
+  }
+  if let Some(MissingTable {
+    index,
+    counts,
+    mut ranges,
+  }) = missing
+  {
+    ranges.sort_unstable();
+    let mut joined: Vec<(usize, usize)> = Vec::with_capacity(ranges.len());
+    for (start, end) in ranges {
+      match joined.last_mut() {
+        Some(last) if last.1 == start => last.1 = end,
+        _ => joined.push((start, end)),
+      }
+    }
+    let mut profiles = SharedProfiles::default();
+    for (&state, base, &count) in izip!(&canonical, &shared, &counts) {
+      profiles.insert(state, count, base.dis.clone());
+    }
+    ranged[index] = SharedTable {
+      ranges: joined.into(),
+      profiles,
+    };
   }
   seq_dis.shared = SharedTables::new(SharedProfiles::default(), ranged);
 
@@ -314,6 +357,41 @@ pub(crate) fn combine_messages(
   // One slot was reserved per candidate; folded candidates leave theirs unused.
   seq_dis.variable.compact();
   Ok(seq_dis)
+}
+
+struct MissingTable {
+  index: usize,
+  counts: SmallVec<[usize; INLINE_STATES]>,
+  ranges: Vec<(usize, usize)>,
+}
+
+fn same_bits(a: &[f64], b: &[f64]) -> bool {
+  a.len() == b.len() && izip!(a, b).all(|(x, y)| x.to_bits() == y.to_bits())
+}
+
+#[cfg(test)]
+thread_local! {
+  static NO_MISSING_MERGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(crate) fn without_merging_missing<T>(run: impl FnOnce() -> T) -> T {
+  struct Restore(bool);
+  impl Drop for Restore {
+    fn drop(&mut self) {
+      NO_MISSING_MERGE.with(|flag| flag.set(self.0));
+    }
+  }
+  let _restore = Restore(NO_MISSING_MERGE.with(|flag| flag.replace(true)));
+  run()
+}
+
+fn merge_missing_tables() -> bool {
+  #[cfg(test)]
+  if NO_MISSING_MERGE.with(std::cell::Cell::get) {
+    return false;
+  }
+  true
 }
 
 /// The rows of a product of messages before they are multiplied: one per explicit site and one per state of every
