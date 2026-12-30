@@ -6,6 +6,8 @@ Proposal, 2026-12-30. Source baseline `6fb5af6c5`. The saturation experiment is 
 
 Start with a shared immutable index built at the conversion from Fitch to sparse inference. Test it on fixed queries before changing any grouping or folding logic. Prove refresh against a full index rebuild before enabling incremental updates. The [earlier proposal](sparse-range-composition.md) describes an alternative that batches queries along one path. This proposal brings the persistent index forward for direct comparison. Batching remains useful if successive queries can reuse the same traversal.
 
+The [profile simplification proposal](sparse-profile-simplification.md) uses indexed intersections to remove layout boundaries after likelihood multiplication and propagation.
+
 ## Motivation and limits
 
 In the [primitive measurements](../reports/2026-12-30-sparse-primitive-costs.md), range counting took 11–17% of search on mpox, SC2 and Ebola, and 3.5% on RSV A. The [saturation experiment](../reports/2026-12-30-sparse-polytomy-saturation.md) removed over 98% of the groups in wide full and direct outside products on mpox. It still needed counts for the likelihood corrections and the remaining divisions and attachments.
