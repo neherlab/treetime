@@ -6,6 +6,7 @@
 mod tests {
   use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
+  use crate::partition::marginal::sparse::message::without_merging_missing;
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::placement::{FitSettings, Placements, audit_zero_arms};
   use crate::partition::marginal::sparse::rounds::{Candidate, Footprint, Refined, RoundSettings, select};
@@ -22,6 +23,7 @@ mod tests {
   use treetime_graph::node_names::NodeNames;
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::{NwkNodeComments, NwkParse, NwkWriteOptions, nwk_read, nwk_write_str};
+  use treetime_utils::cast::ToF64Exact;
 
   fn setting<T: FromStr>(name: &str, default: T) -> T {
     std::env::var(name)
@@ -676,6 +678,54 @@ mod tests {
       backward.print("towards parents");
       forward_kept.print("towards children, kept (inside the child's no-data ranges)");
       forward_other.print("towards children, other");
+    }
+    Ok(())
+  }
+
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_missing_merge_on_data() -> Result<(), Report> {
+    let Ok(dir) = std::env::var("SPR_DIR") else {
+      return Ok(());
+    };
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
+    for merge in [false, true] {
+      let (refined, _) = pool.install(|| {
+        let go = || load_tree(&dir, &format!("{dir}/opt_pars.nwk"));
+        if merge { go() } else { without_merging_missing(go) }
+      })?;
+      let graph = &refined.graph;
+      let mut census: BTreeMap<&str, (usize, usize, usize)> = BTreeMap::new();
+      let mut seen = BTreeSet::new();
+      for part in &refined.partitions {
+        for edge in graph.get_edges() {
+          let child = graph.edge_endpoints(edge.key())?.1;
+          let leaf = graph
+            .get_node(child)
+            .is_some_and(|node| graph.children_keys_of(node).next().is_none());
+          let message = &part.edges.forward[&edge.key()].msg_to_child;
+          let entry = census
+            .entry(if leaf { "into leaves" } else { "into internal nodes" })
+            .or_default();
+          let tables = message.shared.ranged.tables();
+          let intervals = tables.iter().map(|table| table.ranges.len()).sum::<usize>();
+          entry.0 += tables.len();
+          entry.1 += intervals;
+          entry.2 += size_of_val(tables) + intervals * size_of::<(usize, usize, usize)>();
+          for table in tables {
+            if seen.insert(table.ranges.as_ptr()) {
+              entry.2 += 2 * size_of::<usize>() + table.ranges.len() * size_of::<(usize, usize)>();
+            }
+            assert!(table.profiles.iter().all(|profile| !profile.dis.spilled()));
+          }
+        }
+      }
+      for (name, (tables, intervals, bytes)) in census {
+        eprintln!(
+          "merge {merge}, downward tables {name}: {tables} tables, {intervals} intervals, {:.2} MiB retained",
+          bytes.to_f64_exact() / 1048576.0
+        );
+      }
     }
     Ok(())
   }
