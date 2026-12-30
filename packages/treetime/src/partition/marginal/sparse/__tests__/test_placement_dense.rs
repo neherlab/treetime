@@ -8,8 +8,8 @@ mod tests {
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::placement::{
-    Lengths, PartitionMessages, Placement, Placements, Walk, rescoring_fitted, take_interned_away, take_saturated_away,
-    without_interning,
+    Lengths, PartitionMessages, Placement, Placements, Walk, rescoring_fitted, take_explicit_away, take_interned_away,
+    take_saturated_away, without_clipping, without_interning,
   };
   use crate::partition::marginal::sparse::regraft::{Move, MoveBatch};
   use crate::partition::marginal::sparse::rounds::{Candidate, Refined, RoundSettings, select};
@@ -343,12 +343,31 @@ mod tests {
 
     take_saturated_away();
     take_saturated_sites();
+    take_explicit_away();
     let folded = walk.scores(usize::MAX)?;
-    let saturated_away = take_saturated_away() + take_saturated_sites();
+    let clipped = take_saturated_sites();
+    let explicit_away = take_explicit_away();
+    take_saturated_away();
+    let unclipped = without_clipping(|| walk.scores(usize::MAX))?;
+    let saturated_away = take_saturated_away();
     let plain = without_interning(|| walk.scores(usize::MAX))?;
     let undivided = walk.scores_dividing_from(usize::MAX, usize::MAX)?;
 
-    assert!(saturated_away > 0, "no table of the wide product was saturated");
+    assert!(clipped > 0, "no site of the wide product was clipped");
+    assert!(
+      saturated_away > 0,
+      "no table of the unclipped wide product was saturated"
+    );
+    assert!(explicit_away > 0, "no explicit row of the wide product was folded");
+    for (folded, unclipped) in izip!(&folded, &unclipped) {
+      assert_eq!((folded.target, folded.cost), (unclipped.target, unclipped.cost));
+      assert!(
+        (folded.log_lh.value() - unclipped.log_lh.value()).abs() < 1e-10,
+        "clipped {} against unclipped {}",
+        folded.log_lh.value(),
+        unclipped.log_lh.value()
+      );
+    }
     assert_eq!(folded.len(), n_leaves - 1);
     for (folded, plain, undivided) in izip!(&folded, &plain, &undivided) {
       assert_eq!((folded.target, folded.cost), (plain.target, plain.cost));
@@ -405,13 +424,12 @@ mod tests {
       .key();
     for part in &messages {
       assert!(part.partition.obs_edges.iter().any(|(_, obs)| !obs.indels.is_empty()));
-      take_saturated_away();
       take_saturated_sites();
       run.placements(std::slice::from_ref(part), pruned)?.scores(1)?;
-      assert!(
-        take_saturated_away() + take_saturated_sites() > 0,
-        "no saturated table in partition"
-      );
+      assert!(take_saturated_sites() > 0, "no clipped site in partition");
+      take_saturated_away();
+      without_clipping(|| run.placements(std::slice::from_ref(part), pruned)?.scores(1))?;
+      assert!(take_saturated_away() > 0, "no saturated table in unclipped partition");
     }
     let placements = run.placements(&messages, pruned)?;
     let folded = placements.scores(1)?;

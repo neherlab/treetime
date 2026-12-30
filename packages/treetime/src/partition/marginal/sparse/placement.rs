@@ -509,6 +509,29 @@ thread_local! {
   static NO_INTERNING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
   static INTERNED_AWAY: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
   static SATURATED_AWAY: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+  static EXPLICIT_AWAY: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+  static NO_CLIPPING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_explicit_away() -> usize {
+  EXPLICIT_AWAY.with(|count| count.replace(0))
+}
+
+#[cfg(test)]
+pub(crate) fn without_clipping<T>(run: impl FnOnce() -> T) -> T {
+  NO_CLIPPING.with(|flag| flag.set(true));
+  let result = run();
+  NO_CLIPPING.with(|flag| flag.set(false));
+  result
+}
+
+fn clip_saturated() -> bool {
+  #[cfg(test)]
+  if NO_CLIPPING.with(std::cell::Cell::get) {
+    return false;
+  }
+  intern_full_products()
 }
 
 #[cfg(test)]
@@ -580,6 +603,8 @@ pub(crate) fn fold_saturated(
   let mut references = Vec::with_capacity(positions.len());
   sequence.for_each_state(&positions, &mut |pos, state| references.push((pos, state)));
   let shared = &full.shared;
+  #[cfg(test)]
+  let before = full.variable.iter().count();
   full.variable.retain(|pos, label, dis| {
     let readable = references
       .binary_search_by_key(&pos, |&(at, _)| at)
@@ -588,6 +613,8 @@ pub(crate) fn fold_saturated(
       && saturated_winner(dis, spread).is_some_and(|winner| default_winner(label, shared.at(pos)) == Some(winner));
     !foldable
   });
+  #[cfg(test)]
+  EXPLICIT_AWAY.with(|count| count.set(count.get() + before - full.variable.iter().count()));
 }
 
 #[cfg(test)]
@@ -1720,7 +1747,7 @@ impl Walk<'_> {
         .filter(|(step, _)| step.is_some_and(is_target))
         .map(|(_, arm)| divisor_spread(&arm.message))
         .fold(0.0, f64::max);
-      let saturated_below = (spread.is_finite() && intern_full_products()).then_some(UNDERFLOW_GAP - spread);
+      let saturated_below = (spread.is_finite() && clip_saturated()).then_some(UNDERFLOW_GAP - spread);
       // In log space, no state underflows, so that dividing out any one side is exact.
       let mut full = walk_phase("full product", node.as_usize(), || {
         product(&frame, &factors, None, ProfileSpace::LogProbability, saturated_below)
@@ -1772,7 +1799,7 @@ impl Walk<'_> {
             &factors,
             None,
             ProfileSpace::Probability,
-            intern_full_products().then_some(UNDERFLOW_GAP),
+            clip_saturated().then_some(UNDERFLOW_GAP),
           )
         })?
       };
