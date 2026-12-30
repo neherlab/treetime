@@ -793,4 +793,118 @@ mod tests {
     }
     Ok(())
   }
+
+  fn distances_from(
+    refined: &Refined,
+    sources: &BTreeSet<GraphNodeKey>,
+  ) -> Result<BTreeMap<GraphNodeKey, usize>, Report> {
+    let graph = &refined.graph;
+    let mut distance: BTreeMap<GraphNodeKey, usize> = sources
+      .iter()
+      .filter(|&&node| graph.get_node(node).is_some())
+      .map(|&node| (node, 0))
+      .collect();
+    let mut queue: VecDeque<GraphNodeKey> = distance.keys().copied().collect();
+    while let Some(node) = queue.pop_front() {
+      let next = distance[&node] + 1;
+      let mut neighbours = graph
+        .node_parent(node)?
+        .map(|(parent, _)| parent)
+        .into_iter()
+        .collect_vec();
+      if let Some(found) = graph.get_node(node) {
+        neighbours.extend(graph.children_of(found).map(|(child, _)| child.key()));
+      }
+      for neighbour in neighbours {
+        if let std::collections::btree_map::Entry::Vacant(entry) = distance.entry(neighbour) {
+          entry.insert(next);
+          queue.push_back(neighbour);
+        }
+      }
+    }
+    Ok(distance)
+  }
+
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_local_search_on_data() -> Result<(), Report> {
+    let Some(mut refined) = load()? else {
+      return Ok(());
+    };
+    let settings = settings();
+    let bounds = [0, 1, 2, 3, 5, 10];
+    let mut touched: Option<BTreeSet<GraphNodeKey>> = None;
+    for number in 0..setting("SPR_ROUNDS", 10) {
+      let started = std::time::Instant::now();
+      let found = refined.candidates(&settings)?;
+      let search = started.elapsed();
+      let selection = select(&refined.graph, &found, settings.margin)?;
+      if let Some(touched) = &touched {
+        let distance = distances_from(&refined, touched)?;
+        let edge_distance = |edge: GraphEdgeKey| -> Result<usize, Report> {
+          let (parent, child) = refined.graph.edge_endpoints(edge)?;
+          Ok(
+            distance
+              .get(&parent)
+              .copied()
+              .into_iter()
+              .chain(distance.get(&child).copied())
+              .min()
+              .unwrap_or(usize::MAX),
+          )
+        };
+        let n_edges = refined.graph.get_edges().count();
+        let edge_distances = refined
+          .graph
+          .get_edges()
+          .map(|edge| edge_distance(edge.key()))
+          .collect::<Result<Vec<_>, Report>>()?;
+        let chosen_gain: f64 = selection.chosen.iter().map(|c| c.gain).sum();
+        eprintln!(
+          "round {number}: {} candidates, {} chosen, gain {chosen_gain:.3}, search {search:.1?}",
+          found.len(),
+          selection.chosen.len()
+        );
+        for bound in bounds {
+          let local = found
+            .iter()
+            .copied()
+            .filter(|c| edge_distance(c.mv.pruned).is_ok_and(|d| d <= bound))
+            .collect_vec();
+          let local_selection = select(&refined.graph, &local, settings.margin)?;
+          let local_gain: f64 = local_selection.chosen.iter().map(|c| c.gain).sum();
+          let searched = edge_distances.iter().filter(|&&d| d <= bound).count();
+          eprintln!(
+            "  within {bound}: prunes {searched}/{n_edges}, candidates {}, chosen {} gain {local_gain:.3}, best {}",
+            local.len(),
+            local_selection.chosen.len(),
+            found
+              .first()
+              .is_some_and(|best| edge_distance(best.mv.pruned).is_ok_and(|d| d <= bound))
+          );
+        }
+      } else {
+        eprintln!(
+          "round {number}: {} candidates, {} chosen, search {search:.1?}",
+          found.len(),
+          selection.chosen.len()
+        );
+      }
+      let round = refined.round(&settings, &NoopCancel)?;
+      let Some(accepted) = round.accepted else {
+        break;
+      };
+      let mut nodes = BTreeSet::new();
+      for candidate in &round.selection.chosen[..accepted] {
+        for edge in [candidate.mv.pruned, candidate.mv.target] {
+          if let Ok((parent, child)) = refined.graph.edge_endpoints(edge) {
+            nodes.insert(parent);
+            nodes.insert(child);
+          }
+        }
+      }
+      touched = Some(nodes);
+    }
+    Ok(())
+  }
 }
