@@ -22,7 +22,7 @@ On 2026-12-30, on `sparse-spr` after `2d77ab782`. This report follows the [revie
 | Poll cancellation, report progress | `d48848fec` | Cancellation is checked before each prune and each move of a batch. Progress is logged every 10 seconds in a round. |
 | Reuse shortlist messages | `7c9ff0512` | Fitted places are scored on their rows instead of a fourth walk. A walk at the fitted lengths remains as a test oracle. |
 | Audit distinct attachments | `bde904aed` | Measured, heuristic kept. Filling three distinct places changed no gain on ebola_362 or rsv_a_1000, and 0.001 on ncov_500, for 10 % to 50 % more search. |
-| Fold before division | `3cf73a090`, `9dc14c193`, `2d77ab782` | Exact interning, then the saturation bound. See [the folds of the full product](#the-folds-of-the-full-product). Verification with indels and mixed rates [remains open](../issues/M-spr-fold-before-division.md). |
+| Fold before division | `3cf73a090`, `9dc14c193`, `2d77ab782` | Exact interning, then the saturation bound. See [the folds of the full product](#the-folds-of-the-full-product). [Verification with indels and mixed rates](2026-12-29-spr-group-folding.md#verification-of-the-revised-implementation) passed. |
 | Reduce late-round scans | — | Measured, [still open](../issues/M-spr-late-round-search.md). A local-first policy needs an end-to-end test. |
 
 ## The folds of the full product
@@ -132,7 +132,6 @@ Measured with `perf record --call-graph lbr` on one search cycle, as inclusive s
 
 ## Open items
 
-- [Fold before division](../issues/M-spr-fold-before-division.md): check the saturation fold with indels and mixed rates.
 - [Late-round scans](../issues/M-spr-late-round-search.md): test a local-first policy end to end.
 - **The relative limit:** the case for an absolute-only rule for probability rows is stronger now. It is 30 % to 50 % faster, and its three failures are known.
 

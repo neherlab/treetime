@@ -38,3 +38,34 @@ Of all the retained nonterminal tables, just 238 of 284,616 on mpox and 2,130 of
 > [!NOTE]
 > Both folds of the temporary full product are implemented: exact interning (`3cf73a090`) and the saturation bound of point 2 (`9dc14c193`). An mpox_500 round went from 248 to 23.5 seconds of search with the same candidates and gains. See [the fixes of the review](2026-12-30-spr-review-fixes.md).
 
+## Serial checks of the prototypes
+
+The first parallel trials overlapped compilation and had substantial CPU contention. These measurements were repeated serially after the build finished. GNU time reported 99% CPU for every process. Each row is one observation, so small differences need replication. Times are for search alone. The mpox test still samples every eighth prune and the SARS-CoV-2 test searches every prune. The experiments used an isolated instrumented copy at `3e03a8b68`, before the later changes to fitting. Each variant below starts from the same fixed tree and uses only the indicated change.
+
+| Variant | mpox search | mpox input tables across divisions | SARS-CoV-2 search | SARS-CoV-2 input tables across divisions |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 34.9 s | 20,445,405 | 8.4 s | 319,221 |
+| Intern identical log tables | 16.7 s | 5,499,408 | 7.2 s | 191,361 |
+| Division bound alone | 6.8 s | 38,209 | 8.5 s | 319,221 |
+| Relative 0.1 and absolute 0.1/L | 32.5 s | 20,251,325 | 7.8 s | 318,532 |
+
+All four variants found the same above-threshold candidate IDs on each input. The largest predicted gain change from either structural optimization was 1.9e-8 on mpox and below the printed precision on SARS-CoV-2. The coarse tolerance changed gains by up to 0.000166 and 0.000116 respectively. These checks do not constrain the scores of rejected placements.
+
+The division bound alone also completed a **full** first mpox round in 55.2 s of search, 3.1 s of application and 65.0 s of process wall time. It returned 12 candidates and accepted two moves. The predicted gain and gain from the standard verification pass both rounded to 3.919. There is no full original timing in this experiment from which to infer an end-to-end speedup. Local records are under `.out/bench-large/folding/{mpox,ncov}/serial*.log` and `mpox/full512.log`.
+
+## Verification of the revised implementation
+
+At `7ed97edeb`, the temporary product uses both optimizations. The [wide-node test](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_placement_dense.rs) now exercises a 160-tip star with gaps and unknown ranges under a nonuniform model and JC69 at two rates. It checks that each partition actually removes saturated tables. All 159 target scores for the chosen prune agree with ordinary division within 1e-9 and direct multiplication within 1e-8. This comparison uses exact folding elsewhere.
+
+The [rare-state test](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_group_profiles.rs) starts with log probability −751, whose exponential rounds to zero. A divisor with log spread 48 prevents folding and division restores the alternative at log probability −703. The comparison therefore exercises a state that would be lost if the saturation decision ignored the divisor. This supports keeping the division-aware bound separate from an absolute tolerance on probability rows.
+
+The release checks for sparse marginal inference, shared profile storage and optimizer SPR passed 326 tests with 9 ignored. The [original CLI fixtures](2026-12-29-spr-review.md#six-tip-reproduction) also confirmed the unary tree completes, the negative threshold is rejected and one iteration starts search at −430.318.
+
+A separate serial run of `measure_rounds_on_data` at the revised implementation used the same two 500-tip trees, all prune edges, one round, one test thread and `RAYON_NUM_THREADS=1`. Both processes reported 99% CPU.
+
+| Input | Search | Apply | Candidates | Accepted | Predicted gain | Realised gain |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| mpox | 45.4 s | 2.9 s | 12 | 2 | 3.919 | 3.919 |
+| SARS-CoV-2 | 7.0 s | 0.29 s | 18 | 6 | 38.115 | 38.162 |
+
+Both runs reproduce the corresponding full prototype candidate counts, accepted counts and realised gains to the precision printed. The mpox time is for the first round on this tree. The [separate multi-round measurement](2026-12-30-spr-review-fixes.md#the-folds-of-the-full-product) reports 23.5 s per round across a refinement. Keep first-round and average timings separate.
