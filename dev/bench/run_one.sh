@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: run_one.sh <dataset> <N> <tool> <seed>
-# tools: tt_build | iqtree | cmaple | cmaple16
+# tools: tt_build | tt_spr | iqtree | cmaple | cmaple16
 # Writes runs/<dataset>/<N>/<tool>_s<seed>/ with cmd.txt, log.txt, time.txt and, when the tool succeeds, tree.nwk.
 # The last step writes run.tsv, the record of the attempt: a run directory without it holds no complete attempt.
 # A failed or timed-out tool is a recorded result; the script fails only when it cannot run or record the attempt.
@@ -8,7 +8,7 @@ set -euo pipefail
 export LC_ALL=C
 B="$(realpath -m "$(dirname "${BASH_SOURCE[0]}")/../../.out/bench-large")"
 ds=$1 n=$2 tool=$3 seed=$4
-TIMEOUT=${TIMEOUT:-3600}
+TIMEOUT=${TIMEOUT:-300}
 if [[ ! $ds =~ ^[[:alnum:]_-]+$ || ! $n =~ ^[1-9][0-9]*$ || ! $seed =~ ^[0-9]+$ || ! $TIMEOUT =~ ^[1-9][0-9]*$ ]]; then
   printf 'Expected a dataset name, positive size, tool and numeric seed, and TIMEOUT in whole seconds\n' >&2
   exit 2
@@ -18,9 +18,14 @@ out=$B/runs/$ds/$n/${tool}_s$seed
 TT=$B/tools/treetime-2da9d25ce
 
 case $tool in
-tt_build)
+tt_build|tt_spr)
+  options=(--max-iter 0)
+  if [[ $tool == tt_spr ]]; then
+    TT=$(realpath "$B/../../target/release/treetime")
+    options=(--spr)
+  fi
   cmd=("$TT" optimize --build-tree --tree-builder native-parsimony --no-indels
-    --max-iter 0 --seed "$seed" -j 8 --verbosity debug
+    "${options[@]}" --seed "$seed" -j 1 --verbosity debug
     -a "$aln" --output-tree-nwk tree.nwk)
   ;;
 iqtree)

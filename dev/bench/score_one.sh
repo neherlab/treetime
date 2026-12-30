@@ -13,7 +13,7 @@ scripts=$(realpath "$(dirname "${BASH_SOURCE[0]}")")
 B=$(realpath "$scripts/../../.out/bench-large")
 d=$(realpath "$1")
 TT=$B/tools/treetime-2da9d25ce
-TIMEOUT=${TIMEOUT:-3600}
+TIMEOUT=${TIMEOUT:-300}
 
 run_field() {
   awk -F'\t' -v key="$1" 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == key) c = i } NR == 2 && c { print $c }' \
@@ -72,7 +72,7 @@ mkdir "$d/score"
 cd "$d/score"
 cmd=("$TT" optimize -a "$aln" -t "$d/tree.nwk" --no-indels
   --no-collapse-short-branches --no-merge-shared-mutations --no-hoist-reversions
-  --initial-branch-lengths always --max-iter 10 -j 8 --verbosity debug
+  --initial-branch-lengths always --max-iter 10 -j 1 --verbosity debug
   --output-tracelog trace.tsv --output-tree-nwk scored.nwk)
 printf '%q ' "${cmd[@]}" >cmd.txt
 rc=0
