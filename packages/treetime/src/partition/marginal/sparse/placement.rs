@@ -123,6 +123,7 @@ fn product(
   factors: &[VertexFactor<'_>],
   weight: Option<&Array1<f64>>,
   space: ProfileSpace,
+  saturated_below: Option<f64>,
 ) -> Result<SparseSeqDistribution, Report> {
   let vertex = Vertex {
     partition: frame.partition,
@@ -138,6 +139,7 @@ fn product(
     factors,
     weight,
     space,
+    saturated_below,
   )
 }
 
@@ -153,7 +155,7 @@ fn product_of_arms(
     .map(|arm| arm.propagate(frame.partition, frame.gtr))
     .collect::<Vec<_>>();
   let factors = propagated.iter().map(Propagated::factor).collect::<Vec<_>>();
-  product(frame, &factors, weight, ProfileSpace::Probability)
+  product(frame, &factors, weight, ProfileSpace::Probability, None)
 }
 
 /// The log-likelihood of the tree whose messages arrive at the vertex: the product of the propagated arms with the
@@ -546,7 +548,20 @@ pub(crate) fn saturated_winner(row: &[f64], spread: f64) -> Option<usize> {
 }
 
 fn fold_saturated(full: &mut SparseSeqDistribution, spread: f64) {
-  if !spread.is_finite() || full.shared.ranged.tables().is_empty() {
+  if !spread.is_finite() {
+    return;
+  }
+  let default = &full.shared.default;
+  let same_winner = |state: AsciiChar, row: &[f64]| {
+    saturated_winner(row, spread).is_some_and(|winner| {
+      default
+        .get(state)
+        .and_then(|shared| saturated_winner(&shared.dis, spread))
+        == Some(winner)
+    })
+  };
+  full.variable.retain(|_, state, dis| !same_winner(state, dis));
+  if full.shared.ranged.tables().is_empty() {
     return;
   }
   let default = &full.shared.default;
@@ -1689,9 +1704,15 @@ impl Walk<'_> {
     let n_targets = steps.iter().copied().filter(|&step| is_target(step)).count();
     let full = if n_targets > 1 && arms.len() >= context.division_from {
       let factors = arms.iter().map(|(_, arm)| arm.factor()).collect::<Vec<_>>();
+      let spread = arms
+        .iter()
+        .filter(|(step, _)| step.is_some_and(is_target))
+        .map(|(_, arm)| divisor_spread(&arm.message))
+        .fold(0.0, f64::max);
+      let saturated_below = (spread.is_finite() && intern_full_products()).then_some(UNDERFLOW_GAP - spread);
       // In log space, no state underflows, so that dividing out any one side is exact.
       let mut full = walk_phase("full product", node.as_usize(), || {
-        product(&frame, &factors, None, ProfileSpace::LogProbability)
+        product(&frame, &factors, None, ProfileSpace::LogProbability, saturated_below)
       })?;
       if intern_full_products() {
         #[cfg(test)]
@@ -1699,11 +1720,6 @@ impl Walk<'_> {
         full.shared.ranged = std::mem::take(&mut full.shared.ranged).interned();
         #[cfg(test)]
         INTERNED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.tables().len()));
-        let spread = arms
-          .iter()
-          .filter(|(step, _)| step.is_some_and(is_target))
-          .map(|(_, arm)| divisor_spread(&arm.message))
-          .fold(0.0, f64::max);
         #[cfg(test)]
         let before = full.shared.ranged.tables().len();
         fold_saturated(&mut full, spread);
@@ -1725,7 +1741,7 @@ impl Walk<'_> {
           arms[position].1.factor().divided(),
         ];
         walk_phase("division", node.as_usize(), || {
-          product(&frame, &factors, None, ProfileSpace::Probability)
+          product(&frame, &factors, None, ProfileSpace::Probability, None)
         })?
       } else {
         let factors = arms
@@ -1735,7 +1751,13 @@ impl Walk<'_> {
           .map(|(_, (_, arm))| arm.factor())
           .collect::<Vec<_>>();
         walk_phase("narrow product", node.as_usize(), || {
-          product(&frame, &factors, None, ProfileSpace::Probability)
+          product(
+            &frame,
+            &factors,
+            None,
+            ProfileSpace::Probability,
+            intern_full_products().then_some(UNDERFLOW_GAP),
+          )
         })?
       };
       let (next, back) = self.across(node, target)?;
@@ -1819,7 +1841,7 @@ impl Walk<'_> {
         },
       ),
     ];
-    Ok(product(frame, &factors, Some(self.gtr.pi()), ProfileSpace::Probability)?.log_lh)
+    Ok(product(frame, &factors, Some(self.gtr.pi()), ProfileSpace::Probability, None)?.log_lh)
   }
 
   /// The log-likelihood of the tree as it is, which every move is weighed against: the product at the parent of the

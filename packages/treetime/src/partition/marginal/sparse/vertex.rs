@@ -6,15 +6,19 @@ use crate::partition::marginal::sparse::message::{
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates, ReferenceSeq};
 use crate::partition::storage::observation_ranges::ObservationRanges;
-use crate::partition::storage::sparse::{FitchSeqDistribution, RangedTables, SparseNodeObs, SparseSeqDistribution};
+use crate::partition::storage::sparse::{
+  FitchSeqDistribution, RangedTables, SharedProfiles, SiteProfile, SparseNodeObs, SparseSeqDistribution,
+};
 use eyre::Report;
 use itertools::Itertools;
 use ndarray::Array1;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::node::GraphNodeKey;
-use treetime_primitives::AsciiChar;
+use treetime_primitives::{AsciiChar, LogLh};
+use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
+use treetime_utils::interval::range_intersection::range_intersection;
 use treetime_utils::interval::range_union::range_union;
 
 /// A vertex at which messages are multiplied, with the ranges where its subtree has no data.
@@ -179,6 +183,7 @@ pub(crate) fn vertex_product(
     layout,
     gtr_weight,
     output,
+    None,
   )
 }
 
@@ -190,6 +195,7 @@ pub(crate) fn vertex_product_with_sequence(
   factors: &[VertexFactor<'_>],
   gtr_weight: Option<&Array1<f64>>,
   output: ProfileSpace,
+  saturated_below: Option<f64>,
 ) -> Result<SparseSeqDistribution, Report> {
   vertex_product_inner(
     vertex,
@@ -199,6 +205,7 @@ pub(crate) fn vertex_product_with_sequence(
     None,
     gtr_weight,
     output,
+    saturated_below,
   )
 }
 
@@ -211,6 +218,7 @@ enum SiteLabels {
   FromSequence,
 }
 
+#[expect(clippy::too_many_arguments, reason = "the inputs of one vertex product")]
 fn vertex_product_inner(
   vertex: &Vertex<'_>,
   sequence: &dyn NodeSeq,
@@ -219,10 +227,15 @@ fn vertex_product_inner(
   layout: Option<OutputLayout<'_>>,
   gtr_weight: Option<&Array1<f64>>,
   output: ProfileSpace,
+  saturated_below: Option<f64>,
 ) -> Result<SparseSeqDistribution, Report> {
   let sites = candidate_sites(vertex, sequence, labels, factors);
   let operands = factors.iter().map(|factor| factor.operand).collect_vec();
-  with_group_specs(vertex, factors, layout, |specs| {
+  let Saturated { ranges, log_lh } = saturated_below
+    .filter(|_| layout.is_none())
+    .and_then(|bound| saturated_ranges(vertex, sequence, factors, &sites, bound))
+    .unwrap_or_default();
+  let mut product = with_group_specs(vertex, factors, layout, &ranges, |specs| {
     combine_messages(
       &vertex.obs.composition,
       &operands,
@@ -234,6 +247,155 @@ fn vertex_product_inner(
       vertex.partition.fold,
       output,
     )
+  })?;
+  product.log_lh += log_lh;
+  Ok(product)
+}
+
+#[cfg(test)]
+thread_local! {
+  static SATURATED_SITES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_saturated_sites() -> usize {
+  SATURATED_SITES.with(|count| count.replace(0))
+}
+
+#[derive(Default)]
+struct Saturated {
+  ranges: Vec<(usize, usize)>,
+  log_lh: LogLh,
+}
+
+fn largest_off_diagonal(rows: &[SiteProfile]) -> f64 {
+  rows
+    .iter()
+    .enumerate()
+    .flat_map(|(index, row)| {
+      row
+        .iter()
+        .enumerate()
+        .filter(move |&(other, _)| other != index)
+        .map(move |(_, &v)| v - row[index])
+    })
+    .fold(f64::NEG_INFINITY, f64::max)
+}
+
+fn saturated_ranges(
+  vertex: &Vertex<'_>,
+  sequence: &dyn NodeSeq,
+  factors: &[VertexFactor<'_>],
+  sites: &CandidateSites,
+  bound: f64,
+) -> Option<Saturated> {
+  let Vertex {
+    partition,
+    obs,
+    no_data,
+    ..
+  } = *vertex;
+  let alphabet = &partition.alphabet;
+  let canonical = alphabet.canonical().collect_vec();
+  let log_rows = |factor: &VertexFactor<'_>, profiles: &SharedProfiles| {
+    canonical
+      .iter()
+      .map(|&state| {
+        profiles
+          .get(state)
+          .map(|profile| factor.operand.log_row(ProfileSpace::LogProbability, &profile.dis))
+      })
+      .collect::<Option<Vec<_>>>()
+  };
+  let mut defaults = Vec::with_capacity(factors.len());
+  let mut level = 0.0;
+  for factor in factors {
+    if factor.operand.operation == Operation::Divide {
+      return None;
+    }
+    let rows = log_rows(factor, &factor.message().shared.default)?;
+    let largest = largest_off_diagonal(&rows);
+    level += largest;
+    defaults.push((rows, largest));
+  }
+  (level < bound).then_some(())?;
+  let mut events: Vec<(usize, f64)> = vec![];
+  let mut pieces: Vec<(usize, Option<Vec<SiteProfile>>, Vec<(usize, usize)>)> = vec![];
+  for (index, factor) in factors.iter().enumerate() {
+    let largest = defaults[index].1;
+    for table in factor.message().shared.ranged.tables() {
+      let rows = log_rows(factor, &table.profiles)?;
+      let deficit = largest_off_diagonal(&rows) - largest;
+      for &(start, end) in table.ranges.iter() {
+        events.push((start, deficit));
+        events.push((end, -deficit));
+      }
+      pieces.push((index, Some(rows), table.ranges.to_vec()));
+    }
+    let missing = match factor.side {
+      FactorSide::Child { no_data, .. } | FactorSide::Remote { no_data, .. } => {
+        range_difference(no_data, &obs.ranges.non_char)
+      },
+      FactorSide::Parent { .. } | FactorSide::Vertex => vec![],
+    };
+    for &(start, end) in &missing {
+      events.push((start, -largest));
+      events.push((end, largest));
+    }
+    if !missing.is_empty() {
+      pieces.push((index, None, missing));
+    }
+  }
+  events.sort_by_key(|&(pos, _)| pos);
+  let mut saturated: Vec<(usize, usize)> = vec![];
+  let mut from = 0;
+  let mut next_event = 0;
+  loop {
+    let to = events.get(next_event).map_or(partition.length, |&(pos, _)| pos);
+    if to > from && level < bound {
+      match saturated.last_mut() {
+        Some(last) if last.1 == from => last.1 = to,
+        _ => saturated.push((from, to)),
+      }
+    }
+    if next_event == events.len() {
+      break;
+    }
+    while let Some(&(pos, change)) = events.get(next_event)
+      && pos == to
+    {
+      level += change;
+      next_event += 1;
+    }
+    from = to;
+  }
+  let exclude = range_union(&[obs.ranges.non_char.clone(), no_data.to_vec()]);
+  let saturated = range_difference(&saturated, &exclude);
+  if saturated.is_empty() {
+    return None;
+  }
+  #[cfg(test)]
+  SATURATED_SITES
+    .with(|count| count.set(count.get() + saturated.iter().map(|(start, end)| end - start).sum::<usize>()));
+  let listed = sites.iter().map(|(pos, _, _)| pos).collect_vec();
+  let mut log_lh = 0.0;
+  for (index, rows, ranges) in pieces {
+    let clipped = range_intersection(&[ranges, saturated.clone()]);
+    if clipped.is_empty() {
+      continue;
+    }
+    let defaults = &defaults[index].0;
+    let counts = sequence.count_states(alphabet, &clipped, &listed);
+    for (state, &count) in counts.iter().enumerate() {
+      if count > 0 {
+        let own = rows.as_ref().map_or(0.0, |rows| rows[state][state]);
+        log_lh += count.to_f64_exact() * (own - defaults[state][state]);
+      }
+    }
+  }
+  Some(Saturated {
+    ranges: saturated,
+    log_lh: LogLh::new(log_lh),
   })
 }
 
@@ -246,7 +408,7 @@ pub(crate) fn vertex_site_rows(
 ) -> Result<SiteRows, Report> {
   let sites = candidate_sites(vertex, sequence, SiteLabels::FromSequence, factors);
   let messages = factors.iter().map(VertexFactor::message).collect_vec();
-  with_group_specs(vertex, factors, None, |specs| {
+  with_group_specs(vertex, factors, None, &[], |specs| {
     site_rows(
       &vertex.obs.composition,
       &messages,
@@ -458,6 +620,7 @@ fn with_group_specs<R>(
   vertex: &Vertex<'_>,
   factors: &[VertexFactor<'_>],
   layout: Option<OutputLayout<'_>>,
+  saturated: &[(usize, usize)],
   visit: impl FnOnce(&mut dyn Iterator<Item = GroupSpec>) -> R,
 ) -> R {
   let Vertex { obs, no_data, .. } = *vertex;
@@ -479,7 +642,7 @@ fn with_group_specs<R>(
     missing.push(range_difference(layout.no_data, &obs.ranges.non_char));
   }
   let missing = missing.iter().map(Vec::as_slice).collect_vec();
-  let exclude = range_union(&[obs.ranges.non_char.clone(), no_data.to_vec()]);
+  let exclude = range_union(&[obs.ranges.non_char.clone(), no_data.to_vec(), saturated.to_vec()]);
   let n_factors = factors.len();
   let preserve = layout.map(|_| n_factors);
   // The layout only splits the groups: it is not a factor of the product.

@@ -90,6 +90,10 @@ impl VarPosMap {
   }
 
   /// Releases spare capacity once the map is built, if it is a sizeable share of the map.
+  pub(crate) fn retain(&mut self, mut keep: impl FnMut(usize, AsciiChar, &[f64]) -> bool) {
+    self.entries.retain(|(pos, state, dis)| keep(*pos, *state, dis));
+  }
+
   pub(crate) fn compact(&mut self) {
     if self.entries.capacity() - self.entries.len() > self.entries.len() >> 2 {
       self.entries.shrink_to_fit();

@@ -14,6 +14,7 @@ mod tests {
   use crate::partition::marginal::sparse::regraft::{Move, MoveBatch};
   use crate::partition::marginal::sparse::rounds::{Candidate, Refined, RoundSettings, select};
   use crate::partition::marginal::sparse::sequences::fitch_sequence;
+  use crate::partition::marginal::sparse::vertex::take_saturated_sites;
   use crate::partition::resolve::{PartitionLayout, PartitionOrigin};
   use crate::seq::composition::Composition;
   use crate::test_utils::{
@@ -341,8 +342,9 @@ mod tests {
     };
 
     take_saturated_away();
+    take_saturated_sites();
     let folded = walk.scores(usize::MAX)?;
-    let saturated_away = take_saturated_away();
+    let saturated_away = take_saturated_away() + take_saturated_sites();
     let plain = without_interning(|| walk.scores(usize::MAX))?;
     let undivided = walk.scores_dividing_from(usize::MAX, usize::MAX)?;
 
@@ -404,8 +406,12 @@ mod tests {
     for part in &messages {
       assert!(part.partition.obs_edges.iter().any(|(_, obs)| !obs.indels.is_empty()));
       take_saturated_away();
+      take_saturated_sites();
       run.placements(std::slice::from_ref(part), pruned)?.scores(1)?;
-      assert!(take_saturated_away() > 0, "no saturated table in partition");
+      assert!(
+        take_saturated_away() + take_saturated_sites() > 0,
+        "no saturated table in partition"
+      );
     }
     let placements = run.placements(&messages, pruned)?;
     let folded = placements.scores(1)?;

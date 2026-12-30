@@ -82,7 +82,7 @@ impl<'a> Operand<'a> {
   }
 
   /// The logs of a row of the message, negated if the message is divided out.
-  fn log_row(&self, output: ProfileSpace, row: &[f64]) -> SiteProfile {
+  pub(crate) fn log_row(&self, output: ProfileSpace, row: &[f64]) -> SiteProfile {
     let mut log_row: SiteProfile = smallvec![0.0; row.len()];
     self.add_row(output, &mut log_row, row);
     log_row
