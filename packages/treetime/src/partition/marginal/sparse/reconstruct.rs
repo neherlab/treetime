@@ -196,6 +196,7 @@ pub(crate) struct LeafPosterior<'a> {
   pub(crate) edge: &'a SparseEdgeForward,
   pub(crate) pi: &'a Array1<f64>,
   pub(crate) parent_states: DeletedStates,
+  pub(crate) parent_keys: Seq,
   pub(crate) unobserved: &'a [(usize, usize)],
   pub(crate) transition: Array2<f64>,
   pub(crate) alphabet: &'a Alphabet,
@@ -205,7 +206,7 @@ impl LeafPosterior<'_> {
   /// The posterior at an observed site of a leaf: the message from the parent propagated along the edge, times the
   /// prior and the observation.
   pub(crate) fn at(&self, observed: AsciiChar, pos: usize) -> Option<Array1<f64>> {
-    let state = self.parent_states.states[pos];
+    let state = self.parent_keys[pos];
     let message = &self.edge.msg_to_child;
     let distribution = message
       .variable

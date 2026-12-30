@@ -208,7 +208,7 @@ mod tests {
 
     fn posteriors(graph: &Graph, recon: &SparseReconstruction) -> Result<NodeMap<Vec<Array1<f64>>>, Report> {
       let schedule = GraphSchedule::new(graph)?;
-      let sequences = recon.fitch_sequences(graph)?;
+      let sequences = recon.likelihood_keys(graph)?;
       let mut rows: NodeMap<Vec<Array1<f64>>> = NodeMap::new();
       for &key in schedule.preorder() {
         let node = recon.node_posterior(&schedule, key)?;

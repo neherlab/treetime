@@ -554,7 +554,7 @@ mod tests {
       sparse: &SparseReconstruction,
       source: usize,
     ) -> Result<(EdgePairs, EdgePairs), Report> {
-      let sequences = sparse.fitch_sequences(graph)?;
+      let sequences = sparse.likelihood_keys(graph)?;
       let with_prior =
         |dis: &[f64]| -> Vec<f64> { dis.iter().zip(sparse.gtr.pi()).map(|(&value, &p)| value * p).collect() };
       let mut expanded = EdgePairs::new();

@@ -14,10 +14,11 @@ use crate::partition::marginal::shared::reconcile::{live_node_keys, reconcile_no
 use crate::partition::marginal::shared::update::{MarginalPasses, MarginalUpdate, TransitionCounts};
 use crate::partition::marginal::sparse::message::posterior_rows;
 use crate::partition::marginal::sparse::partition::{PartitionMarginalSparse, SparseMarginalEdges};
+use crate::partition::marginal::sparse::path_states::PathStates;
 use crate::partition::marginal::sparse::reconstruct::{
   LeafPosterior, internal_ambiguity, map_seq, map_seq_sampled, root_tip_ambiguity,
 };
-use crate::partition::marginal::sparse::sequences::{fitch_sequence, fitch_states_through_deletions};
+use crate::partition::marginal::sparse::sequences::{fitch_sequence, fitch_states_through_deletions, likelihood_keys};
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::resolve::PartitionLayout;
 use crate::partition::storage::dense::DenseNodeState;
@@ -426,6 +427,22 @@ impl SparseReconstruction {
     )
   }
 
+  #[cfg(test)]
+  pub(crate) fn likelihood_keys(&self, graph: &Graph) -> Result<NodeMap<Seq>, Report> {
+    let schedule = GraphSchedule::new(graph)?;
+    let states = PathStates::new(&self.partition, &schedule)?;
+    self
+      .fitch_sequences(graph)?
+      .iter()
+      .map(|(key, sequence)| {
+        Ok((
+          key,
+          likelihood_keys(&self.partition, &schedule, Some(&states), key, (**sequence).clone())?,
+        ))
+      })
+      .collect()
+  }
+
   pub(crate) fn leaf_posterior(
     &self,
     schedule: &GraphSchedule<'_>,
@@ -435,10 +452,12 @@ impl SparseReconstruction {
     let part = &self.partition;
     let edge = &self.edges.forward[&edge];
     let root = part.inheritance.root(schedule)?;
+    let parent_states = fitch_states_through_deletions(part, schedule, parent)?;
     Ok(LeafPosterior {
       edge,
       pi: self.gtr.pi(),
-      parent_states: fitch_states_through_deletions(part, schedule, parent)?,
+      parent_keys: likelihood_keys(part, schedule, None, parent, parent_states.states.clone())?,
+      parent_states,
       unobserved: &part.obs_nodes[&root].ranges.unknown,
       transition: self.gtr.expQt(edge.branch_length),
       alphabet: &part.alphabet,
@@ -486,6 +505,15 @@ impl SparseReconstruction {
     schedule: &GraphSchedule<'_>,
     key: GraphNodeKey,
   ) -> Result<NodePosterior<'_>, Report> {
+    self.node_posterior_with(schedule, None, key)
+  }
+
+  pub(crate) fn node_posterior_with(
+    &self,
+    schedule: &GraphSchedule<'_>,
+    states: Option<&PathStates<'_>>,
+    key: GraphNodeKey,
+  ) -> Result<NodePosterior<'_>, Report> {
     let Some((parent, edge)) = self.partition.inheritance.sole_parent(schedule, key)? else {
       return Ok(self.root_posterior(key));
     };
@@ -506,7 +534,13 @@ impl SparseReconstruction {
         &self.gtr.expQt(forward.branch_length),
         self.gtr.pi(),
       ),
-      references: Some(fitch_states_through_deletions(&self.partition, schedule, parent)?.states),
+      references: Some(likelihood_keys(
+        &self.partition,
+        schedule,
+        states,
+        parent,
+        fitch_states_through_deletions(&self.partition, schedule, parent)?.states,
+      )?),
     })
   }
 
@@ -543,10 +577,11 @@ impl SparseReconstruction {
   ) -> Result<NodeMap<Seq>, Report> {
     let schedule = GraphSchedule::new(graph)?;
     let partition = &self.partition;
+    let states = PathStates::new(partition, &schedule)?;
     sample_internal_sequences(graph, &partition.inheritance, sample_mode, |key| {
       let sequence = fitch_sequence(partition, &schedule, key)?;
       Ok(map_seq_sampled(
-        &self.node_posterior(&schedule, key)?,
+        &self.node_posterior_with(&schedule, Some(&states), key)?,
         &sequence,
         &partition.alphabet,
         &mut Resolve::Sample(&mut *rng),

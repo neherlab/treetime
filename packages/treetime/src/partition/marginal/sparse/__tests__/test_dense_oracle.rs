@@ -82,7 +82,7 @@ mod tests {
         .collect();
       let mut expected = summary(&tree.graph, &lengths, &MarginalReconstruction::Dense(dense))?;
       expected.insert("log_lh".to_owned(), dense_log_lh);
-      let sequences = sparse.fitch_sequences(&tree.graph)?;
+      let sequences = sparse.likelihood_keys(&tree.graph)?;
       let mut actual_posteriors = Summary::new();
       let schedule = treetime_graph::schedule::GraphSchedule::new(&tree.graph)?;
       for node in tree.graph.get_nodes() {

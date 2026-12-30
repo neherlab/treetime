@@ -6,6 +6,7 @@ use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
 use eyre::Report;
 use smallvec::{SmallVec, smallvec};
+use std::sync::{Arc, OnceLock};
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
@@ -83,8 +84,13 @@ enum Reading {
   /// The same, with the states inherited from the ancestors on its unknown ranges.
   Reference,
   /// The same, and on the ranges that a deletion leaves gapped, the states that the deletion removed.
+  ThroughDeletions,
   Ancestral,
 }
+
+type Source = (GraphEdgeKey, usize);
+
+type Change = (usize, AsciiChar, AsciiChar);
 
 pub(crate) struct PathStates<'a> {
   partition: &'a PartitionMarginalSparse,
@@ -92,6 +98,11 @@ pub(crate) struct PathStates<'a> {
   sorted_subs: EdgeMap<Vec<Sub>>,
   spans: EdgeMap<(usize, usize)>,
   root_counts: NodeMap<BlockCounts>,
+  sources: NodeMap<Vec<((usize, usize), Source)>>,
+  readable: NodeMap<Arc<[((usize, usize), Source)]>>,
+  gained: EdgeMap<Vec<Change>>,
+  changes: EdgeMap<Vec<Change>>,
+  parsimony: OnceLock<EdgeMap<Vec<Change>>>,
 }
 
 impl<'a> PathStates<'a> {
@@ -140,13 +151,247 @@ impl<'a> PathStates<'a> {
         },
       }
     }
-    Ok(Self {
+    let mut states = Self {
       partition,
       parents,
       sorted_subs,
       spans,
       root_counts,
-    })
+      sources: NodeMap::new(),
+      readable: NodeMap::new(),
+      gained: EdgeMap::new(),
+      changes: EdgeMap::new(),
+      parsimony: OnceLock::new(),
+    };
+    states.sources = states.collect_sources(schedule);
+    states.readable = states.collect_readable(schedule);
+    let (gained, changes) = states.collect_changes();
+    states.gained = gained;
+    states.changes = changes;
+    Ok(states)
+  }
+
+  fn collect_sources(&self, schedule: &GraphSchedule<'_>) -> NodeMap<Vec<((usize, usize), Source)>> {
+    let mut children: NodeMap<Vec<(GraphEdgeKey, GraphNodeKey)>> = NodeMap::new();
+    for (child, &(parent, edge)) in &self.parents {
+      children.entry(parent).or_default().push((edge, child));
+    }
+    let mut sources: NodeMap<Vec<((usize, usize), Source)>> = NodeMap::new();
+    for &key in schedule.preorder().iter().rev() {
+      let Some(below) = children.get_mut(key) else {
+        continue;
+      };
+      below.sort_unstable();
+      let gaps = &self.partition.obs_nodes[&key].ranges.non_char;
+      let mut entries: Vec<((usize, usize), Source)> = vec![];
+      let mut covered: Vec<(usize, usize)> = vec![];
+      for &(edge, child) in below.iter() {
+        let inserted = self.partition.obs_edges[&edge]
+          .indels
+          .iter()
+          .enumerate()
+          .filter(|(_, indel)| !indel.is_deletion())
+          .map(|(index, indel)| (indel.range, (edge, index)));
+        let carried = sources
+          .get(child)
+          .into_iter()
+          .flatten()
+          .flat_map(|&(range, source)| {
+            range_intersection(&[vec![range], gaps.clone()])
+              .into_iter()
+              .map(move |piece| (piece, source))
+          })
+          .collect::<Vec<_>>();
+        for (range, source) in inserted.chain(carried) {
+          let pieces = range_difference(&[range], &covered);
+          if pieces.is_empty() {
+            continue;
+          }
+          covered = range_union(&[covered, pieces.clone()]);
+          entries.extend(pieces.into_iter().map(|piece| (piece, source)));
+        }
+      }
+      if !entries.is_empty() {
+        entries.sort_unstable_by_key(|&((start, _), _)| start);
+        sources.insert(key, entries);
+      }
+    }
+    sources
+  }
+
+  fn collect_readable(&self, schedule: &GraphSchedule<'_>) -> NodeMap<Arc<[((usize, usize), Source)]>> {
+    let mut readable: NodeMap<Arc<[((usize, usize), Source)]>> = NodeMap::new();
+    if self.sources.is_empty() {
+      return readable;
+    }
+    for &key in schedule.preorder() {
+      let own = self.sources.get(key).map_or(&[][..], Vec::as_slice);
+      let inherited = self
+        .parents
+        .get(key)
+        .and_then(|&(parent, _)| readable.get(parent))
+        .map(Arc::clone);
+      if own.is_empty() {
+        if let Some(inherited) = inherited {
+          readable.insert(key, inherited);
+        }
+        continue;
+      }
+      let above = inherited.as_deref().unwrap_or(&[]);
+      let covered = own.iter().map(|&(range, _)| range).collect::<Vec<_>>();
+      let mut entries = own.to_vec();
+      for &(range, source) in above {
+        entries.extend(
+          range_difference(&[range], &covered)
+            .into_iter()
+            .map(|piece| (piece, source)),
+        );
+      }
+      entries.sort_unstable_by_key(|&((start, _), _)| start);
+      readable.insert(key, Arc::from(entries));
+    }
+    readable
+  }
+
+  fn source_slice(&self, (edge, index): Source, (start, end): (usize, usize)) -> &[AsciiChar] {
+    let indel = &self.partition.obs_edges[&edge].indels[index];
+    &indel.seq[start - indel.range.0..end - indel.range.0]
+  }
+
+  fn collect_changes(&self) -> (EdgeMap<Vec<Change>>, EdgeMap<Vec<Change>>) {
+    let mut gained = EdgeMap::new();
+    let mut changes = EdgeMap::new();
+    for (child, &(parent, edge)) in &self.parents {
+      let mut found: Vec<Change> = vec![];
+      let parent_sources = self.sources.get(parent).map_or(&[][..], Vec::as_slice);
+      for indel in &self.partition.obs_edges[&edge].indels {
+        if indel.is_deletion() {
+          continue;
+        }
+        self
+          .node(parent)
+          .for_each_ancestral_state(&[indel.range], &mut |pos, upper| {
+            let lower = indel.seq[pos - indel.range.0];
+            if upper != lower {
+              found.push((pos, upper, lower));
+            }
+          });
+      }
+      let mut differing = vec![];
+      for &(range, source) in self.sources.get(child).into_iter().flatten() {
+        for &(parent_range, parent_source) in parent_sources {
+          if parent_source == source {
+            continue;
+          }
+          let start = range.0.max(parent_range.0);
+          let end = range.1.min(parent_range.1);
+          if start < end {
+            differing.push((start, end));
+          }
+        }
+      }
+      if !differing.is_empty() {
+        let differing = range_union(&[differing]);
+        let mut upper = vec![];
+        self
+          .node(parent)
+          .for_each_ancestral_state(&differing, &mut |pos, state| upper.push((pos, state)));
+        let mut lower = vec![];
+        self
+          .node(child)
+          .for_each_ancestral_state(&differing, &mut |pos, state| lower.push((pos, state)));
+        for (&(pos, up), &(_, low)) in upper.iter().zip(&lower) {
+          if up != low {
+            found.push((pos, up, low));
+          }
+        }
+      }
+      found.sort_by_key(|&(pos, _, _)| pos);
+      found.dedup_by_key(|&mut (pos, _, _)| pos);
+      let subs = self
+        .subs(edge)
+        .iter()
+        .filter(|sub| found.binary_search_by_key(&sub.pos(), |&(pos, _, _)| pos).is_err())
+        .map(|sub| (sub.pos(), sub.reff(), sub.qry()));
+      let mut all = found.clone();
+      all.extend(subs);
+      all.sort_by_key(|&(pos, _, _)| pos);
+      if !found.is_empty() {
+        gained.insert(edge, found);
+      }
+      if !all.is_empty() {
+        changes.insert(edge, all);
+      }
+    }
+    (gained, changes)
+  }
+
+  fn collect_parsimony(&self) -> EdgeMap<Vec<Change>> {
+    let mut parsimony = EdgeMap::new();
+    for &(parent, edge) in self.parents.values() {
+      let mut found: Vec<Change> = vec![];
+      for indel in &self.partition.obs_edges[&edge].indels {
+        if indel.is_deletion() {
+          continue;
+        }
+        self
+          .node(parent)
+          .for_each(&[indel.range], Reading::ThroughDeletions, &mut |pos, upper| {
+            let lower = indel.seq[pos - indel.range.0];
+            if upper != lower {
+              found.push((pos, upper, lower));
+            }
+          });
+      }
+      found.sort_by_key(|&(pos, _, _)| pos);
+      found.dedup_by_key(|&mut (pos, _, _)| pos);
+      let subs = self
+        .subs(edge)
+        .iter()
+        .filter(|sub| found.binary_search_by_key(&sub.pos(), |&(pos, _, _)| pos).is_err())
+        .map(|sub| (sub.pos(), sub.reff(), sub.qry()))
+        .collect::<Vec<_>>();
+      found.extend(subs);
+      found.sort_by_key(|&(pos, _, _)| pos);
+      if !found.is_empty() {
+        parsimony.insert(edge, found);
+      }
+    }
+    parsimony
+  }
+
+  pub(crate) fn parsimony_changes(&self, child: GraphNodeKey) -> &[Change] {
+    self
+      .parents
+      .get(child)
+      .and_then(|&(_, edge)| self.parsimony.get_or_init(|| self.collect_parsimony()).get(edge))
+      .map_or(&[], Vec::as_slice)
+  }
+
+  pub(crate) fn likelihood_child_state(&self, edge: GraphEdgeKey, pos: usize, parent_state: AsciiChar) -> AsciiChar {
+    self
+      .changes
+      .get(edge)
+      .and_then(|changes| {
+        changes
+          .binary_search_by_key(&pos, |&(at, _, _)| at)
+          .ok()
+          .map(|found| changes[found].2)
+      })
+      .unwrap_or(parent_state)
+  }
+
+  pub(crate) fn likelihood_parent_state(&self, edge: GraphEdgeKey, pos: usize, child_state: AsciiChar) -> AsciiChar {
+    self
+      .changes
+      .get(edge)
+      .and_then(|changes| {
+        changes
+          .binary_search_by_key(&pos, |&(at, _, _)| at)
+          .ok()
+          .map(|found| changes[found].1)
+      })
+      .unwrap_or(child_state)
   }
 
   pub(crate) fn node(&self, key: GraphNodeKey) -> PathSeq<'_, 'a> {
@@ -178,49 +423,20 @@ impl<'a> PathStates<'a> {
     }
   }
 
-  /// The positions where the sequence that an insertion on the edge into `child` gains differs from the states of the
-  /// parent read through deletions, as `(position, parent state, child state)`: a gap where no ancestor has a state, or
-  /// the state that a deletion above removed. Read with one walk over the range of each insertion.
-  pub(crate) fn insertion_changes(&self, child: GraphNodeKey) -> Vec<(usize, AsciiChar, AsciiChar)> {
-    let Some(&(parent, edge)) = self.parents.get(child) else {
-      return vec![];
-    };
-    let mut changes = vec![];
-    for indel in self.partition.obs_edges[&edge]
-      .indels
-      .iter()
-      .filter(|indel| !indel.is_deletion())
-    {
-      self
-        .node(parent)
-        .for_each_ancestral_state(&[indel.range], &mut |pos, upper| {
-          let lower = indel.seq[pos - indel.range.0];
-          if upper != lower {
-            changes.push((pos, upper, lower));
-          }
-        });
-    }
-    changes.sort_by_key(|&(pos, _, _)| pos);
-    changes
+  pub(crate) fn insertion_changes(&self, child: GraphNodeKey) -> &[Change] {
+    self
+      .parents
+      .get(child)
+      .and_then(|&(_, edge)| self.gained.get(edge))
+      .map_or(&[], Vec::as_slice)
   }
 
-  /// The positions where the states of `child` and of its parent differ, read through deletions, as `(position, parent
-  /// state, child state)`: the substitutions of the edge and the sequence an insertion on it gains.
-  pub(crate) fn edge_changes(&self, child: GraphNodeKey) -> Vec<(usize, AsciiChar, AsciiChar)> {
-    let Some(&(_, edge)) = self.parents.get(child) else {
-      return vec![];
-    };
-    let insertions = self.insertion_changes(child);
-    let subs = self
-      .subs(edge)
-      .iter()
-      .filter(|sub| insertions.binary_search_by_key(&sub.pos(), |&(pos, _, _)| pos).is_err())
-      .map(|sub| (sub.pos(), sub.reff(), sub.qry()))
-      .collect::<Vec<_>>();
-    let mut changes = insertions;
-    changes.extend(subs);
-    changes.sort_by_key(|&(pos, _, _)| pos);
-    changes
+  pub(crate) fn edge_changes(&self, child: GraphNodeKey) -> &[Change] {
+    self
+      .parents
+      .get(child)
+      .and_then(|&(_, edge)| self.changes.get(edge))
+      .map_or(&[], Vec::as_slice)
   }
 
   fn edge_event(&self, edge: GraphEdgeKey, pos: usize) -> Option<EdgeEvent<'_>> {
@@ -237,6 +453,7 @@ impl<'a> PathStates<'a> {
   }
 
   fn overrides(&self, mut key: GraphNodeKey, ranges: &[(usize, usize)], reading: Reading) -> Overrides<'_> {
+    let origin = key;
     let alphabet = &self.partition.alphabet;
     let disjoint = ranges.iter().all(|(start, end)| start < end) && ranges.is_sorted_by(|a, b| a.1 <= b.0);
     let mut remaining = if disjoint {
@@ -254,6 +471,23 @@ impl<'a> PathStates<'a> {
         };
       }
       if self.root_counts.contains_key(key) {
+        if reading == Reading::Ancestral
+          && let Some(entries) = self.readable.get(origin)
+        {
+          let mut hits = vec![];
+          let mut next = 0;
+          for &(start, end) in &remaining {
+            next += entries[next..].partition_point(|&((_, entry_end), _)| entry_end <= start);
+            for &((entry_start, entry_end), source) in entries[next..].iter().take_while(|&&((s, _), _)| s < end) {
+              let piece = (entry_start.max(start), entry_end.min(end));
+              hits.push(piece);
+              parts.push((piece, Part::Slice(self.source_slice(source, piece))));
+            }
+          }
+          if !hits.is_empty() {
+            remaining = range_difference(&remaining, &hits);
+          }
+        }
         return Overrides {
           base: Some(key),
           remaining,
@@ -292,7 +526,7 @@ impl<'a> PathStates<'a> {
       }
       for indel in self.partition.obs_edges[&edge].indels.iter().rev() {
         claim(&mut remaining, &mut parts, indel.range, |(start, end)| {
-          if indel.is_deletion() && reading != Reading::Ancestral {
+          if indel.is_deletion() && matches!(reading, Reading::States | Reading::Reference) {
             Part::Fill(alphabet.gap())
           } else {
             Part::Slice(&indel.seq[start - indel.range.0..end - indel.range.0])
@@ -316,6 +550,32 @@ impl<'a> PathStates<'a> {
       }
       key = parent;
     }
+  }
+}
+
+pub(crate) struct ReferenceSeq<'s, 'a>(pub(crate) PathSeq<'s, 'a>);
+
+impl NodeSeq for ReferenceSeq<'_, '_> {
+  fn count_states(
+    &self,
+    alphabet: &Alphabet,
+    ranges: &[(usize, usize)],
+    listed: &[usize],
+  ) -> SmallVec<[usize; INLINE_STATES]> {
+    self.count_reference_states(alphabet, ranges, listed)
+  }
+
+  fn count_reference_states(
+    &self,
+    alphabet: &Alphabet,
+    ranges: &[(usize, usize)],
+    listed: &[usize],
+  ) -> SmallVec<[usize; INLINE_STATES]> {
+    self.0.count_ancestral_states(alphabet, ranges, listed)
+  }
+
+  fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
+    self.0.for_each_ancestral_state(ranges, visit);
   }
 }
 
@@ -369,10 +629,19 @@ impl PathSeq<'_, '_> {
     let mut gaps = vec![];
     // The sequence of an indel is a stretch of states; only a filled stretch can lack one.
     for ((start, end), part) in parts {
-      if let Part::Fill(state) = part
-        && !alphabet.is_canonical(state)
-      {
-        gaps.push((start, end));
+      match part {
+        Part::Fill(state) => {
+          if !alphabet.is_canonical(state) {
+            gaps.push((start, end));
+          }
+        },
+        Part::Slice(states) => {
+          gaps.extend(
+            (start..end)
+              .filter(|&pos| !alphabet.is_canonical(states[pos - start]))
+              .map(|pos| (pos, pos + 1)),
+          );
+        },
       }
     }
     match base {

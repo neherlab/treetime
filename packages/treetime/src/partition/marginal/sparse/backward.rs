@@ -7,7 +7,7 @@ use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, S
 use crate::partition::marginal::sparse::message::{Operand, ProfileSpace, combine_messages, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::PathStates;
-use crate::partition::marginal::sparse::vertex::{FactorSide, Vertex, VertexFactor, vertex_product};
+use crate::partition::marginal::sparse::vertex::{FactorSide, ReadThrough, Vertex, VertexFactor, vertex_product};
 use crate::partition::storage::sparse::{
   SharedProfiles, SharedTables, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
   SparseSeqDistribution,
@@ -109,12 +109,14 @@ impl SparseBackwardPass<'_> {
           )
         })
         .collect_vec();
+      let read_through = ReadThrough::new(partition, self.states, key, obs, &no_data)?;
       let vertex = Vertex {
         partition,
         states: self.states,
         key,
-        obs,
+        obs: read_through.obs(obs),
         no_data: &no_data,
+        read_through: read_through.ranges(),
       };
       let is_root = inheritance.parent(self.schedule, key).is_none();
       let msg = vertex_product(

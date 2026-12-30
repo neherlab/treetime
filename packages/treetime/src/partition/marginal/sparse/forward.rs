@@ -10,9 +10,11 @@ use crate::partition::marginal::sparse::message::{
   Operand, ProfileSpace, combine_messages, group_specs, normalize_1d_inplace, propagate_raw,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
+use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates, ReferenceSeq};
 use crate::partition::marginal::sparse::reconstruct::shared_map_changes;
-use crate::partition::marginal::sparse::vertex::{FactorSide, OutputLayout, Vertex, VertexFactor, vertex_product};
+use crate::partition::marginal::sparse::vertex::{
+  FactorSide, OutputLayout, ReadThrough, Vertex, VertexFactor, vertex_product,
+};
 use crate::partition::storage::sparse::{
   MissingRows, SharedTables, SiteProfile, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseNodeObs,
   SparseNodeState, SparseSeqDistribution,
@@ -109,9 +111,10 @@ impl SparseForwardPass<'_> {
   ) -> Result<(SparseForwardOutput, ForwardMessage), Report> {
     self.cancel.check()?;
     let partition = self.partition;
+    let read_through = ReadThrough::new(partition, self.states, key, &partition.obs_nodes[&key], &node.no_data)?;
     let (edge, from_parent) = match (backward, parent) {
       (Some(backward), Some((parent_key, edge_key, parent))) => {
-        let (edge, from_parent) = self.edge(key, parent_key, edge_key, &mut node, backward, parent)?;
+        let (edge, from_parent) = self.edge(key, parent_key, edge_key, &mut node, backward, parent, &read_through)?;
         (Some(edge), Some((edge_key, from_parent)))
       },
       (None, None) => {
@@ -133,7 +136,7 @@ impl SparseForwardPass<'_> {
       (None, Siblings::default(), Inherited::default())
     } else {
       let inherited = self.inherited_rows(key, &node, from_parent.as_ref().map(|(_, message)| message))?;
-      let siblings = self.siblings(key, &node, &children, from_parent.as_ref())?;
+      let siblings = self.siblings(key, &node, &read_through, &children, from_parent.as_ref())?;
       (from_parent, siblings, inherited)
     };
     let output = Arc::new((node, edge.into_iter().collect()));
@@ -142,6 +145,7 @@ impl SparseForwardPass<'_> {
       from_parent,
       siblings,
       inherited,
+      read_through,
     };
     Ok((output, message))
   }
@@ -161,6 +165,7 @@ impl SparseForwardPass<'_> {
     &self,
     key: GraphNodeKey,
     node: &SparseNodeState,
+    read_through: &ReadThrough,
     children: &[(GraphNodeKey, GraphEdgeKey)],
     from_parent: Option<&(GraphEdgeKey, SparseSeqDistribution)>,
   ) -> Result<Siblings, Report> {
@@ -187,7 +192,7 @@ impl SparseForwardPass<'_> {
       factors.extend(propagated.iter().map(|entry| child_factor(entry, self.backward)));
       // In log space, no state underflows, so that dividing out any one child is exact.
       Some(vertex_product(
-        &self.vertex(key, node),
+        &self.vertex(key, node, read_through),
         &factors,
         None,
         None,
@@ -201,13 +206,14 @@ impl SparseForwardPass<'_> {
     })
   }
 
-  fn vertex<'v>(&'v self, key: GraphNodeKey, node: &'v SparseNodeState) -> Vertex<'v> {
+  fn vertex<'v>(&'v self, key: GraphNodeKey, node: &'v SparseNodeState, read_through: &'v ReadThrough) -> Vertex<'v> {
     Vertex {
       partition: self.partition,
       states: self.states,
       key,
-      obs: &self.partition.obs_nodes[&key],
+      obs: read_through.obs(&self.partition.obs_nodes[&key]),
       no_data: &node.no_data,
+      read_through: read_through.ranges(),
     }
   }
 
@@ -260,6 +266,7 @@ impl SparseForwardPass<'_> {
     &self,
     parent_key: GraphNodeKey,
     edge_key: GraphEdgeKey,
+    edge_child: GraphNodeKey,
     message: &ForwardMessage,
   ) -> Result<SparseSeqDistribution, Report> {
     let parent = &message.output.0;
@@ -273,21 +280,21 @@ impl SparseForwardPass<'_> {
       no_data: &left_out.child_no_data,
     };
     let mut msg = vertex_product(
-      &self.vertex(parent_key, parent),
+      &self.vertex(parent_key, parent, &message.read_through),
       &factors,
       Some(layout),
       None,
       ProfileSpace::Probability,
     )?;
+    self.list_child_sites(&mut msg, parent_key, edge_key, edge_child)?;
     // Where the parent has no state, a row stands for the state of the child.
     msg.variable.relabel(|pos, state| {
       if range_contains(&obs.ranges.non_char, pos) {
-        self.states.child_state(edge_key, pos, state)
+        self.states.likelihood_child_state(edge_key, pos, state)
       } else {
         state
       }
     });
-    self.list_child_sites(&mut msg, parent_key, edge_key)?;
     let Inherited { rows, log_lh } = &message.inherited;
     if rows.variable.len() > 0 || !rows.ranged.tables().is_empty() {
       msg.variable.merge(&rows.variable);
@@ -314,6 +321,7 @@ impl SparseForwardPass<'_> {
     msg: &mut SparseSeqDistribution,
     parent_key: GraphNodeKey,
     edge_key: GraphEdgeKey,
+    edge_child: GraphNodeKey,
   ) -> Result<(), Report> {
     let backward = &self.backward[&edge_key];
     let points = backward
@@ -321,7 +329,14 @@ impl SparseForwardPass<'_> {
       .variable
       .keys()
       .copied()
-      .chain(self.partition.obs_edges[&edge_key].fitch_subs().iter().map(Sub::pos))
+      .chain(
+        self
+          .states
+          .edge_changes(edge_child)
+          .iter()
+          .filter(|&&(_, upper, _)| self.partition.alphabet.is_canonical(upper))
+          .map(|&(pos, _, _)| pos),
+      )
       .filter(|&pos| !msg.variable.contains_key(pos) && !range_contains(&backward.child_no_data, pos))
       .sorted_unstable()
       .dedup()
@@ -332,16 +347,19 @@ impl SparseForwardPass<'_> {
     }
     let mut listed = VarPosMap::with_capacity(points.len());
     let mut missing = None;
-    self.states.node(parent_key).for_each_state(&points, &mut |pos, state| {
-      let profiles = match msg.shared.ranged.index_at(pos) {
-        Some(table) => msg.shared.ranged.profiles_mut(table),
-        None => &mut msg.shared.default,
-      };
-      match profiles.take_one(state) {
-        Some(dis) => listed.insert(pos, state, &dis),
-        None => missing = missing.or(Some((pos, state))),
-      }
-    });
+    self
+      .states
+      .node(parent_key)
+      .for_each_ancestral_state(&points, &mut |pos, state| {
+        let profiles = match msg.shared.ranged.index_at(pos) {
+          Some(table) => msg.shared.ranged.profiles_mut(table),
+          None => &mut msg.shared.default,
+        };
+        match profiles.take_one(state) {
+          Some(dis) => listed.insert(pos, state, &dis),
+          None => missing = missing.or(Some((pos, state))),
+        }
+      });
     if let Some((pos, state)) = missing {
       return Err(make_internal_report!(
         "Position {pos} of state {state} has no shared row left in the message towards the child"
@@ -351,6 +369,7 @@ impl SparseForwardPass<'_> {
     Ok(())
   }
 
+  #[expect(clippy::too_many_arguments, reason = "the inputs of one edge of the forward pass")]
   fn edge(
     &self,
     key: GraphNodeKey,
@@ -359,6 +378,7 @@ impl SparseForwardPass<'_> {
     node: &mut SparseNodeState,
     backward: &SparseEdgeBackward,
     parent_message: &ForwardMessage,
+    read_through: &ReadThrough,
   ) -> Result<(SparseEdgeForwardOut, SparseSeqDistribution), Report> {
     let parent = &parent_message.output.0;
     let partition = self.partition;
@@ -373,23 +393,25 @@ impl SparseForwardPass<'_> {
       edge: edge_key,
       child_obs: obs,
     };
-    let msg_to_child = self.msg_to_child(parent_key, edge_key, parent_message)?;
+    let msg_to_child = self.msg_to_child(parent_key, edge_key, key, parent_message)?;
 
-    let n_events =
-      3 * edge_obs.fitch_subs().len() + 2 * (msg_to_child.variable.len() + backward.msg_to_parent.variable.len());
+    let changes = self.states.edge_changes(key);
+    let n_events = 3 * changes.len() + 2 * (msg_to_child.variable.len() + backward.msg_to_parent.variable.len());
     let mut events = CandidateSiteEvents::with_capacity(2, n_events);
-    for mutation in edge_obs.fitch_subs() {
-      let current_state = mutation.qry();
-      events.insert(mutation.pos(), SiteSlot::State, current_state);
-      events.or_insert(mutation.pos(), SiteSlot::Reference(0), mutation.reff());
-      events.or_insert(mutation.pos(), SiteSlot::Reference(1), current_state);
+    for &(pos, upper, lower) in changes {
+      if !alphabet.is_canonical(upper) || !alphabet.is_canonical(lower) {
+        continue;
+      }
+      events.insert(pos, SiteSlot::State, lower);
+      events.or_insert(pos, SiteSlot::Reference(0), upper);
+      events.or_insert(pos, SiteSlot::Reference(1), lower);
     }
     for (pos, profile) in &msg_to_child.variable {
       if !range_contains(&backward.child_no_data, *pos) {
         let state = if range_contains(&parent_obs.ranges.non_char, *pos) {
           profile.state
         } else {
-          self.states.child_state(edge_key, *pos, profile.state)
+          self.states.likelihood_child_state(edge_key, *pos, profile.state)
         };
         events.or_insert(*pos, SiteSlot::State, state);
         events.or_insert(*pos, SiteSlot::Reference(0), profile.state);
@@ -400,12 +422,30 @@ impl SparseForwardPass<'_> {
       events.or_insert(
         *pos,
         SiteSlot::Reference(0),
-        self.states.parent_state(edge_key, *pos, profile.state),
+        self.states.likelihood_parent_state(edge_key, *pos, profile.state),
       );
       events.or_insert(*pos, SiteSlot::Reference(1), profile.state);
     }
+    let likelihood_obs = read_through.obs(obs);
     let mut sites = events.finish();
-    sites.relabel(|pos, state| own_state(alphabet, obs, pos, state));
+    sites.relabel(|pos, state| own_state(alphabet, likelihood_obs, pos, state));
+    let points = sites
+      .iter()
+      .filter(|&(pos, _, _)| range_contains(read_through.ranges(), pos))
+      .map(|(pos, _, _)| (pos, pos + 1))
+      .collect_vec();
+    if !points.is_empty() {
+      let mut read = Vec::with_capacity(points.len());
+      self
+        .states
+        .node(key)
+        .for_each_ancestral_state(&points, &mut |pos, state| read.push((pos, state)));
+      let mut read = read.into_iter().peekable();
+      sites.relabel(|pos, state| {
+        while read.next_if(|&(at, _)| at < pos).is_some() {}
+        read.next_if(|&(at, _)| at == pos).map_or(state, |(_, found)| found)
+      });
+    }
     let own = self.states.node(key);
 
     let branch_length = fix_branch_length(partition.total_length, self.branch_lengths[&edge_key]);
@@ -416,12 +456,12 @@ impl SparseForwardPass<'_> {
     let operands = messages.map(Operand::multiply);
     let specs = group_specs(&layers, &[&[], &[]], Some(1), &backward.child_no_data);
     node.profile = combine_messages(
-      &obs.composition,
+      &likelihood_obs.composition,
       &operands,
       &sites,
       alphabet,
       Some(gtr.pi()),
-      &own,
+      &ReferenceSeq(self.states.node(key)),
       specs,
       partition.fold,
       ProfileSpace::Probability,
@@ -479,6 +519,7 @@ struct ForwardMessage {
   from_parent: Option<(GraphEdgeKey, SparseSeqDistribution)>,
   siblings: Siblings,
   inherited: Inherited,
+  read_through: ReadThrough,
 }
 
 /// The number of children from which the messages towards the children divide one child out of the product of all

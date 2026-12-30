@@ -7,7 +7,6 @@
 //! message of `s` keeps the states of `s` as its reference, translated by the key: the positions where the states of
 //! `s` and `a` differ.
 
-use crate::alphabet::alphabet::Alphabet;
 use crate::gtr::expanding_bracket::{SearchRange, minimize_with_expanding_bracket};
 use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
@@ -16,16 +15,14 @@ use crate::partition::marginal::sparse::forward::DIVISION_FROM;
 use crate::partition::marginal::sparse::message::{ProfileSpace, propagate_raw, walk_phase};
 use crate::partition::marginal::sparse::message::{SiteRow, SiteRows};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::marginal::sparse::path_states::NodeSeq;
-use crate::partition::marginal::sparse::path_states::PathSeq;
 use crate::partition::marginal::sparse::path_states::PathStates;
+use crate::partition::marginal::sparse::path_states::ReferenceSeq;
 use crate::partition::marginal::sparse::vertex::{
   FactorSide, Vertex, VertexFactor, vertex_product_with_sequence, vertex_site_rows,
 };
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::optimize::sparse::{GroupedSiteContributions, PartitionContribution};
 use crate::partition::storage::observation_ranges::ObservationRanges;
-use crate::partition::storage::sparse::INLINE_STATES;
 use crate::partition::storage::sparse::{
   FitchSeqDistribution, SharedProfiles, SharedTable, SparseNodeObs, SparseSeqDistribution,
 };
@@ -33,7 +30,6 @@ use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use ndarray::{Array1, Array2, aview1};
-use smallvec::SmallVec;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use treetime_graph::edge::GraphEdgeKey;
@@ -134,6 +130,7 @@ fn product(
     key: frame.key,
     obs: &frame.obs,
     no_data: &[],
+    read_through: &[],
   };
   vertex_product_with_sequence(
     &vertex,
@@ -170,36 +167,6 @@ pub(crate) fn vertex_log_lh(frame: &Frame<'_>, arms: &[Arm<'_>]) -> Result<LogLh
 #[cfg(test)]
 pub(crate) fn outgoing(frame: &Frame<'_>, arms: &[Arm<'_>]) -> Result<SparseSeqDistribution, Report> {
   product_of_arms(frame, arms, None)
-}
-
-/// The states of a node as a vertex of a placement reads them: where the node has no state of its own but the
-/// product covers the position, the state it inherits stands for it, read through deletions, so that the counts of the
-/// product and the composition of the vertex agree, and a deleted range counts by the states that index the rows of the
-/// messages there.
-struct ReferenceSeq<'s, 'a>(PathSeq<'s, 'a>);
-
-impl NodeSeq for ReferenceSeq<'_, '_> {
-  fn count_states(
-    &self,
-    alphabet: &Alphabet,
-    ranges: &[(usize, usize)],
-    listed: &[usize],
-  ) -> SmallVec<[usize; INLINE_STATES]> {
-    self.count_reference_states(alphabet, ranges, listed)
-  }
-
-  fn count_reference_states(
-    &self,
-    alphabet: &Alphabet,
-    ranges: &[(usize, usize)],
-    listed: &[usize],
-  ) -> SmallVec<[usize; INLINE_STATES]> {
-    self.0.count_ancestral_states(alphabet, ranges, listed)
-  }
-
-  fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
-    self.0.for_each_ancestral_state(ranges, visit);
-  }
 }
 
 /// The observation of a vertex that collects the messages of the whole tree: it has a state at every position where
@@ -291,15 +258,23 @@ pub(crate) fn cross_key(
 pub(crate) fn up_changes(states: &PathStates<'_>, child: GraphNodeKey) -> Vec<(usize, AsciiChar, AsciiChar)> {
   states
     .edge_changes(child)
-    .into_iter()
-    .map(|(pos, parent, child)| (pos, child, parent))
+    .iter()
+    .map(|&(pos, parent, child)| (pos, child, parent))
     .collect()
 }
 
 /// The changes of the states when crossing the edge into `child` from the parent to the child, as `fn cross_key()`
 /// takes them.
 pub(crate) fn down_changes(states: &PathStates<'_>, child: GraphNodeKey) -> Vec<(usize, AsciiChar, AsciiChar)> {
-  states.edge_changes(child)
+  states.edge_changes(child).to_vec()
+}
+
+fn up_parsimony_changes(states: &PathStates<'_>, child: GraphNodeKey) -> Vec<(usize, AsciiChar, AsciiChar)> {
+  states
+    .parsimony_changes(child)
+    .iter()
+    .map(|&(pos, parent, child)| (pos, child, parent))
+    .collect()
 }
 
 /// A walk over the places a pruned subtree can be attached at, scoring each from the messages of the fitted tree.
@@ -422,32 +397,6 @@ impl ParsimonySplit {
   }
 }
 
-/// The parsimony cost of attaching the subtree on an edge: the positions where it differs from both ends of the edge,
-/// each of which costs one substitution wherever the attachment splits the edge. The keys of the two ends list the
-/// positions where the subtree differs from that end, so the cost is the positions both of them list. Positions the
-/// subtree has no data at cost nothing.
-fn attachment_cost(
-  near: &[(usize, AsciiChar, AsciiChar)],
-  far: &[(usize, AsciiChar, AsciiChar)],
-  no_data: &[(usize, usize)],
-) -> usize {
-  let (mut i, mut j, mut cost) = (0, 0, 0);
-  while i < near.len() && j < far.len() {
-    match near[i].0.cmp(&far[j].0) {
-      Ordering::Less => i += 1,
-      Ordering::Greater => j += 1,
-      Ordering::Equal => {
-        if !range_contains(no_data, near[i].0) {
-          cost += 1;
-        }
-        i += 1;
-        j += 1;
-      },
-    }
-  }
-  cost
-}
-
 /// The rows at the vertex of the frame of the product of the factors, unpropagated.
 fn rows_at(frame: &Frame<'_>, factors: &[VertexFactor<'_>]) -> Result<SiteRows, Report> {
   let vertex = Vertex {
@@ -456,6 +405,7 @@ fn rows_at(frame: &Frame<'_>, factors: &[VertexFactor<'_>]) -> Result<SiteRows, 
     key: frame.key,
     obs: &frame.obs,
     no_data: &[],
+    read_through: &[],
   };
   vertex_site_rows(&vertex, &ReferenceSeq(frame.states.node(frame.key)), factors)
 }
@@ -1099,7 +1049,7 @@ impl<'a> Placements<'a> {
   pub(crate) fn scores_dividing_from(&self, radius: usize, division_from: usize) -> Result<Vec<Placement>, Report> {
     let costs = self.costs(radius)?;
     let at = self.starting_lengths(&costs);
-    self.scored(radius, &Candidates::All, division_from, &at)
+    self.scored(radius, &Candidates::All, division_from, &at, &costs)
   }
 
   /// The places whose summed parsimony cost is within `slack` of the cheapest move, as `fn scores()` scores them.
@@ -1110,7 +1060,7 @@ impl<'a> Placements<'a> {
       return Ok(vec![]);
     };
     let at = self.starting_lengths(&costs);
-    self.scored(radius, &candidates, DIVISION_FROM, &at)
+    self.scored(radius, &candidates, DIVISION_FROM, &at, &costs)
   }
 
   /// The places within the slack, of which the best `shortlist` by their score are scored again with their three
@@ -1136,7 +1086,7 @@ impl<'a> Placements<'a> {
       return Ok(vec![]);
     };
     let at = self.starting_lengths(&costs);
-    let mut places = self.scored(radius, &candidates, DIVISION_FROM, &at)?;
+    let mut places = self.scored(radius, &candidates, DIVISION_FROM, &at, &costs)?;
     places.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
     let graph = self.walks[0].graph;
     // The node a place attaches at when its parsimony split puts no change on one arm.
@@ -1310,7 +1260,7 @@ impl<'a> Placements<'a> {
         .map(|(&target, place)| (target, place.lengths))
         .collect();
       let candidates = reaching(&costs, fitted_at.keys().copied().collect());
-      let mut rescored = self.scored(radius, &candidates, DIVISION_FROM, &lengths)?;
+      let mut rescored = self.scored(radius, &candidates, DIVISION_FROM, &lengths, &costs)?;
       rescored.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
       return Ok(rescored);
     }
@@ -1468,6 +1418,7 @@ impl<'a> Placements<'a> {
     candidates: &Candidates,
     division_from: usize,
     at: &BTreeMap<GraphEdgeKey, Lengths>,
+    costs: &[PlaceCost],
   ) -> Result<Vec<Placement>, Report> {
     let mut summed: Option<Vec<Placement>> = None;
     for walk in &self.walks {
@@ -1492,12 +1443,19 @@ impl<'a> Placements<'a> {
               ));
             }
             total.log_lh += place.log_lh;
-            total.cost += place.cost;
           }
         },
       }
     }
-    Ok(summed.unwrap_or_default())
+    let costs = costs
+      .iter()
+      .map(|place| (place.edge, place.cost))
+      .collect::<BTreeMap<_, _>>();
+    let mut summed = summed.unwrap_or_default();
+    for place in &mut summed {
+      place.cost = costs.get(&place.target).copied().unwrap_or_default();
+    }
+    Ok(summed)
   }
 }
 
@@ -1598,7 +1556,7 @@ impl Walk<'_> {
   /// crossed to reach its edge. It reads the keys only.
   fn costs(&self, radius: usize) -> Result<Vec<PlaceCost>, Report> {
     let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
-    let key = cross_key(&[], up_changes(self.states, subtree));
+    let key = cross_key(&[], up_parsimony_changes(self.states, subtree));
     let mut costs = vec![];
     self.walk_costs(parent, None, &key, None, radius, &mut costs)?;
     Ok(costs)
@@ -1620,7 +1578,10 @@ impl Walk<'_> {
       if Some(target) == came_from || target.edge() == self.pruned {
         continue;
       }
-      let crossed = self.crossed(node, target);
+      let crossed = match target {
+        Step::Up(_) => up_parsimony_changes(self.states, node),
+        Step::Down(child, _) => self.states.parsimony_changes(child).to_vec(),
+      };
       let n_changes = crossed.len();
       let next_key = cross_key(key, crossed);
       let split = ParsimonySplit::new(key, &next_key, n_changes, &self.backward[&self.pruned].child_no_data);
@@ -1805,7 +1766,7 @@ impl Walk<'_> {
             log_lh: walk_phase("attachment", node.as_usize(), || {
               self.attachment_log_lh(&frame, &outside, target, key, context, (near, far, lengths.pendant))
             })?,
-            cost: attachment_cost(key, &next_key, &self.backward[&self.pruned].child_no_data),
+            cost: 0,
           })
         });
       }

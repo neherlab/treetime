@@ -4,8 +4,9 @@ use crate::partition::marginal::sparse::message::{
   GroupSpec, Operand, Operation, ProfileSpace, SiteRows, combine_messages, group_specs, site_rows,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
-use crate::partition::storage::sparse::{RangedTables, SparseNodeObs, SparseSeqDistribution};
+use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates, ReferenceSeq};
+use crate::partition::storage::observation_ranges::ObservationRanges;
+use crate::partition::storage::sparse::{FitchSeqDistribution, RangedTables, SparseNodeObs, SparseSeqDistribution};
 use eyre::Report;
 use itertools::Itertools;
 use ndarray::Array1;
@@ -24,6 +25,58 @@ pub(crate) struct Vertex<'a> {
   pub(crate) key: GraphNodeKey,
   pub(crate) obs: &'a SparseNodeObs,
   pub(crate) no_data: &'a [(usize, usize)],
+  pub(crate) read_through: &'a [(usize, usize)],
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ReadThrough {
+  adjusted: Option<SparseNodeObs>,
+  ranges: Vec<(usize, usize)>,
+}
+
+impl ReadThrough {
+  pub(crate) fn new(
+    partition: &PartitionMarginalSparse,
+    states: &PathStates<'_>,
+    key: GraphNodeKey,
+    obs: &SparseNodeObs,
+    no_data: &[(usize, usize)],
+  ) -> Result<Self, Report> {
+    let gapped = range_difference(&obs.ranges.non_char, no_data);
+    if gapped.is_empty() {
+      return Ok(Self::default());
+    }
+    let node = states.node(key);
+    let ranges = range_difference(&gapped, &node.ancestral_gaps(&gapped));
+    if ranges.is_empty() {
+      return Ok(Self::default());
+    }
+    let alphabet = &partition.alphabet;
+    let mut composition = obs.composition.clone();
+    for (state, count) in alphabet
+      .canonical()
+      .zip(node.count_ancestral_states(alphabet, &ranges, &[]))
+    {
+      composition.adjust_count(state, isize::try_from(count)?);
+    }
+    let adjusted = SparseNodeObs {
+      ranges: ObservationRanges::new(obs.ranges.unknown.clone(), range_difference(&obs.ranges.gaps, &ranges)),
+      composition,
+      fitch: FitchSeqDistribution::default(),
+    };
+    Ok(Self {
+      adjusted: Some(adjusted),
+      ranges,
+    })
+  }
+
+  pub(crate) fn obs<'o>(&'o self, own: &'o SparseNodeObs) -> &'o SparseNodeObs {
+    self.adjusted.as_ref().unwrap_or(own)
+  }
+
+  pub(crate) fn ranges(&self) -> &[(usize, usize)] {
+    &self.ranges
+  }
 }
 
 /// A message arriving at a vertex as an operand of the product, and where its rows are indexed.
@@ -117,7 +170,7 @@ pub(crate) fn vertex_product(
   gtr_weight: Option<&Array1<f64>>,
   output: ProfileSpace,
 ) -> Result<SparseSeqDistribution, Report> {
-  let sequence = vertex.states.node(vertex.key);
+  let sequence = ReferenceSeq(vertex.states.node(vertex.key));
   vertex_product_inner(
     vertex,
     &sequence,
@@ -219,6 +272,7 @@ fn candidate_sites(
     key,
     obs,
     no_data,
+    read_through,
   } = *vertex;
   let alphabet = &partition.alphabet;
   let n_events: usize = factors
@@ -247,7 +301,11 @@ fn candidate_sites(
           events.insert(mutation.pos(), SiteSlot::Reference(index), mutation.qry());
         }
         for (pos, profile) in &factor.message().variable {
-          events.or_insert(*pos, SiteSlot::State, states.parent_state(edge, *pos, profile.state));
+          events.or_insert(
+            *pos,
+            SiteSlot::State,
+            states.likelihood_parent_state(edge, *pos, profile.state),
+          );
         }
       },
       FactorSide::Parent { edge } => {
@@ -264,7 +322,7 @@ fn candidate_sites(
           let state = if range_contains(&obs.ranges.non_char, *pos) {
             profile.state
           } else {
-            let child_state = states.child_state(edge, *pos, profile.state);
+            let child_state = states.likelihood_child_state(edge, *pos, profile.state);
             if alphabet.is_canonical(child_state) {
               child_state
             } else {
@@ -309,7 +367,7 @@ fn candidate_sites(
       },
     }
   }
-  if labels == SiteLabels::FromSequence {
+  {
     // Read through deletions, an insertion where the upper end has a state is a substitution, which the edges list as
     // explicit sites.
     for (index, factor) in factors.iter().enumerate() {
@@ -318,7 +376,7 @@ fn candidate_sites(
         FactorSide::Parent { .. } => (key, false),
         FactorSide::Vertex | FactorSide::Remote { .. } => continue,
       };
-      for (pos, upper, lower) in states.insertion_changes(child) {
+      for &(pos, upper, lower) in states.insertion_changes(child) {
         if !alphabet.is_canonical(upper) || range_contains(no_data, pos) {
           continue;
         }
@@ -334,25 +392,31 @@ fn candidate_sites(
   }
   let mut sites = events.finish();
   sites.relabel(|pos, state| own_state(alphabet, obs, pos, state));
-  if labels == SiteLabels::FromSequence {
-    // Every candidate site where the vertex has a state takes it from the sequence, in one walk over the sites. The
-    // states that the factors give are those of rows, which at a node gapped in the passes is only the most likely
-    // state, and an indel gives none where a placement reads the vertex through a deletion.
-    let points = sites
+  let relabeled = match labels {
+    SiteLabels::FromSequence => sites
       .iter()
       .filter(|&(pos, _, _)| !range_contains(&obs.ranges.non_char, pos))
       .map(|(pos, _, _)| (pos, pos + 1))
-      .collect_vec();
-    if !points.is_empty() {
-      let mut states = Vec::with_capacity(points.len());
-      sequence.for_each_state(&points, &mut |pos, state| states.push((pos, state)));
-      // Both the sites and the states are ordered by position, so one pass merges them.
-      let mut states = states.into_iter().peekable();
-      sites.relabel(|pos, state| {
-        while states.next_if(|&(at, _)| at < pos).is_some() {}
-        states.next_if(|&(at, _)| at == pos).map_or(state, |(_, found)| found)
-      });
-    }
+      .collect_vec(),
+    SiteLabels::FromFactors => sites
+      .iter()
+      .filter(|&(pos, _, _)| range_contains(read_through, pos))
+      .map(|(pos, _, _)| (pos, pos + 1))
+      .collect_vec(),
+  };
+  // Every candidate site where the vertex has a state takes it from the sequence, in one walk over the sites. The
+  // states that the factors give are those of rows, which at a node gapped in the passes is only the most likely
+  // state, and an indel gives none where a placement reads the vertex through a deletion.
+  let points = relabeled;
+  if !points.is_empty() {
+    let mut states = Vec::with_capacity(points.len());
+    sequence.for_each_state(&points, &mut |pos, state| states.push((pos, state)));
+    // Both the sites and the states are ordered by position, so one pass merges them.
+    let mut states = states.into_iter().peekable();
+    sites.relabel(|pos, state| {
+      while states.next_if(|&(at, _)| at < pos).is_some() {}
+      states.next_if(|&(at, _)| at == pos).map_or(state, |(_, found)| found)
+    });
   }
   sites.fill_missing_references(|index, pos, state| match factors[index].side {
     FactorSide::Child { child, edge, no_data } => {
@@ -363,7 +427,7 @@ fn candidate_sites(
           alphabet.unknown()
         }
       } else {
-        let child_state = states.child_state(edge, pos, state);
+        let child_state = states.likelihood_child_state(edge, pos, state);
         if alphabet.is_canonical(child_state) {
           child_state
         } else {
@@ -371,7 +435,7 @@ fn candidate_sites(
         }
       }
     },
-    FactorSide::Parent { edge } => states.parent_state(edge, pos, state),
+    FactorSide::Parent { edge } => states.likelihood_parent_state(edge, pos, state),
     FactorSide::Vertex => state,
     FactorSide::Remote { key, no_data, gaps } => {
       if range_contains(no_data, pos) {

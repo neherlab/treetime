@@ -11,6 +11,7 @@ mod test_placement;
 mod test_placement_dense;
 mod test_polytomy_underflow;
 mod test_prop_path_states;
+mod test_read_through;
 mod test_reroot;
 mod test_resolved_history;
 mod test_root_polytomy;
