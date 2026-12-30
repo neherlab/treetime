@@ -8,7 +8,7 @@ mod tests {
   use crate::partition::marginal::sparse::backward::leaf_message;
   use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
   use crate::partition::marginal::sparse::message::{
-    Operand, Operation, ProfileSpace, combine_messages, group_specs, without_merging_missing,
+    Operand, Operation, ProfileSpace, combine_messages, group_specs,
   };
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::storage::sparse::{SharedTable, SharedTables, SparseNodeObs, SparseSeqDistribution};
@@ -19,19 +19,18 @@ mod tests {
     run_sparse_marginal_with_fold, run_sparse_marginal_with_newick,
   };
   use eyre::Report;
-  use itertools::{Itertools, izip};
+  use itertools::Itertools;
   use ndarray::{ArrayView1, aview1};
   use proptest::prelude::{ProptestConfig, prop_assert_eq, proptest};
   use proptest::test_runner::RngSeed;
   use std::fmt::Write;
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::nwk_read;
-  use treetime_primitives::{AsciiChar, LogLh, Seq};
-  use treetime_utils::interval::range::range_contains;
+  use treetime_primitives::{LogLh, Seq};
   use treetime_utils::pretty_assert_abs_diff_eq;
 
   #[test]
-  fn test_leaf_fixed_counts_exclude_resolved_and_unresolved_ambiguities() -> Result<(), Report> {
+  fn test_leaf_fixed_profiles_list_resolved_and_unresolved_ambiguities() -> Result<(), Report> {
     let alphabet = &*NUC_ALPHABET;
     let raw = Seq::try_from_str("ARRG")?;
     let resolved = Seq::try_from_str("AAGG")?;
@@ -42,8 +41,8 @@ mod tests {
     let after = leaf_message(&obs, alphabet)?;
     for message in [before, after] {
       assert_eq!(2, message.variable.len());
-      assert_eq!(1, message.shared.default[raw[0]].count);
-      assert_eq!(1, message.shared.default[raw[3]].count);
+      assert!(message.shared.default.get(raw[0]).is_some());
+      assert!(message.shared.default.get(raw[3]).is_some());
     }
     Ok(())
   }
@@ -61,20 +60,24 @@ mod tests {
       ranges: [(6, 9)].into(),
       ..SharedTable::default()
     };
-    table.profiles.insert(state, 5, [0.2, 0.8].into_iter().collect());
+    table.profiles.insert(state, [0.2, 0.8].into_iter().collect());
     let mut default = SharedProfiles::default();
-    default.insert(state, 7, [0.6, 0.4].into_iter().collect());
+    default.insert(state, [0.6, 0.4].into_iter().collect());
     message.shared = SharedTables::new(default, [table]);
 
     let rows = MissingRows::restrict(&message, &[(1, 5), (6, 10)]);
     assert_eq!(&[1, 3, 7], rows.variable.keys().copied().collect_vec().as_slice());
-    let tables = rows.ranged.tables();
-    assert_eq!(2, tables.len());
-    assert_eq!(&[(6, 7), (8, 9)], &*tables[0].ranges);
-    assert_eq!(&[0.2, 0.8], tables[0].profiles[state].dis.as_slice());
-    assert_eq!(&[(2, 3), (4, 5), (9, 10)], &*tables[1].ranges);
-    assert_eq!(&[0.6, 0.4], tables[1].profiles[state].dis.as_slice());
-    assert!(tables.iter().all(|table| table.profiles[state].count == 0));
+    let profiles = rows.ranged.profiles();
+    assert_eq!(2, profiles.len());
+    let (table_idx, default_idx) = if rows.ranged.index_at(6) == Some(0) {
+      (0, 1)
+    } else {
+      (1, 0)
+    };
+    assert_eq!(vec![(6, 7), (8, 9)], rows.ranged.ranges_of(table_idx));
+    assert_eq!(&[0.2, 0.8], profiles[table_idx][state].dis.as_slice());
+    assert_eq!(vec![(2, 3), (4, 5), (9, 10)], rows.ranged.ranges_of(default_idx));
+    assert_eq!(&[0.6, 0.4], profiles[default_idx][state].dis.as_slice());
   }
 
   #[test]
@@ -84,17 +87,17 @@ mod tests {
       ranges: [(1, 3), (5, 8)].into(),
       ..SharedTable::default()
     };
-    group.profiles.insert(state, 5, [0.25, 0.75].into_iter().collect());
+    group.profiles.insert(state, [0.25, 0.75].into_iter().collect());
     let groups = SharedTables::new(crate::partition::storage::sparse::SharedProfiles::default(), [group]);
     let mapped = groups.map_dis(|p| p.iter().rev().copied().collect());
     assert!(std::sync::Arc::ptr_eq(
-      &groups.ranged.tables()[0].ranges,
-      &mapped.ranged.tables()[0].ranges
+      groups.ranged.spans_arc().expect("has spans"),
+      mapped.ranged.spans_arc().expect("has spans"),
     ));
     assert_eq!(None, mapped.ranged.index_at(4));
     assert_eq!(Some(0), mapped.ranged.index_at(6));
-    assert_eq!(&[0.25, 0.75], groups.ranged.tables()[0].profiles[state].dis.as_slice());
-    assert_eq!(&[0.75, 0.25], mapped.ranged.tables()[0].profiles[state].dis.as_slice());
+    assert_eq!(&[0.25, 0.75], groups.ranged.profile(0)[state].dis.as_slice());
+    assert_eq!(&[0.75, 0.25], mapped.ranged.profile(0)[state].dis.as_slice());
   }
 
   #[test]
@@ -109,10 +112,8 @@ mod tests {
     let default = [0.7, 0.1, 0.1, 0.1];
     let partial = [0.4, 0.2, 0.2, 0.2];
     for state in alphabet.canonical() {
-      message.shared.default.insert(state, 0, default.into_iter().collect());
-      group
-        .profiles
-        .insert(state, usize::from(state == sequence[0]), partial.into_iter().collect());
+      message.shared.default.insert(state, default.into_iter().collect());
+      group.profiles.insert(state, partial.into_iter().collect());
     }
     message.shared = SharedTables::new(message.shared.default.clone(), [group]);
     let mut events = CandidateSiteEvents::with_capacity(1, 2);
@@ -128,14 +129,13 @@ mod tests {
       alphabet,
       None,
       &sequence,
-      group_specs(&[&messages[0].shared.ranged], &[&[]], None, &[]),
+      group_specs(&[&messages[0].shared.ranged], &[&[]], &[]),
       FoldTolerance::default(),
       ProfileSpace::Probability,
     )?;
     assert!(result.variable.contains_key(0));
     assert!(!result.variable.contains_key(1));
-    assert_eq!(2, result.shared_at(1, sequence[1]).unwrap().count);
-    assert_eq!(0, result.shared.default[sequence[0]].count);
+    assert_eq!(Some(0), result.shared.ranged.index_at(1));
     Ok(())
   }
 
@@ -150,9 +150,8 @@ mod tests {
     let log_row = [0.0_f64, -751.0, -900.0, -900.0];
     let arm = [1.0, (-48.0_f64).exp(), 1.0, 1.0];
     for state in alphabet.canonical() {
-      let count = usize::from(state == sequence[0]);
-      full.shared.default.insert(state, count, log_row.into_iter().collect());
-      divisor.shared.default.insert(state, count, arm.into_iter().collect());
+      full.shared.default.insert(state, log_row.into_iter().collect());
+      divisor.shared.default.insert(state, arm.into_iter().collect());
     }
     assert_eq!(log_row[1].exp(), 0.0);
     assert_eq!(saturated_winner(&log_row, 0.0), Some(0));
@@ -191,11 +190,10 @@ mod tests {
     let sequence = Seq::try_from_str("AAA")?;
     let mut message = SparseSeqDistribution::default();
     for state in alphabet.canonical() {
-      let count = usize::from(state == sequence[0]) * sequence.len();
       message
         .shared
         .default
-        .insert(state, count, [0.7, 0.1, 0.1, 0.1].into_iter().collect());
+        .insert(state, [0.7, 0.1, 0.1, 0.1].into_iter().collect());
     }
     let mut impossible = message.clone();
     impossible.log_lh = LogLh::new(f64::NEG_INFINITY);
@@ -275,21 +273,8 @@ mod tests {
     Ok(())
   }
 
-  fn state_totals(message: &SparseSeqDistribution) -> Vec<(AsciiChar, usize)> {
-    let mut totals = std::collections::BTreeMap::new();
-    for profiles in message.shared.tables() {
-      for profile in profiles.iter() {
-        *totals.entry(profile.state).or_insert(0) += profile.count;
-      }
-    }
-    for (_, profile) in &message.variable {
-      *totals.entry(profile.state).or_insert(0) += 1;
-    }
-    totals.into_iter().collect()
-  }
-
   #[test]
-  fn test_merging_missing_tables_changes_no_row_count_or_likelihood() -> Result<(), Report> {
+  fn test_unaligned_downward_messages_fold_default_missing_ranges_and_match_exact() -> Result<(), Report> {
     let n_sites: usize = 120;
     let base: Vec<u8> = (0..n_sites).map(|i| b"ACGT"[(i * 7 + i.div_euclid(5)) % 4]).collect();
     let mut fasta = String::new();
@@ -320,109 +305,60 @@ mod tests {
     let model = make_nonuniform_gtr()?;
     let parsed = nwk_read(tree.as_bytes())?;
     let records = nuc_records(&fasta)?;
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
-    let run = |merge: bool| {
-      pool.install(|| {
-        let go = || {
-          run_sparse_marginal_with_fold(
-            &parsed.graph,
-            &parsed.branch_lengths,
-            &parsed.names,
-            &records,
-            model.clone(),
-            FoldTolerance::default(),
-          )
-        };
-        if merge { go() } else { without_merging_missing(go) }
-      })
-    };
-    let (merged_lh, merged) = run(true)?;
-    let (plain_lh, plain) = run(false)?;
-    pretty_assert_abs_diff_eq!(merged_lh, plain_lh, epsilon = 1e-10);
+    let (default_lh, folded) = run_sparse_marginal_with_fold(
+      &parsed.graph,
+      &parsed.branch_lengths,
+      &parsed.names,
+      &records,
+      model.clone(),
+      FoldTolerance::default(),
+    )?;
+    let (exact_lh, exact) = run_sparse_marginal_with_fold(
+      &parsed.graph,
+      &parsed.branch_lengths,
+      &parsed.names,
+      &records,
+      model,
+      FoldTolerance::EXACT,
+    )?;
+    pretty_assert_abs_diff_eq!(default_lh, exact_lh, epsilon = 1e-6);
 
     let alphabet = &*NUC_ALPHABET;
-    let mut tables = (0, 0);
     for edge in parsed.graph.get_edges() {
       let key = edge.key();
-      let a = &merged.edges.forward[&key].msg_to_child;
-      let b = &plain.edges.forward[&key].msg_to_child;
-      tables.0 += a.shared.ranged.tables().len();
-      tables.1 += b.shared.ranged.tables().len();
-      assert_eq!(state_totals(a), state_totals(b), "edge {key}");
-      let no_data = &merged.edges.backward[&key].child_no_data;
-      for table in a.shared.ranged.tables() {
-        let inside = table
-          .ranges
-          .iter()
-          .flat_map(|&(start, end)| start..end)
-          .map(|pos| range_contains(no_data, pos))
-          .collect_vec();
-        assert!(inside.iter().all(|&x| x) || !inside.iter().any(|&x| x), "edge {key}");
-      }
-      for pos in 0..n_sites {
-        for state in alphabet.canonical() {
-          match (a.profile_at(pos, state), b.profile_at(pos, state)) {
-            (Some(x), Some(y)) => pretty_assert_abs_diff_eq!(aview1(x), aview1(y), epsilon = 1e-12),
-            (x, y) => assert_eq!(x.is_none(), y.is_none(), "edge {key} position {pos}"),
-          }
-        }
-      }
       let contribution = |recon: &crate::partition::marginal::reconstruction::SparseReconstruction| {
         recon
           .partition
           .create_edge_contribution(&recon.gtr, &recon.edges.backward, &recon.edges.forward, key)
       };
-      let (ca, cb) = (contribution(&merged)?, contribution(&plain)?);
+      let (ca, cb) = (contribution(&folded)?, contribution(&exact)?);
       for length in [1e-6, 1e-3, 0.1] {
         let x = evaluate_partitions(std::slice::from_ref(&ca), length)?;
         let y = evaluate_partitions(std::slice::from_ref(&cb), length)?;
-        pretty_assert_abs_diff_eq!(x.log_lh.value(), y.log_lh.value(), epsilon = 1e-9);
-        pretty_assert_abs_diff_eq!(x.derivative, y.derivative, epsilon = 1e-6);
+        pretty_assert_abs_diff_eq!(x.log_lh.value(), y.log_lh.value(), epsilon = 1e-5);
+        pretty_assert_abs_diff_eq!(x.derivative, y.derivative, epsilon = 1e-3);
       }
     }
     for key in parsed.graph.get_nodes().map(|node| node.key()) {
-      let (a, b) = (&merged.node_states[&key].profile, &plain.node_states[&key].profile);
+      let (a, b) = (&folded.node_states[&key].profile, &exact.node_states[&key].profile);
       for pos in 0..n_sites {
         for state in alphabet.canonical() {
           if let (Some(x), Some(y)) = (a.profile_at(pos, state), b.profile_at(pos, state)) {
-            pretty_assert_abs_diff_eq!(aview1(x), aview1(y), epsilon = 1e-12);
+            pretty_assert_abs_diff_eq!(aview1(x), aview1(y), epsilon = 1e-6);
           }
         }
       }
     }
-    assert!(tables.0 < tables.1, "merged {} of {} tables", tables.0, tables.1);
-
+    // With OutputLayout removed, L0's newly missing ranges matching the default fold directly into the default table.
     let l0 = parsed
       .graph
       .get_edges()
       .find(|edge| parsed.names[edge.target()] == *"L0")
       .ok_or_else(|| make_report!("no edge to L0"))?
       .key();
-    let message = &merged.edges.forward[&l0].msg_to_child;
+    let message = &folded.edges.forward[&l0].msg_to_child;
     assert!(message.variable.get(2).is_some());
-    assert!(plain.edges.forward[&l0].msg_to_child.variable.get(2).is_some());
-    let table = message
-      .shared
-      .ranged
-      .index_at(2)
-      .ok_or_else(|| make_report!("no table at position 2 towards L0"))?;
-    let table = &message.shared.ranged.tables()[table];
-    for (profile, default) in izip!(table.profiles.iter(), message.shared.default.iter()) {
-      assert_eq!(profile.state, default.state);
-      assert!(izip!(&profile.dis, &default.dis).all(|(a, b)| a.to_bits() == b.to_bits()));
-    }
-    let positions = table.ranges.iter().map(|&(start, end)| end - start).sum::<usize>();
-    let explicit = table
-      .ranges
-      .iter()
-      .flat_map(|&(start, end)| start..end)
-      .filter(|&pos| message.variable.get(pos).is_some())
-      .count();
-    assert!(explicit >= 1);
-    assert_eq!(
-      table.profiles.iter().map(|profile| profile.count).sum::<usize>() + explicit,
-      positions
-    );
+    assert_eq!(message.shared.ranged.index_at(2), None);
     Ok(())
   }
 
@@ -577,7 +513,13 @@ mod tests {
           }
         }
         let pairs = visited.entry((source, key)).or_default();
+        let composition = sparse.partition.cached_composition_index()?;
         visit_edge_profiles(
+          &composition,
+          &sparse.partition.alphabet,
+          sparse.partition.length,
+          edge.source(),
+          edge.target(),
           backward,
           forward,
           &sparse.partition.obs_edges()[&key],

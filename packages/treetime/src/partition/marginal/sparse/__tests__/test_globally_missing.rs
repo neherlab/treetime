@@ -64,11 +64,12 @@ mod tests {
     Ok(())
   }
 
-  /// Shared rows where the subtree of the child has no data keep the number of reference positions they stand for,
-  /// down to the leaves of an unobserved clade.
+  /// Shared rows where the subtree of the child has no data count their reference positions via the composition index
+  /// down to the leaves of an unobserved clade, and match the dense marginal likelihood.
   #[test]
   fn test_rows_without_child_data_keep_their_reference_counts() -> Result<(), Report> {
-    use crate::test_utils::run_sparse_marginal_with_newick;
+    use crate::partition::storage::composition_index::CompositionMode;
+    use crate::test_utils::{run_dense_marginal_with_newick, run_sparse_marginal_with_newick};
     use treetime_utils::interval::range::range_contains;
 
     let tree = "((A:0.1,B:0.2)X:0.1,(C:0.1,D:0.2)Y:0.3)R;";
@@ -77,28 +78,29 @@ mod tests {
       ">A\n{a}\n>B\n{a}\n>C\nCCCCCCCCCC{unobserved}\n>D\nCCCCCCCCCC{unobserved}\n",
       a = "A".repeat(50)
     );
-    let (_, reconstruction) = run_sparse_marginal_with_newick(tree, &alignment, &make_nonuniform_gtr()?)?;
+    let model = make_nonuniform_gtr()?;
+    let (sparse_lh, reconstruction) = run_sparse_marginal_with_newick(tree, &alignment, &model)?;
+    let (dense_lh, _) = run_dense_marginal_with_newick(tree, &alignment, &model)?;
+    pretty_assert_abs_diff_eq!(dense_lh, sparse_lh, epsilon = 1e-10);
+
     let parsed = nwk_read(tree.as_bytes())?;
+    let composition = reconstruction.partition.cached_composition_index()?;
 
     let mut counts = BTreeMap::new();
     for edge in parsed.graph.get_edges() {
       let no_data = &reconstruction.edges.backward[&edge.key()].child_no_data;
       let message = &reconstruction.edges.forward[&edge.key()].msg_to_child;
-      let shared: usize = message
-        .shared
-        .ranged
-        .tables()
-        .iter()
-        .filter(|table| range_contains(no_data, table.ranges[0].0))
-        .flat_map(|table| table.profiles.iter())
-        .map(|profile| profile.count)
-        .sum();
-      let listed = message
+      let listed: Vec<usize> = message
         .variable
         .keys()
-        .filter(|&&pos| range_contains(no_data, pos))
-        .count();
-      counts.insert(parsed.names[edge.target()].to_owned(), shared + listed);
+        .copied()
+        .filter(|&pos| range_contains(no_data, pos))
+        .collect();
+      let shared: usize = composition
+        .count_ranges_clamped(edge.source(), CompositionMode::Ancestral, no_data, &listed)
+        .into_iter()
+        .sum();
+      counts.insert(parsed.names[edge.target()].to_owned(), shared + listed.len());
     }
 
     assert_eq!(

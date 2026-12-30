@@ -4,8 +4,7 @@ use crate::partition::marginal::sparse::candidate_sites::CandidateSites;
 use crate::partition::marginal::sparse::partition::FoldTolerance;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::storage::sparse::{
-  INLINE_STATES, MissingRows, RangedTables, SharedProfiles, SharedTable, SharedTables, SiteProfile,
-  SparseSeqDistribution,
+  INLINE_STATES, MissingRows, RangedTables, SharedProfiles, SharedTables, SiteProfile, SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
@@ -16,11 +15,11 @@ use itertools::{Itertools, izip};
 use ndarray::linalg::general_mat_vec_mul;
 use ndarray::{Array1, Array2, ArrayView2, ArrayViewMut1, aview_mut1, aview1};
 use smallvec::{SmallVec, smallvec};
-use std::collections::BTreeMap;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap};
 use treetime_primitives::{AsciiChar, LogLh};
 use treetime_utils::array::softmax_with_log_norm::softmax_with_log_norm_inplace;
 use treetime_utils::cast::ToF64Exact;
-use treetime_utils::interval::range::range_contains;
 
 /// What the rows of a message or of a product hold. A product kept in log space keeps every state, however unlikely,
 /// so that a message can later be divided out of it exactly.
@@ -147,15 +146,15 @@ pub(crate) fn combine_messages(
   };
 
   let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
-  let mut kept_counts = canonical
+  let mut weights: SmallVec<[f64; INLINE_STATES]> = canonical
     .iter()
     .map(|&state| {
       composition
         .get(state)
+        .map(ToF64Exact::to_f64_exact)
         .ok_or_else(|| make_internal_report!("Canonical state {state} has no count"))
     })
-    .collect::<Result<SmallVec<[usize; INLINE_STATES]>, Report>>()?;
-  let mut weights: SmallVec<[f64; INLINE_STATES]> = kept_counts.iter().map(|count| count.to_f64_exact()).collect();
+    .collect::<Result<SmallVec<[f64; INLINE_STATES]>, Report>>()?;
 
   let initial_log: SiteProfile =
     gtr_weight.map_or_else(|| smallvec![0.0; n_states], |w| w.iter().map(|p| p.ln()).collect());
@@ -184,8 +183,8 @@ pub(crate) fn combine_messages(
       }
     })
     .collect();
-  let mut ranged = Vec::new();
-  let mut missing: Option<MissingTable> = None;
+  let mut ranged_profiles: Vec<SharedProfiles> = Vec::new();
+  let mut ranged_spans: Vec<(usize, usize, usize)> = Vec::new();
   for (spec, counts) in counted_groups(specs, sites, sequence, alphabet) {
     #[cfg(test)]
     record_walk(|phase, census| {
@@ -210,10 +209,7 @@ pub(crate) fn combine_messages(
             if let Factor::Group(group) = factor {
               add_log(
                 &mut dis,
-                log_tables[message].ranged.tables()[group].profiles[state]
-                  .dis
-                  .iter()
-                  .copied(),
+                log_tables[message].ranged.profile(group)[state].dis.iter().copied(),
               );
             }
           }
@@ -227,10 +223,7 @@ pub(crate) fn combine_messages(
               Factor::Group(group) => {
                 add_log(
                   &mut dis,
-                  log_tables[message].ranged.tables()[group].profiles[state]
-                    .dis
-                    .iter()
-                    .copied(),
+                  log_tables[message].ranged.profile(group)[state].dis.iter().copied(),
                 );
               },
             }
@@ -241,13 +234,8 @@ pub(crate) fn combine_messages(
         (dis, log_norm)
       })
       .collect_vec();
-    let keep = spec.keep
-      || izip!(&profiles, &shared, &counts)
-        .any(|((dis, _), shared, &count)| count > 0 && !output.is_close(fold, dis, &shared.dis));
-    let joins_missing = spec.keep
-      && output == ProfileSpace::Probability
-      && merge_missing_tables()
-      && izip!(&profiles, &shared).all(|((dis, _), shared)| same_bits(dis, &shared.dis));
+    let keep = izip!(&profiles, &shared, &counts)
+      .any(|((dis, _), shared, &count)| count > 0 && !output.is_close(fold, dis, &shared.dis));
     let mut profiles_kept = SharedProfiles::default();
     for (index, (&state, (dis, log_norm))) in izip!(&canonical, profiles).enumerate() {
       let count = counts[index];
@@ -256,64 +244,27 @@ pub(crate) fn combine_messages(
       }
       weights[index] -= count.to_f64_exact();
       if keep {
-        kept_counts[index] = kept_counts[index]
-          .checked_sub(count)
-          .ok_or_else(|| make_internal_report!("Ranged tables exceed composition for {state}"))?;
-        if !joins_missing {
-          profiles_kept.insert(state, count, dis);
-        }
+        profiles_kept.insert(state, dis);
       }
     }
-    if joins_missing {
-      let table = missing.get_or_insert_with(|| {
-        ranged.push(SharedTable::default());
-        MissingTable {
-          index: ranged.len() - 1,
-          counts: smallvec![0; n_states],
-          ranges: vec![],
-        }
-      });
-      for (total, count) in izip!(&mut table.counts, &counts) {
-        *total += count;
+    if keep {
+      let table_index = ranged_profiles.len();
+      ranged_profiles.push(profiles_kept);
+      for (start, end) in spec.ranges {
+        ranged_spans.push((start, end, table_index));
       }
-      table.ranges.extend(spec.ranges);
-    } else if keep {
-      ranged.push(SharedTable {
-        ranges: spec.ranges.into(),
-        profiles: profiles_kept,
-      });
     }
   }
-  if let Some(MissingTable {
-    index,
-    counts,
-    mut ranges,
-  }) = missing
-  {
-    ranges.sort_unstable();
-    let mut joined: Vec<(usize, usize)> = Vec::with_capacity(ranges.len());
-    for (start, end) in ranges {
-      match joined.last_mut() {
-        Some(last) if last.1 == start => last.1 = end,
-        _ => joined.push((start, end)),
-      }
-    }
-    let mut profiles = SharedProfiles::default();
-    for (&state, base, &count) in izip!(&canonical, &shared, &counts) {
-      profiles.insert(state, count, base.dis.clone());
-    }
-    ranged[index] = SharedTable {
-      ranges: joined.into(),
-      profiles,
-    };
-  }
-  seq_dis.shared = SharedTables::new(SharedProfiles::default(), ranged);
+  seq_dis.shared = SharedTables::with_ranged(
+    SharedProfiles::default(),
+    RangedTables::from_unsorted_spans(ranged_profiles, ranged_spans),
+  );
   #[cfg(test)]
   record_walk(|phase, census| {
     let entry = census.entry((phase, usize::MAX, 1)).or_default();
     entry.calls += 1;
     entry.explicit += sites.iter().count();
-    entry.tables += seq_dis.shared.ranged.tables().len();
+    entry.tables += seq_dis.shared.ranged.len();
   });
 
   for (pos, state, references) in sites.iter() {
@@ -345,14 +296,10 @@ pub(crate) fn combine_messages(
       if group.is_none() && output.is_close(fold, &dis, &shared[index].dis) {
         continue;
       }
-      kept_counts[index] = kept_counts[index]
-        .checked_sub(1)
-        .ok_or_else(|| make_internal_report!("Candidates exceed composition for {state} at {pos}"))?;
       if let Some(group) = group
-        && let Some(profile) = seq_dis.shared.ranged.profile_mut(group, state)
+        && let Some(profile) = seq_dis.shared.ranged.profile(group).get(state)
         && output.is_close(fold, &dis, &profile.dis)
       {
-        profile.count += 1;
         continue;
       }
       state
@@ -369,7 +316,7 @@ pub(crate) fn combine_messages(
     if weights[index] > 0.0 {
       seq_dis.log_lh += LogLh::new(weights[index] * log_norm);
     }
-    seq_dis.shared.default.insert(state, kept_counts[index], dis);
+    seq_dis.shared.default.insert(state, dis);
   }
   // One slot was reserved per candidate; folded candidates leave theirs unused.
   seq_dis.variable.compact();
@@ -385,21 +332,6 @@ pub(crate) fn combine_messages(
     });
   });
   Ok(seq_dis)
-}
-
-struct MissingTable {
-  index: usize,
-  counts: SmallVec<[usize; INLINE_STATES]>,
-  ranges: Vec<(usize, usize)>,
-}
-
-fn same_bits(a: &[f64], b: &[f64]) -> bool {
-  a.len() == b.len() && izip!(a, b).all(|(x, y)| x.to_bits() == y.to_bits())
-}
-
-#[cfg(test)]
-thread_local! {
-  static NO_MISSING_MERGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -476,26 +408,6 @@ fn record_walk(record: impl FnOnce(&'static str, &mut WalkCensus)) {
   }
 }
 
-#[cfg(test)]
-pub(crate) fn without_merging_missing<T>(run: impl FnOnce() -> T) -> T {
-  struct Restore(bool);
-  impl Drop for Restore {
-    fn drop(&mut self) {
-      NO_MISSING_MERGE.with(|flag| flag.set(self.0));
-    }
-  }
-  let _restore = Restore(NO_MISSING_MERGE.with(|flag| flag.replace(true)));
-  run()
-}
-
-fn merge_missing_tables() -> bool {
-  #[cfg(test)]
-  if NO_MISSING_MERGE.with(std::cell::Cell::get) {
-    return false;
-  }
-  true
-}
-
 /// The rows of a product of messages before they are multiplied: one per explicit site and one per state of every
 /// group of ranges and of the default rows, each with the number of sites it stands for and the row of every message
 /// there, ones where a message has no data. The product at any propagation of the messages is the sum over the rows of
@@ -545,7 +457,7 @@ pub(crate) fn site_rows(
         .map(|(message, factor)| match factor {
           Factor::Missing => ones.clone(),
           Factor::Default => messages[message].shared.default[state].dis.iter().copied().collect(),
-          Factor::Group(group) => messages[message].shared.ranged.tables()[group].profiles[state]
+          Factor::Group(group) => messages[message].shared.ranged.profile(group)[state]
             .dis
             .iter()
             .copied()
@@ -616,64 +528,37 @@ fn counted_groups<'a>(
   })
 }
 
-/// Groups of ranges on which every layer has the same factor: missing, one of its ranged tables, or its default. The
-/// layers are the tables of the messages of a product, and may include layouts that only split the groups. Groups where
-/// the preserved layer is missing are kept even if their rows equal the default rows; all others fold into the default
-/// when their rows equal it.
+/// Groups of ranges on which every layer has the same factor: missing, one of its ranged tables, or its default.
 pub(crate) fn group_specs<'a>(
   layers: &'a [&'a RangedTables],
   missing: &'a [&'a [(usize, usize)]],
-  preserve: Option<usize>,
   exclude: &'a [(usize, usize)],
 ) -> impl Iterator<Item = GroupSpec> + 'a {
   debug_assert_eq!(layers.len(), missing.len());
-  let mut events = Vec::new();
-  for (index, (tables, ranges)) in izip!(layers, missing).enumerate() {
-    for &(start, end) in ranges
-      .iter()
-      .chain(tables.tables().iter().flat_map(|table| table.ranges.iter()))
-    {
-      events.extend([(start, index), (end, index)]);
+  let mut cursors: SmallVec<[LayerCursor<'a>; 4]> = SmallVec::new();
+  let mut total_spans = 0_usize;
+  for (layer_idx, (tables, ranges)) in izip!(layers, missing).enumerate() {
+    let spans = tables.spans();
+    if spans.is_empty() && ranges.is_empty() {
+      continue;
     }
+    total_spans += spans.len() + ranges.len();
+    cursors.push(LayerCursor {
+      layer_idx,
+      spans,
+      missing: ranges,
+      span_idx: 0,
+      miss_idx: 0,
+      current: Factor::Default,
+      next_change: 0,
+    });
   }
-  if !events.is_empty() {
-    for &(start, end) in exclude {
-      events.extend([(start, layers.len()), (end, layers.len())]);
-    }
-  }
-  events.sort_unstable();
-  events.dedup();
-  let mut factor_budget = events.len();
-  let mut events = events.into_iter().peekable();
-  let mut active = BTreeMap::new();
-  let mut spans = std::iter::from_fn(move || {
-    loop {
-      let (start, index) = events.next()?;
-      if index < layers.len() {
-        if range_contains(missing[index], start) {
-          active.insert(index, Factor::Missing);
-        } else if let Some(group) = layers[index].index_at(start) {
-          active.insert(index, Factor::Group(group));
-        } else {
-          active.remove(&index);
-        }
-      }
-      let &(end, _) = events.peek()?;
-      if start == end || active.is_empty() || range_contains(exclude, start) {
-        continue;
-      }
-      let keep = preserve.is_some_and(|i| active.get(&i) == Some(&Factor::Missing));
-      return Some(GroupSpec {
-        ranges: vec![(start, end)],
-        factors: active.iter().map(|(&i, &f)| (i, f)).collect(),
-        keep,
-      });
-    }
-  });
-  let mut grouped: IndexMap<_, Vec<(usize, usize)>> = IndexMap::new();
+  let mut factor_budget = 2 * (total_spans + usize::from(total_spans > 0) * exclude.len());
+  let mut spans = CursorSweep::new(cursors, exclude);
+  let mut grouped: IndexMap<SmallVec<[(usize, Factor); 4]>, Vec<(usize, usize)>> = IndexMap::new();
   for span in spans.by_ref() {
     let cost = span.factors.len();
-    let ranges = grouped.entry((span.factors, span.keep)).or_default();
+    let ranges = grouped.entry(span.factors).or_default();
     if ranges.is_empty() {
       factor_budget = factor_budget.saturating_sub(cost);
     }
@@ -688,15 +573,206 @@ pub(crate) fn group_specs<'a>(
   }
   grouped
     .into_iter()
-    .map(|((factors, keep), ranges)| GroupSpec { ranges, factors, keep })
+    .map(|(factors, ranges)| GroupSpec { ranges, factors })
     .chain(spans)
+}
+
+#[derive(Clone, Copy)]
+struct LayerCursor<'a> {
+  layer_idx: usize,
+  spans: &'a [(usize, usize, usize)],
+  missing: &'a [(usize, usize)],
+  span_idx: usize,
+  miss_idx: usize,
+  current: Factor,
+  next_change: usize,
+}
+
+impl LayerCursor<'_> {
+  #[inline]
+  fn advance_to(&mut self, pos: usize) {
+    while self.miss_idx < self.missing.len() && self.missing[self.miss_idx].1 <= pos {
+      self.miss_idx += 1;
+    }
+    while self.span_idx < self.spans.len() && self.spans[self.span_idx].1 <= pos {
+      self.span_idx += 1;
+    }
+    if let Some(&(ms, me)) = self.missing.get(self.miss_idx)
+      && ms <= pos
+    {
+      self.current = Factor::Missing;
+      self.next_change = me;
+      return;
+    }
+    let next_miss = self.missing.get(self.miss_idx).map_or(usize::MAX, |&(s, _)| s);
+    if let Some(&(ss, se, id)) = self.spans.get(self.span_idx)
+      && ss <= pos
+    {
+      self.current = Factor::Group(id);
+      self.next_change = se.min(next_miss);
+    } else {
+      let next_span = self.spans.get(self.span_idx).map_or(usize::MAX, |&(s, _, _)| s);
+      self.current = Factor::Default;
+      self.next_change = next_span.min(next_miss);
+    }
+  }
+}
+
+enum SweepMode {
+  Empty,
+  Small,
+  Wide {
+    heap: BinaryHeap<Reverse<(usize, usize)>>,
+    active: BTreeMap<usize, Factor>,
+  },
+}
+
+struct CursorSweep<'a> {
+  cursors: SmallVec<[LayerCursor<'a>; 4]>,
+  exclude: &'a [(usize, usize)],
+  exc_idx: usize,
+  pos: usize,
+  mode: SweepMode,
+}
+
+impl<'a> CursorSweep<'a> {
+  fn new(mut cursors: SmallVec<[LayerCursor<'a>; 4]>, exclude: &'a [(usize, usize)]) -> Self {
+    let mode = if cursors.is_empty() {
+      SweepMode::Empty
+    } else if cursors.len() <= 8 {
+      for cursor in &mut cursors {
+        cursor.advance_to(0);
+      }
+      SweepMode::Small
+    } else {
+      let mut heap = BinaryHeap::with_capacity(cursors.len());
+      let mut active = BTreeMap::new();
+      for (idx, cursor) in cursors.iter_mut().enumerate() {
+        cursor.advance_to(0);
+        if cursor.current != Factor::Default {
+          active.insert(cursor.layer_idx, cursor.current);
+        }
+        if cursor.next_change < usize::MAX {
+          heap.push(Reverse((cursor.next_change, idx)));
+        }
+      }
+      SweepMode::Wide { heap, active }
+    };
+    Self {
+      cursors,
+      exclude,
+      exc_idx: 0,
+      pos: 0,
+      mode,
+    }
+  }
+}
+
+impl Iterator for CursorSweep<'_> {
+  type Item = GroupSpec;
+
+  fn next(&mut self) -> Option<Self::Item> {
+    let exclude = self.exclude;
+    let exc_idx = &mut self.exc_idx;
+    let pos = &mut self.pos;
+    let cursors = &mut self.cursors;
+    match &mut self.mode {
+      SweepMode::Empty => None,
+      SweepMode::Small => loop {
+        while *exc_idx < exclude.len() && exclude[*exc_idx].1 <= *pos {
+          *exc_idx += 1;
+        }
+        if let Some(&(es, ee)) = exclude.get(*exc_idx)
+          && es <= *pos
+        {
+          *pos = ee;
+          continue;
+        }
+        let mut next_change = usize::MAX;
+        let mut any_active = false;
+        for cursor in cursors.iter_mut() {
+          if cursor.next_change <= *pos {
+            cursor.advance_to(*pos);
+          }
+          next_change = next_change.min(cursor.next_change);
+          if cursor.current != Factor::Default {
+            any_active = true;
+          }
+        }
+        if next_change == usize::MAX {
+          return None;
+        }
+        if !any_active {
+          *pos = next_change;
+          continue;
+        }
+        let next_exc = exclude.get(*exc_idx).map_or(usize::MAX, |&(s, _)| s);
+        let end = next_change.min(next_exc);
+        let start = *pos;
+        *pos = end;
+        if start < end {
+          let mut factors = SmallVec::new();
+          for cursor in cursors.iter() {
+            if cursor.current != Factor::Default {
+              factors.push((cursor.layer_idx, cursor.current));
+            }
+          }
+          return Some(GroupSpec {
+            ranges: vec![(start, end)],
+            factors,
+          });
+        }
+      },
+      SweepMode::Wide { heap, active } => loop {
+        while let Some(&Reverse((t, idx))) = heap.peek()
+          && t <= *pos
+        {
+          heap.pop();
+          let cursor = &mut cursors[idx];
+          cursor.advance_to(*pos);
+          if cursor.current == Factor::Default {
+            active.remove(&cursor.layer_idx);
+          } else {
+            active.insert(cursor.layer_idx, cursor.current);
+          }
+          if cursor.next_change < usize::MAX {
+            heap.push(Reverse((cursor.next_change, idx)));
+          }
+        }
+        let &Reverse((next_t, _)) = heap.peek()?;
+        if active.is_empty() {
+          *pos = next_t;
+          continue;
+        }
+        while *exc_idx < exclude.len() && exclude[*exc_idx].1 <= *pos {
+          *exc_idx += 1;
+        }
+        if let Some(&(es, ee)) = exclude.get(*exc_idx)
+          && es <= *pos
+        {
+          *pos = ee;
+          continue;
+        }
+        let next_exc = exclude.get(*exc_idx).map_or(usize::MAX, |&(s, _)| s);
+        let end = next_t.min(next_exc);
+        let start = *pos;
+        *pos = end;
+        if start < end {
+          let factors: SmallVec<[(usize, Factor); 4]> = active.iter().map(|(&i, &f)| (i, f)).collect();
+          return Some(GroupSpec {
+            ranges: vec![(start, end)],
+            factors,
+          });
+        }
+      },
+    }
+  }
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct GroupSpec {
   pub(crate) ranges: Vec<(usize, usize)>,
-  pub(crate) factors: Vec<(usize, Factor)>,
-  pub(crate) keep: bool,
+  pub(crate) factors: SmallVec<[(usize, Factor); 4]>,
 }
 
 impl GroupSpec {

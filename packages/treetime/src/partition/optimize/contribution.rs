@@ -1,10 +1,13 @@
+use crate::alphabet::alphabet::Alphabet;
 use crate::gtr::gtr::GTR;
 use crate::partition::optimize;
+use crate::partition::storage::composition_index::CompositionIndex;
 use crate::partition::storage::dense::{DenseEdgeBackward, DenseEdgeForward};
 use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs};
 use eyre::Report;
 use itertools::Either;
 use ndarray::{Array1, ArrayView1};
+use treetime_graph::node::GraphNodeKey;
 
 pub enum OptimizationContribution {
   Dense(optimize::dense::PartitionContribution),
@@ -21,13 +24,29 @@ impl OptimizationContribution {
     Ok(OptimizationContribution::Dense(contribution))
   }
 
+  #[expect(clippy::too_many_arguments, reason = "forwards sparse edge inputs and composition index")]
   pub(crate) fn from_sparse(
     gtr: &GTR,
+    composition: &CompositionIndex,
+    alphabet: &Alphabet,
+    length: usize,
+    parent: GraphNodeKey,
+    child: GraphNodeKey,
     backward: &SparseEdgeBackward,
     forward: &SparseEdgeForward,
     edge_obs: &SparseEdgeObs,
   ) -> Result<Self, Report> {
-    let contribution = optimize::sparse::get_coefficients(gtr, backward, forward, edge_obs)?;
+    let contribution = optimize::sparse::get_coefficients(
+      gtr,
+      composition,
+      alphabet,
+      length,
+      parent,
+      child,
+      backward,
+      forward,
+      edge_obs,
+    )?;
     Ok(OptimizationContribution::Sparse(contribution))
   }
 

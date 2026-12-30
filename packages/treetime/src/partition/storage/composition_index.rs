@@ -304,6 +304,26 @@ impl CompositionIndex {
     self.count_normalized(key, mode, &normalized, listed)
   }
 
+  /// Returns the canonical state at a single site `pos` in `mode`, or `None` if `pos` is out of bounds or holds no
+  /// canonical state (gap, unknown, ambiguous, or ancestral gap).
+  pub(crate) fn state_at(
+    &self,
+    alphabet: &Alphabet,
+    key: GraphNodeKey,
+    mode: CompositionMode,
+    pos: usize,
+  ) -> Option<AsciiChar> {
+    if pos >= self.length {
+      return None;
+    }
+    debug_assert!(self.supports(key, mode), "mode {mode:?} not available for node {key}");
+    let state = match &self.storage {
+      Storage::Dna4(snapshot) => snapshot.state_at(key, mode, pos),
+      Storage::Generic(snapshot) => snapshot.state_at(key, mode, pos),
+    }?;
+    alphabet.canonical().nth(usize::from(state))
+  }
+
   /// Infallible count query for `NodeSeq` callers: clamps range endpoints to `self.length` in release builds and
   /// asserts bounds and mode availability in debug builds.
   pub(crate) fn count_ranges_clamped(
@@ -513,6 +533,7 @@ trait Repr: Copy + std::fmt::Debug {
   fn fill_leaf(self, state: u8, len: usize) -> Self::LeafMasks;
   fn leaf_is_empty(self, leaf: &Self::LeafMasks) -> bool;
   fn leaf_counts(self, leaf: &Self::LeafMasks, mask: u64, dst: &mut [u32]);
+  fn leaf_state_at(self, leaf: &Self::LeafMasks, bit: usize) -> Option<u8>;
   fn leaf_clear_mask(self, leaf: &mut Self::LeafMasks, mask: u64);
   fn leaf_or_state_mask(self, leaf: &mut Self::LeafMasks, state: u8, mask: u64);
   #[cfg(test)]
@@ -589,6 +610,17 @@ impl Repr for Dna4 {
       *d2 += (leaf[2] & mask).count_ones();
       *d3 += (leaf[3] & mask).count_ones();
     }
+  }
+
+  #[inline]
+  fn leaf_state_at(self, leaf: &[u64; 4], bit: usize) -> Option<u8> {
+    let bit_mask = 1_u64 << bit;
+    for (state, &word) in leaf.iter().enumerate() {
+      if word & bit_mask != 0 {
+        return u8::try_from(state).ok();
+      }
+    }
+    None
   }
 
   #[inline]
@@ -781,6 +813,16 @@ impl Repr for Generic {
     for (slot, &word) in dst.iter_mut().zip(leaf.iter()) {
       *slot += (word & mask).count_ones();
     }
+  }
+
+  fn leaf_state_at(self, leaf: &Box<[u64]>, bit: usize) -> Option<u8> {
+    let bit_mask = 1_u64 << bit;
+    for (state, &word) in leaf.iter().enumerate() {
+      if word & bit_mask != 0 {
+        return u8::try_from(state).ok();
+      }
+    }
+    None
   }
 
   fn leaf_clear_mask(self, leaf: &mut Box<[u64]>, mask: u64) {
@@ -1145,6 +1187,11 @@ impl<R: Repr> Snapshot<R> {
       None => true,
       Some(v) => v.states.is_some() && v.reference.is_some(),
     }
+  }
+
+  fn state_at(&self, key: GraphNodeKey, mode: CompositionMode, pos: usize) -> Option<u8> {
+    let root = self.versions.get(key).and_then(|v| v.get(mode))?;
+    query_point(self.repr, &self.arena, root, 0, self.n_blocks, pos)
   }
 
   fn count(
@@ -1973,6 +2020,39 @@ fn query_node<R: Repr>(
         );
       }
     },
+  }
+}
+
+fn query_point<R: Repr>(
+  repr: R,
+  arena: &Arena<R>,
+  mut node_id: NodeId,
+  mut lo_block: usize,
+  mut hi_block: usize,
+  pos: usize,
+) -> Option<u8> {
+  loop {
+    let lo_pos = lo_block << BLOCK_SHIFT;
+    match arena.node(node_id) {
+      TreeNode::Empty => return None,
+      TreeNode::Fill(state) => return Some(*state),
+      TreeNode::LiteralSlice { lit, offset } => {
+        let off = usize::try_from(*offset).unwrap_or(0);
+        return repr.literal_state_at(arena.literal(*lit), off + (pos - lo_pos));
+      },
+      TreeNode::Leaf(leaf_id) => return repr.leaf_state_at(arena.leaf(*leaf_id), pos - lo_pos),
+      TreeNode::Branch { left, right, .. } => {
+        let mid_block = lo_block + ((hi_block - lo_block) >> 1);
+        let mid_pos = mid_block << BLOCK_SHIFT;
+        if pos < mid_pos {
+          node_id = *left;
+          hi_block = mid_block;
+        } else {
+          node_id = *right;
+          lo_block = mid_block;
+        }
+      },
+    }
   }
 }
 

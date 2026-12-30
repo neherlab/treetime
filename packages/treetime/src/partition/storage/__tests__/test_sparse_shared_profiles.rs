@@ -10,25 +10,25 @@ mod tests {
   #[test]
   fn test_sparse_fixed_profiles_iterate_in_state_order_and_replace_on_insert() {
     let mut fixed = SharedProfiles::default();
-    fixed.insert(helpers::char(b'G'), 3, smallvec![0.0, 0.0, 1.0, 0.0]);
-    fixed.insert(helpers::char(b'A'), 5, smallvec![1.0, 0.0, 0.0, 0.0]);
-    fixed.insert(helpers::char(b'T'), 1, smallvec![0.0, 0.0, 0.0, 1.0]);
-    fixed.insert(helpers::char(b'A'), 2, smallvec![0.5, 0.5, 0.0, 0.0]);
+    fixed.insert(helpers::char(b'G'), smallvec![0.0, 0.0, 1.0, 0.0]);
+    fixed.insert(helpers::char(b'A'), smallvec![1.0, 0.0, 0.0, 0.0]);
+    fixed.insert(helpers::char(b'T'), smallvec![0.0, 0.0, 0.0, 1.0]);
+    fixed.insert(helpers::char(b'A'), smallvec![0.5, 0.5, 0.0, 0.0]);
 
     let expected = vec![
-      (helpers::char(b'A'), 2, vec![0.5, 0.5, 0.0, 0.0]),
-      (helpers::char(b'G'), 3, vec![0.0, 0.0, 1.0, 0.0]),
-      (helpers::char(b'T'), 1, vec![0.0, 0.0, 0.0, 1.0]),
+      (helpers::char(b'A'), vec![0.5, 0.5, 0.0, 0.0]),
+      (helpers::char(b'G'), vec![0.0, 0.0, 1.0, 0.0]),
+      (helpers::char(b'T'), vec![0.0, 0.0, 0.0, 1.0]),
     ];
     assert_eq!(expected, helpers::entries(&fixed));
   }
 
   #[test]
   fn test_sparse_interned_tables_merge_identical_rows_and_keep_the_rest() {
-    let profiles = |rows: [(u8, usize, [f64; 4]); 2]| {
+    let profiles = |rows: [(u8, [f64; 4]); 2]| {
       let mut profiles = SharedProfiles::default();
-      for (state, count, row) in rows {
-        profiles.insert(helpers::char(state), count, smallvec![row[0], row[1], row[2], row[3]]);
+      for (state, row) in rows {
+        profiles.insert(helpers::char(state), smallvec![row[0], row[1], row[2], row[3]]);
       }
       profiles
     };
@@ -38,15 +38,15 @@ mod tests {
     let tables: RangedTables = [
       SharedTable {
         ranges: vec![(0, 2), (10, 12)].into(),
-        profiles: profiles([(b'A', 3, a), (b'C', 1, c)]),
+        profiles: profiles([(b'A', a), (b'C', c)]),
       },
       SharedTable {
         ranges: vec![(5, 6)].into(),
-        profiles: profiles([(b'A', 1, other), (b'C', 0, c)]),
+        profiles: profiles([(b'A', other), (b'C', c)]),
       },
       SharedTable {
         ranges: vec![(2, 4), (20, 21)].into(),
-        profiles: profiles([(b'A', 2, a), (b'C', 1, c)]),
+        profiles: profiles([(b'A', a), (b'C', c)]),
       },
     ]
     .into_iter()
@@ -55,26 +55,21 @@ mod tests {
     let interned = tables.interned();
 
     let summary = interned
-      .tables()
+      .profiles()
       .iter()
-      .map(|table| (table.ranges.to_vec(), helpers::entries(&table.profiles)))
+      .enumerate()
+      .map(|(id, profiles)| (interned.ranges_of(id), helpers::entries(profiles)))
       .collect_vec();
     assert_eq!(
       summary,
       vec![
         (
           vec![(0, 4), (10, 12), (20, 21)],
-          vec![
-            (helpers::char(b'A'), 5, a.to_vec()),
-            (helpers::char(b'C'), 2, c.to_vec())
-          ]
+          vec![(helpers::char(b'A'), a.to_vec()), (helpers::char(b'C'), c.to_vec())]
         ),
         (
           vec![(5, 6)],
-          vec![
-            (helpers::char(b'A'), 1, other.to_vec()),
-            (helpers::char(b'C'), 0, c.to_vec())
-          ]
+          vec![(helpers::char(b'A'), other.to_vec()), (helpers::char(b'C'), c.to_vec())]
         ),
       ]
     );
@@ -88,19 +83,19 @@ mod tests {
     fn test_prop_sparse_fixed_profiles_matches_btreemap(inserts in generators::inserts()) {
       let mut fixed = SharedProfiles::default();
       let mut model = BTreeMap::new();
-      for (state, count, dis) in inserts {
-        fixed.insert(state, count, dis.iter().copied().collect());
-        model.insert(state, (count, dis));
+      for (state, dis) in inserts {
+        fixed.insert(state, dis.iter().copied().collect());
+        model.insert(state, dis);
       }
 
       let expected_lookups = generators::STATES.iter().map(|&c| model.get(&helpers::char(c)).cloned()).collect_vec();
       let actual_lookups = generators::STATES
         .iter()
-        .map(|&c| fixed.get(helpers::char(c)).map(|entry| (entry.count, entry.dis.to_vec())))
+        .map(|&c| fixed.get(helpers::char(c)).map(|entry| entry.dis.to_vec()))
         .collect_vec();
       prop_assert_eq!(expected_lookups, actual_lookups);
 
-      let expected = model.into_iter().map(|(state, (count, dis))| (state, count, dis)).collect_vec();
+      let expected = model.into_iter().collect_vec();
       prop_assert_eq!(expected, helpers::entries(&fixed));
     }
   }
@@ -112,10 +107,9 @@ mod tests {
 
     pub(super) const STATES: &[u8] = b"-ACGNRTY";
 
-    pub(super) fn inserts() -> impl Strategy<Value = Vec<(AsciiChar, usize, Vec<f64>)>> {
+    pub(super) fn inserts() -> impl Strategy<Value = Vec<(AsciiChar, Vec<f64>)>> {
       let insert = (
         prop::sample::select(STATES.to_vec()).prop_map(AsciiChar::from_byte_unchecked),
-        0..100_usize,
         vec(0.0..1.0_f64, 4),
       );
       vec(insert, 0..20)
@@ -126,10 +120,10 @@ mod tests {
     use crate::partition::storage::sparse::SharedProfiles;
     use treetime_primitives::AsciiChar;
 
-    pub(super) fn entries(fixed: &SharedProfiles) -> Vec<(AsciiChar, usize, Vec<f64>)> {
+    pub(super) fn entries(fixed: &SharedProfiles) -> Vec<(AsciiChar, Vec<f64>)> {
       fixed
         .iter()
-        .map(|entry| (entry.state, entry.count, entry.dis.to_vec()))
+        .map(|entry| (entry.state, entry.dis.to_vec()))
         .collect()
     }
 

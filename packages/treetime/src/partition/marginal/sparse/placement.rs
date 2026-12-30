@@ -25,7 +25,7 @@ use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::optimize::sparse::{GroupedSiteContributions, PartitionContribution};
 use crate::partition::storage::observation_ranges::ObservationRanges;
 use crate::partition::storage::sparse::{
-  FitchSeqDistribution, SharedProfiles, SharedTable, SparseNodeObs, SparseSeqDistribution,
+  FitchSeqDistribution, SharedProfiles, SparseNodeObs, SparseSeqDistribution,
 };
 use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward};
 use eyre::Report;
@@ -585,16 +585,16 @@ pub(crate) fn fold_saturated(
       .get(state)
       .and_then(|profile| saturated_winner(&profile.dis, spread))
   };
-  if !full.shared.ranged.tables().is_empty() {
+  if !full.shared.ranged.is_empty() {
     let default = &full.shared.default;
-    let foldable = |table: &SharedTable| {
-      table.profiles.iter().all(|profile| {
+    let foldable = |profiles: &SharedProfiles| {
+      profiles.iter().all(|profile| {
         saturated_winner(&profile.dis, spread)
           .is_some_and(|winner| default_winner(profile.state, default) == Some(winner))
       })
     };
     let ranged = std::mem::take(&mut full.shared.ranged);
-    full.shared.ranged = ranged.retained(|table| !foldable(table));
+    full.shared.ranged = ranged.retained(|profiles| !foldable(profiles));
   }
   let positions = full.variable.iter().map(|(&pos, _)| (pos, pos + 1)).collect_vec();
   if positions.is_empty() {
@@ -1754,12 +1754,12 @@ impl Walk<'_> {
       })?;
       if intern_full_products() {
         #[cfg(test)]
-        let before = full.shared.ranged.tables().len();
+        let before = full.shared.ranged.len();
         full.shared.ranged = std::mem::take(&mut full.shared.ranged).interned();
         #[cfg(test)]
-        INTERNED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.tables().len()));
+        INTERNED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.len()));
         #[cfg(test)]
-        let before = full.shared.ranged.tables().len();
+        let before = full.shared.ranged.len();
         fold_saturated(
           &mut full,
           spread,
@@ -1767,7 +1767,7 @@ impl Walk<'_> {
           &self.partition.alphabet,
         );
         #[cfg(test)]
-        SATURATED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.tables().len()));
+        SATURATED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.len()));
       }
       Some(full)
     } else {

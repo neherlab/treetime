@@ -25,7 +25,7 @@ use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::schedule_scan::{NodeEdgeMaps, PerEdge};
-use treetime_primitives::{AsciiChar, AsciiTable, LogLh};
+use treetime_primitives::{AsciiChar, LogLh};
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_intersection::range_intersection_iter;
 use treetime_utils::make_internal_report;
@@ -122,7 +122,6 @@ impl SparseBackwardPass<'_> {
       let msg = vertex_product(
         &vertex,
         &factors,
-        None,
         is_root.then_some(gtr.pi()),
         ProfileSpace::Probability,
       )?;
@@ -228,7 +227,6 @@ pub(crate) fn own_state(alphabet: &Alphabet, obs: &SparseNodeObs, pos: usize, st
 }
 
 pub(super) fn leaf_message(obs: &SparseNodeObs, alphabet: &Alphabet) -> Result<SparseSeqDistribution, Report> {
-  let mut listed = AsciiTable::<usize>::default();
   let mut variable = VarPosMap::with_capacity(obs.fitch.variable.len());
   for (pos, profile) in &obs.fitch.variable {
     let dis = alphabet.construct_profile(profile.chars())?;
@@ -238,22 +236,12 @@ pub(super) fn leaf_message(obs: &SparseNodeObs, alphabet: &Alphabet) -> Result<S
       .get(pos)
       .copied()
       .filter(|state| alphabet.is_canonical(*state));
-    // Only resolved observations include the listed site in a canonical count.
-    if let Some(state) = chosen {
-      listed[state] += 1;
-    }
     let state = chosen.unwrap_or_else(|| profile.get_one());
     variable.insert_with(*pos, state, dis.len(), |row| aview_mut1(row).assign(&dis));
   }
   let mut shared = SharedProfiles::default();
   for state in alphabet.determined() {
-    let count = obs
-      .composition
-      .get(state)
-      .unwrap_or(0)
-      .checked_sub(listed[state])
-      .ok_or_else(|| make_internal_report!("Listed leaf sites exceed composition for {state}"))?;
-    shared.insert(state, count, alphabet.get_profile(state)?.iter().copied().collect());
+    shared.insert(state, alphabet.get_profile(state)?.iter().copied().collect());
   }
   Ok(SparseSeqDistribution {
     variable,

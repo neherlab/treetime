@@ -438,18 +438,25 @@ mod tests {
 
     let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
 
+    let composition = recon.partition.cached_composition_index()?;
     let root_edge_totals: Vec<(_, usize)> = graph
       .get_edges()
       .filter_map(|edge_ref| {
         let edge = edge_ref;
         (edge.source() == new_root_key).then(|| {
           let edge_data = &recon.edges.forward[&edge.key()];
-          let total: usize = edge_data
-            .msg_to_child
-            .shared
-            .default
-            .iter()
-            .map(|fixed| fixed.count)
+          assert!(
+            edge_data.msg_to_child.shared.default.len() > 0,
+            "msg_to_child.shared.default should be populated"
+          );
+          let total: usize = composition
+            .count_ranges_clamped(
+              new_root_key,
+              crate::partition::storage::composition_index::CompositionMode::Ancestral,
+              &[(0, recon.partition.length)],
+              &[],
+            )
+            .into_iter()
             .sum();
           (edge.target(), total)
         })

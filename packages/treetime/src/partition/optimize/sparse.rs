@@ -1,15 +1,24 @@
+use crate::alphabet::alphabet::Alphabet;
 use crate::gtr::gtr::GTR;
 use crate::partition::marginal::sparse::edge_profiles::visit_edge_profiles;
+use crate::partition::storage::composition_index::CompositionIndex;
 use crate::partition::storage::sparse::INLINE_STATES;
 use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs};
 use eyre::Report;
 use indexmap::IndexMap;
 use ndarray::{Array1, aview1};
 use smallvec::SmallVec;
+use treetime_graph::node::GraphNodeKey;
 use treetime_utils::cast::ToF64Exact;
 
+#[expect(clippy::too_many_arguments, reason = "extracts edge coefficients from sparse messages")]
 pub(crate) fn get_coefficients(
   gtr: &GTR,
+  composition: &CompositionIndex,
+  alphabet: &Alphabet,
+  length: usize,
+  parent: GraphNodeKey,
+  child: GraphNodeKey,
   backward: &SparseEdgeBackward,
   forward: &SparseEdgeForward,
   edge_obs: &SparseEdgeObs,
@@ -19,12 +28,23 @@ pub(crate) fn get_coefficients(
       + backward.msg_to_parent.variable.len()
       + forward.msg_to_child.shared.default.len(),
   );
-  visit_edge_profiles(backward, forward, edge_obs, gtr.pi(), |pair| {
-    site_contributions.add(
-      pair.count.to_f64_exact(),
-      aview1(pair.subtree).dot(gtr.v()) * aview1(&pair.outside).dot(&gtr.v_inv().t()),
-    );
-  })?;
+  visit_edge_profiles(
+    composition,
+    alphabet,
+    length,
+    parent,
+    child,
+    backward,
+    forward,
+    edge_obs,
+    gtr.pi(),
+    |pair| {
+      site_contributions.add(
+        pair.count.to_f64_exact(),
+        aview1(pair.subtree).dot(gtr.v()) * aview1(&pair.outside).dot(&gtr.v_inv().t()),
+      );
+    },
+  )?;
   Ok(PartitionContribution::new(site_contributions.into_vec(), gtr))
 }
 

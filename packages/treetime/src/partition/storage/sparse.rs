@@ -6,7 +6,6 @@ use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
 use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
-use eyre::Report;
 use indexmap::IndexMap;
 use indexmap::map::Entry;
 use itertools::Itertools;
@@ -15,11 +14,10 @@ use smallvec::SmallVec;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Index;
 use std::sync::Arc;
+use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, AsciiTable, LogLh, Seq, StateSet};
-use treetime_utils::interval::range::{range_contains, range_position};
+use treetime_utils::interval::range::range_position;
 use treetime_utils::interval::range_difference::range_difference;
-use treetime_utils::interval::range_intersection::range_intersection;
-use treetime_utils::make_internal_error;
 
 pub(crate) const INLINE_STATES: usize = 4;
 
@@ -100,9 +98,9 @@ impl<'a> NodePosterior<'a> {
       .missing
       .ranged
       .sorted_ranges()
-      .flat_map(move |(start, end, table)| {
+      .flat_map(move |(start, end, profiles)| {
         (start..end).filter_map(move |pos| {
-          let shared = table.profiles.get(self.reference(pos, sequence[pos]))?;
+          let shared = profiles.get(self.reference(pos, sequence[pos]))?;
           Some((
             pos,
             VarPos {
@@ -159,14 +157,14 @@ pub struct MissingRows {
 }
 
 impl MissingRows {
-  /// One row for every reference state on the ranges, including unknown and gap, with no counts.
+  /// One row for every reference state on the ranges, including unknown and gap.
   pub(crate) fn uniform(ranges: &[(usize, usize)], dis: &SiteProfile, alphabet: &Alphabet) -> Self {
     if ranges.is_empty() {
       return Self::default();
     }
     let mut profiles = SharedProfiles::default();
     for state in alphabet.canonical().chain([alphabet.unknown(), alphabet.gap()]) {
-      profiles.insert(state, 0, dis.clone());
+      profiles.insert(state, dis.clone());
     }
     Self {
       variable: VarPosMap::default(),
@@ -178,8 +176,7 @@ impl MissingRows {
     }
   }
 
-  /// The rows of a message on the ranges. The counts of shared rows are set to zero, because the restricted ranges
-  /// hold a different number of positions; callers that need multiplicities count them on the ranges.
+  /// The rows of a message on the ranges.
   pub(crate) fn restrict(message: &SparseSeqDistribution, ranges: &[(usize, usize)]) -> Self {
     let mut variable = VarPosMap::default();
     let mut points = Vec::new();
@@ -189,95 +186,64 @@ impl MissingRows {
         variable.insert(pos, profile.state, profile.dis);
       }
     }
-    let mut remaining = range_difference(ranges, &points);
-    let mut tables = Vec::new();
-    for table in message.shared.ranged.tables() {
-      if remaining.is_empty() {
-        break;
-      }
-      let held = range_intersection(&[remaining.clone(), table.ranges.to_vec()]);
-      if !held.is_empty() {
-        remaining = range_difference(&remaining, &held);
-        tables.push(SharedTable {
-          ranges: held.into(),
-          profiles: table.profiles.uncounted(),
-        });
-      }
+    let remaining = range_difference(ranges, &points);
+    if remaining.is_empty() {
+      return Self {
+        variable,
+        ranged: RangedTables::default(),
+      };
     }
-    if !remaining.is_empty() {
-      tables.push(SharedTable {
-        ranges: remaining.into(),
-        profiles: message.shared.default.uncounted(),
-      });
+    let src_spans = message.shared.ranged.spans();
+    let src_profiles = message.shared.ranged.profiles();
+    let mut out_profiles: Vec<SharedProfiles> = Vec::new();
+    let mut remap: Vec<Option<usize>> = vec![None; src_profiles.len()];
+    let mut default_id: Option<usize> = None;
+    let mut out_spans: Vec<(usize, usize, usize)> = Vec::new();
+
+    let mut span_idx = 0;
+    for &(mut cur, end) in &remaining {
+      while span_idx < src_spans.len() && src_spans[span_idx].1 <= cur {
+        span_idx += 1;
+      }
+      while cur < end {
+        while span_idx < src_spans.len() && src_spans[span_idx].1 <= cur {
+          span_idx += 1;
+        }
+        if let Some(&(s_start, s_end, s_id)) = src_spans.get(span_idx)
+          && s_start < end
+        {
+          if cur < s_start {
+            let id = *default_id.get_or_insert_with(|| {
+              let id = out_profiles.len();
+              out_profiles.push(message.shared.default.clone());
+              id
+            });
+            out_spans.push((cur, s_start, id));
+            cur = s_start;
+          }
+          let seg_end = end.min(s_end);
+          let id = *remap[s_id].get_or_insert_with(|| {
+            let id = out_profiles.len();
+            out_profiles.push(src_profiles[s_id].clone());
+            id
+          });
+          out_spans.push((cur, seg_end, id));
+          cur = seg_end;
+        } else {
+          let id = *default_id.get_or_insert_with(|| {
+            let id = out_profiles.len();
+            out_profiles.push(message.shared.default.clone());
+            id
+          });
+          out_spans.push((cur, end, id));
+          cur = end;
+        }
+      }
     }
     Self {
       variable,
-      ranged: tables.into_iter().collect(),
+      ranged: RangedTables::from_sorted_spans(out_profiles, out_spans),
     }
-  }
-
-  /// The rows of a message on the ranges, with their counts. Every table of the message must lie within the ranges or
-  /// outside them, and no site of the ranges may fall to the default table.
-  pub(crate) fn within(message: &SparseSeqDistribution, ranges: &[(usize, usize)]) -> Result<Self, Report> {
-    let mut variable = VarPosMap::default();
-    for &(start, end) in ranges {
-      for (pos, profile) in message.variable.profiles_in_range(start, end) {
-        variable.insert(pos, profile.state, profile.dis);
-      }
-    }
-    // Explicit sites inside a table are covered by its ranges.
-    let mut covered = variable
-      .keys()
-      .filter(|&&pos| message.shared.ranged.index_at(pos).is_none())
-      .count();
-    let mut tables = Vec::new();
-    for table in message.shared.ranged.tables() {
-      let Some(&(start, _)) = table.ranges.first() else {
-        continue;
-      };
-      if range_contains(ranges, start) {
-        if !range_difference(&table.ranges, ranges).is_empty() {
-          return make_internal_error!("A table from position {start} crosses the boundary of the restricted ranges");
-        }
-        covered += table.ranges.iter().map(|(start, end)| end - start).sum::<usize>();
-        tables.push(table.clone());
-      }
-    }
-    let total: usize = ranges.iter().map(|(start, end)| end - start).sum();
-    if covered != total {
-      return make_internal_error!(
-        "The restricted ranges hold {total} sites, but its tables and sites cover {covered}"
-      );
-    }
-    Ok(Self {
-      variable,
-      ranged: tables.into_iter().collect(),
-    })
-  }
-
-  /// Sets the count of every shared row by its state.
-  pub(crate) fn map_counts(mut self, count: impl Fn(AsciiChar) -> usize) -> Self {
-    for table in &mut self.ranged.tables {
-      for entry in &mut table.profiles.entries {
-        entry.count = count(entry.state);
-      }
-    }
-    self
-  }
-
-  /// Transforms every row together with the number of sites it stands for: one for an explicit site.
-  pub(crate) fn map_rows(&self, mut transform: impl FnMut(&[f64], usize) -> SiteProfile) -> Self {
-    let mut variable = VarPosMap::with_capacity(self.variable.len());
-    for (&pos, site) in &self.variable {
-      variable.insert(pos, site.state, &transform(site.dis, 1));
-    }
-    let mut ranged = self.ranged.clone();
-    for table in &mut ranged.tables {
-      for entry in &mut table.profiles.entries {
-        entry.dis = transform(&entry.dis, entry.count);
-      }
-    }
-    Self { variable, ranged }
   }
 
   pub(crate) fn map_dis(&self, transform: impl Fn(&[f64]) -> SiteProfile) -> Self {
@@ -352,6 +318,8 @@ pub struct SparseEdgeForward {
   pub(crate) msg_to_child: SparseSeqDistribution,
 
   pub(crate) branch_length: f64,
+  pub(crate) endpoints: Option<(GraphNodeKey, GraphNodeKey)>,
+  pub(crate) insertion_changes: Option<Box<[(usize, AsciiChar, AsciiChar)]>>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -368,6 +336,7 @@ impl SparseSeqDistribution {
     self.shared.at(pos).get(state)
   }
 
+  #[cfg(test)]
   pub(crate) fn profile_at(&self, pos: usize, state: AsciiChar) -> Option<&[f64]> {
     self
       .variable
@@ -393,9 +362,13 @@ impl SharedTables {
     }
   }
 
+  pub(crate) const fn with_ranged(default: SharedProfiles, ranged: RangedTables) -> Self {
+    Self { default, ranged }
+  }
+
   /// All tables, the default first.
   pub(crate) fn tables(&self) -> impl Iterator<Item = &SharedProfiles> {
-    std::iter::once(&self.default).chain(self.ranged.tables().iter().map(|table| &table.profiles))
+    std::iter::once(&self.default).chain(self.ranged.profiles().iter())
   }
 
   /// The table that covers a site.
@@ -412,128 +385,242 @@ impl SharedTables {
 }
 
 /// Shared tables that each cover their own ranges of sites, without a table for the sites outside these ranges.
+///
+/// `profiles` holds the dictionary of distinct profile tables, and `spans` holds sorted, disjoint, coalesced half-open
+/// intervals `(start, end, profile_id)`.
 #[derive(Clone, Debug, Default)]
 pub struct RangedTables {
-  tables: Vec<SharedTable>,
-  index: Option<RangeIndex>,
+  profiles: Vec<SharedProfiles>,
+  spans: Option<RangeIndex>,
 }
 
 impl RangedTables {
-  pub(crate) fn tables(&self) -> &[SharedTable] {
-    &self.tables
+  pub(crate) const fn is_empty(&self) -> bool {
+    self.profiles.is_empty()
+  }
+
+  pub(crate) const fn len(&self) -> usize {
+    self.profiles.len()
+  }
+
+  pub(crate) fn profiles(&self) -> &[SharedProfiles] {
+    &self.profiles
+  }
+
+  pub(crate) fn profile(&self, index: usize) -> &SharedProfiles {
+    &self.profiles[index]
+  }
+
+  pub(crate) fn spans(&self) -> &[(usize, usize, usize)] {
+    self.spans.as_deref().unwrap_or_default()
+  }
+
+  #[cfg(test)]
+  pub(crate) fn ranges_of(&self, index: usize) -> Vec<(usize, usize)> {
+    self
+      .spans()
+      .iter()
+      .filter(|&&(_, _, id)| id == index)
+      .map(|&(start, end, _)| (start, end))
+      .collect()
+  }
+
+  /// Intersects sorted disjoint `domain` intervals with `self.spans()`, returning uncovered portions (default) and
+  /// per-profile covered ranges.
+  pub(crate) fn partition_domain(&self, domain: &[(usize, usize)]) -> (Vec<(usize, usize)>, BTreeMap<usize, Vec<(usize, usize)>>) {
+    let spans = self.spans();
+    let mut default_ranges: Vec<(usize, usize)> = Vec::new();
+    let mut table_ranges: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
+    let mut span_idx = 0;
+    for &(mut cur, end) in domain {
+      while cur < end {
+        while span_idx < spans.len() && spans[span_idx].1 <= cur {
+          span_idx += 1;
+        }
+        if let Some(&(s_start, s_end, id)) = spans.get(span_idx)
+          && s_start < end
+        {
+          if cur < s_start {
+            default_ranges.push((cur, s_start));
+            cur = s_start;
+          }
+          let seg_end = end.min(s_end);
+          table_ranges.entry(id).or_default().push((cur, seg_end));
+          cur = seg_end;
+        } else {
+          default_ranges.push((cur, end));
+          cur = end;
+        }
+      }
+    }
+    (default_ranges, table_ranges)
+  }
+
+  pub(crate) fn from_sorted_spans(profiles: Vec<SharedProfiles>, spans: Vec<(usize, usize, usize)>) -> Self {
+    let mut coalesced: Vec<(usize, usize, usize)> = Vec::with_capacity(spans.len());
+    for (start, end, id) in spans {
+      if start >= end {
+        continue;
+      }
+      debug_assert!(id < profiles.len());
+      match coalesced.last_mut() {
+        Some(last) if last.1 == start && last.2 == id => last.1 = end,
+        _ => {
+          debug_assert!(coalesced.last().is_none_or(|last| last.1 <= start));
+          coalesced.push((start, end, id));
+        },
+      }
+    }
+    Self {
+      profiles,
+      spans: (!coalesced.is_empty()).then(|| coalesced.into()),
+    }
+  }
+
+  pub(crate) fn from_unsorted_spans(profiles: Vec<SharedProfiles>, mut spans: Vec<(usize, usize, usize)>) -> Self {
+    spans.sort_unstable();
+    Self::from_sorted_spans(profiles, spans)
+  }
+
+  /// Combines two disjoint ranged layouts in O(S_a + S_b) without sorting.
+  pub(crate) fn merge_disjoint(left: &Self, right: &Self) -> Self {
+    if right.is_empty() {
+      return left.clone();
+    }
+    if left.is_empty() {
+      return right.clone();
+    }
+    let offset = left.profiles.len();
+    let mut profiles = Vec::with_capacity(left.profiles.len() + right.profiles.len());
+    profiles.extend(left.profiles.iter().cloned());
+    profiles.extend(right.profiles.iter().cloned());
+    let left_spans = left.spans();
+    let right_spans = right.spans();
+    let mut merged = Vec::with_capacity(left_spans.len() + right_spans.len());
+    let (mut left_idx, mut right_idx) = (0, 0);
+    while left_idx < left_spans.len() && right_idx < right_spans.len() {
+      if left_spans[left_idx].0 < right_spans[right_idx].0 {
+        merged.push(left_spans[left_idx]);
+        left_idx += 1;
+      } else {
+        let (start, end, id) = right_spans[right_idx];
+        merged.push((start, end, id + offset));
+        right_idx += 1;
+      }
+    }
+    merged.extend_from_slice(&left_spans[left_idx..]);
+    merged.extend(
+      right_spans[right_idx..]
+        .iter()
+        .map(|&(start, end, id)| (start, end, id + offset)),
+    );
+    Self::from_sorted_spans(profiles, merged)
   }
 
   pub(crate) fn index_at(&self, pos: usize) -> Option<usize> {
-    let index = self.index.as_deref()?;
-    range_position(index, pos, |&(start, end, _)| (start, end)).map(|i| index[i].2)
+    let spans = self.spans.as_deref()?;
+    range_position(spans, pos, |&(start, end, _)| (start, end)).map(|i| spans[i].2)
   }
 
   pub(crate) fn at(&self, pos: usize) -> Option<&SharedProfiles> {
-    self.index_at(pos).map(|table| &self.tables[table].profiles)
+    self.index_at(pos).map(|table| &self.profiles[table])
   }
 
-  pub(crate) fn sorted_ranges(&self) -> impl Iterator<Item = (usize, usize, &SharedTable)> {
+  pub(crate) fn sorted_ranges(&self) -> impl Iterator<Item = (usize, usize, &SharedProfiles)> {
     self
-      .index
+      .spans()
+      .iter()
+      .map(|&(start, end, table)| (start, end, &self.profiles[table]))
+  }
+
+  pub(crate) fn retained(self, mut keep: impl FnMut(&SharedProfiles) -> bool) -> Self {
+    let mut remap: Vec<Option<usize>> = Vec::with_capacity(self.profiles.len());
+    let mut new_profiles = Vec::with_capacity(self.profiles.len());
+    for profiles in self.profiles {
+      if keep(&profiles) {
+        remap.push(Some(new_profiles.len()));
+        new_profiles.push(profiles);
+      } else {
+        remap.push(None);
+      }
+    }
+    if new_profiles.len() == remap.len() {
+      return Self {
+        profiles: new_profiles,
+        spans: self.spans,
+      };
+    }
+    let spans = self
+      .spans
       .as_deref()
       .unwrap_or_default()
       .iter()
-      .map(|&(start, end, table)| (start, end, &self.tables[table]))
-  }
-
-  pub(crate) fn profiles_mut(&mut self, table: usize) -> &mut SharedProfiles {
-    &mut self.tables[table].profiles
-  }
-
-  pub(crate) fn profile_mut(&mut self, table: usize, state: AsciiChar) -> Option<&mut SharedProfile> {
-    self.tables[table]
-      .profiles
-      .entries
-      .iter_mut()
-      .find(|profile| profile.state == state)
-  }
-
-  pub(crate) fn retained(self, mut keep: impl FnMut(&SharedTable) -> bool) -> Self {
-    let before = self.tables.len();
-    let tables = self.tables.iter().filter(|table| keep(table)).cloned().collect_vec();
-    if tables.len() == before {
-      return self;
-    }
-    tables.into_iter().collect()
+      .filter_map(|&(start, end, id)| remap[id].map(|new_id| (start, end, new_id)))
+      .collect();
+    Self::from_sorted_spans(new_profiles, spans)
   }
 
   pub(crate) fn interned(self) -> Self {
-    let mut merged: IndexMap<Vec<(AsciiChar, Vec<u64>)>, (Vec<(usize, usize)>, SharedProfiles)> = IndexMap::new();
-    for table in &self.tables {
-      let key = table
-        .profiles
+    let mut merged: IndexMap<Vec<(AsciiChar, Vec<u64>)>, usize> = IndexMap::new();
+    let mut new_profiles: Vec<SharedProfiles> = Vec::with_capacity(self.profiles.len());
+    let mut remap: Vec<usize> = Vec::with_capacity(self.profiles.len());
+    for profiles in &self.profiles {
+      let key = profiles
         .iter()
         .map(|profile| (profile.state, profile.dis.iter().map(|v| v.to_bits()).collect()))
         .collect_vec();
       match merged.entry(key) {
-        Entry::Occupied(mut entry) => {
-          let (ranges, profiles) = entry.get_mut();
-          ranges.extend(table.ranges.iter().copied());
-          for (into, from) in profiles.entries.iter_mut().zip(table.profiles.iter()) {
-            into.count += from.count;
-          }
+        Entry::Occupied(entry) => {
+          remap.push(*entry.get());
         },
         Entry::Vacant(entry) => {
-          entry.insert((table.ranges.to_vec(), table.profiles.clone()));
+          let dst = new_profiles.len();
+          entry.insert(dst);
+          new_profiles.push(profiles.clone());
+          remap.push(dst);
         },
       }
     }
-    if merged.len() == self.tables.len() {
+    if new_profiles.len() == self.profiles.len() {
       return self;
     }
-    merged
-      .into_values()
-      .map(|(mut ranges, profiles)| {
-        ranges.sort_unstable();
-        let mut coalesced: Vec<(usize, usize)> = Vec::with_capacity(ranges.len());
-        for (start, end) in ranges {
-          match coalesced.last_mut() {
-            Some(last) if last.1 == start => last.1 = end,
-            _ => coalesced.push((start, end)),
-          }
-        }
-        SharedTable {
-          ranges: coalesced.into(),
-          profiles,
-        }
-      })
-      .collect()
+    let spans = self
+      .spans
+      .as_deref()
+      .unwrap_or_default()
+      .iter()
+      .map(|&(start, end, id)| (start, end, remap[id]))
+      .collect();
+    Self::from_sorted_spans(new_profiles, spans)
   }
 
   pub(crate) fn map_dis(&self, transform: impl Fn(&SiteProfile) -> SiteProfile) -> Self {
     Self {
-      tables: self
-        .tables
-        .iter()
-        .map(|table| SharedTable {
-          ranges: Arc::clone(&table.ranges),
-          profiles: table.profiles.map_dis(&transform),
-        })
-        .collect(),
-      index: self.index.clone(),
+      profiles: self.profiles.iter().map(|p| p.map_dis(&transform)).collect(),
+      spans: self.spans.clone(),
     }
+  }
+
+  #[cfg(test)]
+  pub(crate) fn spans_arc(&self) -> Option<&RangeIndex> {
+    self.spans.as_ref()
   }
 }
 
 impl FromIterator<SharedTable> for RangedTables {
   fn from_iter<I: IntoIterator<Item = SharedTable>>(tables: I) -> Self {
-    let tables = tables.into_iter().collect_vec();
-    let mut index = tables
-      .iter()
-      .enumerate()
-      .flat_map(|(i, table)| table.ranges.iter().map(move |&(a, b)| (a, b, i)))
-      .collect_vec();
-    index.sort_unstable();
-    debug_assert!(index.is_sorted_by(|a, b| a.1 <= b.0));
-    Self {
-      tables,
-      index: (!index.is_empty()).then(|| index.into()),
+    let mut profiles = Vec::new();
+    let mut spans = Vec::new();
+    for table in tables {
+      let id = profiles.len();
+      for &(a, b) in table.ranges.iter() {
+        if a < b {
+          spans.push((a, b, id));
+        }
+      }
+      profiles.push(table.profiles);
     }
+    Self::from_unsorted_spans(profiles, spans)
   }
 }
 
@@ -556,8 +643,8 @@ impl SharedProfiles {
     self.entries.get(index).filter(|entry| entry.state == state)
   }
 
-  pub(crate) fn insert(&mut self, state: AsciiChar, count: usize, dis: SiteProfile) {
-    let entry = SharedProfile { state, count, dis };
+  pub(crate) fn insert(&mut self, state: AsciiChar, dis: SiteProfile) {
+    let entry = SharedProfile { state, dis };
     if self.entries.last().is_none_or(|last| last.state < state) {
       self.entries.push(entry);
       return;
@@ -572,29 +659,8 @@ impl SharedProfiles {
     self.entries.iter()
   }
 
-  /// Takes one site of a state out of the row: the row of the site, if the row stands for a site.
-  pub(crate) fn take_one(&mut self, state: AsciiChar) -> Option<SiteProfile> {
-    let index = self.entries.partition_point(|entry| entry.state < state);
-    let entry = self.entries.get_mut(index).filter(|entry| entry.state == state)?;
-    entry.count = entry.count.checked_sub(1)?;
-    Some(entry.dis.clone())
-  }
-
   pub(crate) fn len(&self) -> usize {
     self.entries.len()
-  }
-
-  pub(crate) fn uncounted(&self) -> Self {
-    Self {
-      entries: self
-        .entries
-        .iter()
-        .map(|entry| SharedProfile {
-          count: 0,
-          ..entry.clone()
-        })
-        .collect(),
-    }
   }
 
   pub(crate) fn map_dis(&self, transform: impl Fn(&SiteProfile) -> SiteProfile) -> Self {
@@ -604,7 +670,6 @@ impl SharedProfiles {
         .iter()
         .map(|entry| SharedProfile {
           state: entry.state,
-          count: entry.count,
           dis: transform(&entry.dis),
         })
         .collect(),
@@ -627,7 +692,6 @@ impl Index<AsciiChar> for SharedProfiles {
 #[derive(Clone, Debug)]
 pub struct SharedProfile {
   pub(crate) state: AsciiChar,
-  pub(crate) count: usize,
   pub(crate) dis: SiteProfile,
 }
 

@@ -186,6 +186,16 @@ impl PartitionMarginalSparse {
 
   /// Returns a shared composition index valid for `schedule` (eager `Ancestral` + root `States`/`Reference`),
   /// rebuilding if absent or if the graph topology fingerprint changed.
+  pub(crate) fn cached_composition_index(&self) -> Result<Arc<CompositionIndex>, Report> {
+    self
+      .composition
+      .0
+      .read()
+      .as_ref()
+      .map(Arc::clone)
+      .ok_or_else(|| make_internal_report!("Composition index is not built for sparse partition"))
+  }
+
   pub(crate) fn composition_index(&self, schedule: &GraphSchedule<'_>) -> Result<Arc<CompositionIndex>, Report> {
     let fp = topology_fingerprint(self, schedule);
     if let Some(cached) = self.composition.get_matching(fp) {
@@ -248,10 +258,20 @@ impl PartitionMarginalSparse {
     forward: &EdgeMap<SparseEdgeForward>,
     edge_key: GraphEdgeKey,
   ) -> Result<OptimizationContribution, Report> {
+    let composition = self.cached_composition_index()?;
+    let fwd = &forward[&edge_key];
+    let (parent, child) = fwd
+      .endpoints
+      .ok_or_else(|| make_internal_report!("Forward edge {edge_key} has no recorded endpoints"))?;
     OptimizationContribution::from_sparse(
       gtr,
+      &composition,
+      &self.alphabet,
+      self.length,
+      parent,
+      child,
       &backward[&edge_key],
-      &forward[&edge_key],
+      fwd,
       &self.obs_edges[&edge_key],
     )
   }

@@ -40,20 +40,18 @@ mod tests {
         .fold(0.0, f64::max)
     };
     let mut out = String::new();
-    let counts = |profiles: &SharedProfiles| profiles.iter().map(|p| format!("{}{}", p.state, p.count)).join(",");
-    writeln!(out, "    default [{}]", counts(default))?;
+    writeln!(out, "    default")?;
     for profile in default.iter() {
       writeln!(out, "      {} {}", profile.state, row(&profile.dis))?;
     }
-    for table in message.shared.ranged.tables() {
+    for (id, profiles) in message.shared.ranged.profiles().iter().enumerate() {
       writeln!(
         out,
-        "    table {:?} [{}] max deviation from default {:.2e}",
-        table.ranges,
-        counts(&table.profiles),
-        deviation(&table.profiles)
+        "    table {:?} max deviation from default {:.2e}",
+        message.shared.ranged.ranges_of(id),
+        deviation(profiles)
       )?;
-      for profile in table.profiles.iter() {
+      for profile in profiles.iter() {
         writeln!(out, "      {} {}", profile.state, row(&profile.dis))?;
       }
     }

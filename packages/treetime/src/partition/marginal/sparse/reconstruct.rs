@@ -39,19 +39,26 @@ pub(crate) fn shared_map_changes(
   partition: &PartitionMarginalSparse,
 ) -> Result<Vec<Sub>, Report> {
   let alphabet = &partition.alphabet;
-  let changes = |profiles: &SharedProfiles| profiles.iter().any(|p| p.count > 0 && p.mode(alphabet) != p.state);
+  let changes = |profiles: &SharedProfiles| profiles.iter().any(|p| p.mode(alphabet) != p.state);
   let ranges = if changes(&node.profile.shared.default) {
     vec![(0, partition.length)]
   } else {
+    let changed: Vec<bool> = node
+      .profile
+      .shared
+      .ranged
+      .profiles()
+      .iter()
+      .map(changes)
+      .collect();
     node
       .profile
       .shared
       .ranged
-      .tables()
+      .spans()
       .iter()
-      .filter(|group| changes(&group.profiles))
-      .flat_map(|group| group.ranges.iter().copied())
-      .sorted_unstable()
+      .filter(|&&(_, _, id)| changed[id])
+      .map(|&(start, end, _)| (start, end))
       .collect_vec()
   };
   let mut result = vec![];
@@ -146,9 +153,9 @@ pub(crate) fn internal_ambiguity(
     .profile
     .shared
     .ranged
-    .tables()
+    .profiles()
     .iter()
-    .map(|group| codes(&group.profiles))
+    .map(codes)
     .collect_vec();
   if !default_codes.is_empty() || group_codes.iter().any(|codes| !codes.is_empty()) {
     let shared_sites = sequence

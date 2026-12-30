@@ -6,7 +6,7 @@
 mod tests {
   use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
-  use crate::partition::marginal::sparse::message::{WALK_CENSUS, WALK_NODES, WalkCensus, without_merging_missing};
+  use crate::partition::marginal::sparse::message::{WALK_CENSUS, WALK_NODES, WalkCensus};
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::placement::{FitSettings, Placements, audit_zero_arms};
   use crate::partition::marginal::sparse::rounds::{Candidate, Footprint, Refined, RoundSettings, select};
@@ -588,44 +588,49 @@ mod tests {
     })
   }
 
-  fn merge_tables(census: &mut TableCensus, tables: &[&SharedTable], fold: FoldTolerance, canonical: &[AsciiChar]) {
+  fn merge_tables(
+    census: &mut TableCensus,
+    tables: &[(&SharedProfiles, Vec<(usize, usize)>)],
+    fold: FoldTolerance,
+    canonical: &[AsciiChar],
+  ) {
     census.tables += tables.len();
     census.max_tables = census.max_tables.max(tables.len());
-    census.profiles += tables.iter().map(|table| table.profiles.len()).sum::<usize>();
-    census.ranges += tables.iter().map(|table| table.ranges.len()).sum::<usize>();
+    census.profiles += tables.iter().map(|(profiles, _)| profiles.len()).sum::<usize>();
+    census.ranges += tables.iter().map(|(_, ranges)| ranges.len()).sum::<usize>();
     let key_state = canonical.iter().copied().max_by_key(|&state| {
       tables
         .iter()
-        .filter(|table| table.profiles.get(state).is_some())
+        .filter(|(profiles, _)| profiles.get(state).is_some())
         .count()
     });
-    let key_of = |table: &SharedTable| {
+    let key_of = |profiles: &SharedProfiles| {
       key_state.and_then(|state| {
         let index = canonical.iter().position(|&c| c == state)?;
-        table.profiles.get(state).map(|profile| profile.dis[index])
+        profiles.get(state).map(|profile| profile.dis[index])
       })
     };
     let (mut keyed, unkeyed): (Vec<_>, Vec<_>) = tables
       .iter()
-      .map(|&table| (key_of(table), table))
+      .map(|(profiles, ranges)| (key_of(profiles), (*profiles, ranges.as_slice())))
       .partition(|(key, _)| key.is_some());
     keyed.sort_by(|a, b| a.0.unwrap_or(0.0).total_cmp(&b.0.unwrap_or(0.0)));
     let mut sets: Vec<(f64, SharedProfiles, Vec<(usize, usize)>)> = vec![];
-    for (key, table) in keyed.into_iter().chain(unkeyed) {
+    for (key, (profiles, table_ranges)) in keyed.into_iter().chain(unkeyed) {
       let key = key.unwrap_or(f64::NAN);
       let found = sets.iter_mut().rev().find(|(rep_key, rep, _)| {
-        (key.is_nan() || rep_key.is_nan() || key - *rep_key <= fold.absolute) && compatible(fold, rep, &table.profiles)
+        (key.is_nan() || rep_key.is_nan() || key - *rep_key <= fold.absolute) && compatible(fold, rep, profiles)
       });
       match found {
         Some((_, rep, ranges)) => {
-          for profile in table.profiles.iter() {
+          for profile in profiles.iter() {
             if rep.get(profile.state).is_none() {
-              rep.insert(profile.state, profile.count, profile.dis.clone());
+              rep.insert(profile.state, profile.dis.clone());
             }
           }
-          ranges.extend(table.ranges.iter().copied());
+          ranges.extend(table_ranges.iter().copied());
         },
-        None => sets.push((key, table.profiles.clone(), table.ranges.to_vec())),
+        None => sets.push((key, profiles.clone(), table_ranges.to_vec())),
       }
     }
     census.merged_tables += sets.len();
@@ -665,19 +670,24 @@ mod tests {
         let message = &up.msg_to_parent;
         backward.messages += 1;
         backward.rows += message.variable.len();
-        merge_tables(
-          &mut backward,
-          &message.shared.ranged.tables().iter().collect_vec(),
-          fold,
-          &canonical,
-        );
+        let up_tables = message
+          .shared
+          .ranged
+          .profiles()
+          .iter()
+          .enumerate()
+          .map(|(id, profiles)| (profiles, message.shared.ranged.ranges_of(id)))
+          .collect_vec();
+        merge_tables(&mut backward, &up_tables, fold, &canonical);
         let down = &part.edges.forward[&edge.key()].msg_to_child;
         let (kept, other): (Vec<_>, Vec<_>) = down
           .shared
           .ranged
-          .tables()
+          .profiles()
           .iter()
-          .partition(|table| contained(&table.ranges, &up.child_no_data));
+          .enumerate()
+          .map(|(id, profiles)| (profiles, down.shared.ranged.ranges_of(id)))
+          .partition(|(_, ranges)| contained(ranges, &up.child_no_data));
         forward_kept.messages += 1;
         forward_other.messages += 1;
         forward_other.rows += down.variable.len();
@@ -698,47 +708,43 @@ mod tests {
       return Ok(());
     };
     let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
-    for merge in [false, true] {
-      let (refined, _) = pool.install(|| {
-        let go = || load_tree(&dir, &format!("{dir}/opt_pars.nwk"));
-        if merge { go() } else { without_merging_missing(go) }
-      })?;
-      let graph = &refined.graph;
-      let mut census: BTreeMap<&str, (usize, usize, usize)> = BTreeMap::new();
-      let mut seen = BTreeSet::new();
-      for part in &refined.partitions {
-        for edge in graph.get_edges() {
-          let child = graph.edge_endpoints(edge.key())?.1;
-          let leaf = graph
-            .get_node(child)
-            .is_some_and(|node| graph.children_keys_of(node).next().is_none());
-          let message = &part.edges.forward[&edge.key()].msg_to_child;
-          let entry = census
-            .entry(if leaf { "into leaves" } else { "into internal nodes" })
-            .or_default();
-          let tables = message.shared.ranged.tables();
-          let intervals = tables.iter().map(|table| table.ranges.len()).sum::<usize>();
-          entry.0 += tables.len();
-          entry.1 += intervals;
-          entry.2 += size_of_val(tables) + intervals * size_of::<(usize, usize, usize)>();
-          for table in tables {
-            if seen.insert(table.ranges.as_ptr()) {
-              entry.2 += 2 * size_of::<usize>() + table.ranges.len() * size_of::<(usize, usize)>();
-            }
-            assert!(table.profiles.iter().all(|profile| !profile.dis.spilled()));
-          }
+    let (refined, _) = pool.install(|| load_tree(&dir, &format!("{dir}/opt_pars.nwk")))?;
+    let graph = &refined.graph;
+    let mut census: BTreeMap<&str, (usize, usize, usize)> = BTreeMap::new();
+    let mut seen = BTreeSet::new();
+    for part in &refined.partitions {
+      for edge in graph.get_edges() {
+        let child = graph.edge_endpoints(edge.key())?.1;
+        let leaf = graph
+          .get_node(child)
+          .is_some_and(|node| graph.children_keys_of(node).next().is_none());
+        let message = &part.edges.forward[&edge.key()].msg_to_child;
+        let entry = census
+          .entry(if leaf { "into leaves" } else { "into internal nodes" })
+          .or_default();
+        let profiles = message.shared.ranged.profiles();
+        let spans = message.shared.ranged.spans();
+        let intervals = spans.len();
+        entry.0 += profiles.len();
+        entry.1 += intervals;
+        entry.2 += size_of_val(profiles);
+        if let Some(arc) = message.shared.ranged.spans_arc()
+          && seen.insert(arc.as_ptr())
+        {
+          entry.2 += 2 * size_of::<usize>() + size_of_val(spans);
+        }
+        for profile_set in profiles {
+          assert!(profile_set.iter().all(|profile| !profile.dis.spilled()));
         }
       }
-      for (name, (tables, intervals, bytes)) in census {
-        eprintln!(
-          "merge {merge}, downward tables {name}: {tables} tables, {intervals} intervals, {:.2} MiB retained",
-          bytes.to_f64_exact() / 1048576.0
-        );
-      }
-      if merge {
-        approximate_merge_census(&refined)?;
-      }
     }
+    for (name, (tables, intervals, bytes)) in census {
+      eprintln!(
+        "downward tables {name}: {tables} tables, {intervals} intervals, {:.2} MiB retained",
+        bytes.to_f64_exact() / 1048576.0
+      );
+    }
+    approximate_merge_census(&refined)?;
     Ok(())
   }
 
@@ -762,7 +768,7 @@ mod tests {
 
   fn count_identical(census: &mut IdenticalCensus, message: &SparseSeqDistribution, fold: FoldTolerance) {
     let default = &message.shared.default;
-    let tables = message.shared.ranged.tables();
+    let tables = message.shared.ranged.profiles();
     census.messages += 1;
     census.tables += tables.len();
     let against_default = |profiles: &SharedProfiles, close: &dyn Fn(&[f64], &[f64]) -> bool| {
@@ -776,41 +782,32 @@ mod tests {
     let close = |a: &[f64], b: &[f64]| fold.is_close(a, b);
     let mut keys: BTreeMap<Vec<(AsciiChar, Vec<u64>)>, usize> = BTreeMap::new();
     for table in tables {
-      if against_default(&table.profiles, &same_bits) {
+      if against_default(table, &same_bits) {
         census.default_bits += 1;
       } else {
-        *keys.entry(table_key(&table.profiles)).or_default() += 1;
+        *keys.entry(table_key(table)).or_default() += 1;
       }
-      if against_default(&table.profiles, &close) {
+      if against_default(table, &close) {
         census.default_close += 1;
       }
     }
     census.duplicate_bits += keys.values().filter(|&&n| n > 1).sum::<usize>();
-    let mut intervals = tables
-      .iter()
-      .enumerate()
-      .flat_map(|(index, table)| table.ranges.iter().map(move |&(start, end)| (start, end, index)))
-      .collect_vec();
-    intervals.sort_unstable();
     let mut adjacent = BTreeSet::new();
-    for (&(_, left_end, left), &(right_start, _, right)) in intervals.iter().tuple_windows() {
-      if left_end == right_start
-        && left != right
-        && table_key(&tables[left].profiles) == table_key(&tables[right].profiles)
-      {
+    for (&(_, left_end, left), &(right_start, _, right)) in message.shared.ranged.spans().iter().tuple_windows() {
+      if left_end == right_start && left != right && table_key(&tables[left]) == table_key(&tables[right]) {
         adjacent.insert(left);
         adjacent.insert(right);
       }
     }
     census.adjacent_duplicate += adjacent.len();
     let mut representatives: Vec<&SharedProfiles> = vec![];
-    for table in tables.iter().filter(|table| !against_default(&table.profiles, &close)) {
+    for table in tables.iter().filter(|table| !against_default(table, &close)) {
       let matches = |rep: &&SharedProfiles| {
-        rep.len() == table.profiles.len()
-          && izip!(rep.iter(), table.profiles.iter()).all(|(a, b)| a.state == b.state && fold.is_close(&a.dis, &b.dis))
+        rep.len() == table.len()
+          && izip!(rep.iter(), table.iter()).all(|(a, b)| a.state == b.state && fold.is_close(&a.dis, &b.dis))
       };
       if !representatives.iter().any(matches) {
-        representatives.push(&table.profiles);
+        representatives.push(table);
       }
     }
     census.representatives_close += representatives.len();
@@ -893,22 +890,35 @@ mod tests {
         let down = &part.edges.forward[&key].msg_to_child;
         let up = &part.edges.backward[&key].msg_to_parent;
         let no_data = &part.edges.backward[&key].child_no_data;
-        let in_no_data = |table: &SharedTable| {
-          table
-            .ranges
+        let down_tables = down
+          .shared
+          .ranged
+          .profiles()
+          .iter()
+          .enumerate()
+          .map(|(id, profiles)| (profiles, down.shared.ranged.ranges_of(id)))
+          .collect_vec();
+        let in_no_data = |ranges: &[(usize, usize)]| {
+          ranges
             .first()
             .is_some_and(|&(start, _)| range_contains(no_data, start))
         };
         let subs = partition.obs_edges()[&key].fitch_subs();
-        for state in partition.alphabet.canonical() {
-          let truth = down
-            .shared
-            .ranged
-            .tables()
-            .iter()
-            .filter(|table| in_no_data(table))
-            .filter_map(|table| table.profiles.get(state).map(|profile| profile.count))
-            .sum::<usize>()
+        let composition_idx = partition.cached_composition_index()?;
+        let listed_no_data: Vec<usize> = down
+          .variable
+          .keys()
+          .copied()
+          .filter(|&pos| range_contains(no_data, pos))
+          .collect();
+        let no_data_counts = composition_idx.count_ranges_clamped(
+          parent,
+          crate::partition::storage::composition_index::CompositionMode::Ancestral,
+          no_data,
+          &listed_no_data,
+        );
+        for (state_idx, state) in partition.alphabet.canonical().enumerate() {
+          let truth = no_data_counts[state_idx]
             + down
               .variable
               .iter()
@@ -935,15 +945,12 @@ mod tests {
             ));
           }
         }
-        let observed = down
-          .shared
-          .ranged
-          .tables()
+        let observed = down_tables
           .iter()
-          .filter(|table| !in_no_data(table))
+          .filter(|(_, ranges)| !in_no_data(ranges))
           .collect_vec();
-        let close_to_default = |table: &SharedTable| {
-          table.profiles.iter().all(|profile| {
+        let close_to_default = |profiles: &SharedProfiles| {
+          profiles.iter().all(|profile| {
             down
               .shared
               .default
@@ -957,13 +964,13 @@ mod tests {
         };
         for merged in [false, true] {
           let mut groups: Vec<(&SharedProfiles, Vec<(usize, usize)>)> = vec![];
-          for table in &observed {
-            if merged && close_to_default(table) {
+          for &(profiles, ranges) in &observed {
+            if merged && close_to_default(profiles) {
               continue;
             }
-            match groups.iter_mut().find(|(rep, _)| merged && same(rep, &table.profiles)) {
-              Some((_, ranges)) => ranges.extend(table.ranges.iter().copied()),
-              None => groups.push((&table.profiles, table.ranges.to_vec())),
+            match groups.iter_mut().find(|(rep, _)| merged && same(rep, profiles)) {
+              Some((_, acc)) => acc.extend(ranges.iter().copied()),
+              None => groups.push((profiles, ranges.clone())),
             }
           }
           let entry = straddle
@@ -974,8 +981,8 @@ mod tests {
           for (_, ranges) in &mut groups {
             ranges.sort_unstable();
             let d = ranges.clone();
-            for table in up.shared.ranged.tables() {
-              let u = table.ranges.to_vec();
+            for up_id in 0..up.shared.ranged.len() {
+              let u = up.shared.ranged.ranges_of(up_id);
               let shared = span(&range_intersection(&[d.clone(), u.clone()]));
               if shared == 0 {
                 continue;
@@ -1321,16 +1328,17 @@ mod tests {
         let parent_no_data = &part.node_states[&parent].no_data;
         let message = &part.edges.forward[&key].msg_to_child;
         let default = &message.shared.default;
-        for table in message.shared.ranged.tables() {
-          let origin = if !contained(&table.ranges, child_no_data) {
+        for (id, profiles) in message.shared.ranged.profiles().iter().enumerate() {
+          let ranges = message.shared.ranged.ranges_of(id);
+          let origin = if !contained(&ranges, child_no_data) {
             "observed"
-          } else if contained(&table.ranges, parent_no_data) {
+          } else if contained(&ranges, parent_no_data) {
             "inherited"
           } else {
             "newly missing"
           };
           let distance = |close: &dyn Fn(&[f64], &[f64]) -> bool| {
-            table.profiles.iter().all(|profile| {
+            profiles.iter().all(|profile| {
               default
                 .get(profile.state)
                 .is_some_and(|base| close(&profile.dis, &base.dis))
@@ -1345,8 +1353,8 @@ mod tests {
           };
           let entry = census.entry((destination, origin, closeness)).or_default();
           entry.0 += 1;
-          entry.1 += table.ranges.len();
-          entry.2 += span(&table.ranges);
+          entry.1 += ranges.len();
+          entry.2 += span(&ranges);
         }
       }
     }
@@ -1368,16 +1376,16 @@ mod tests {
         let parent_no_data = &part.node_states[&parent].no_data;
         let message = &part.edges.forward[&edge.key()].msg_to_child;
         let default = &message.shared.default;
-        for table in message.shared.ranged.tables() {
+        for (id, profiles) in message.shared.ranged.profiles().iter().enumerate() {
+          let ranges = message.shared.ranged.ranges_of(id);
           let rows = || {
-            table
-              .profiles
+            profiles
               .iter()
               .filter_map(|profile| default.get(profile.state).map(|base| (profile, base)))
           };
-          let class = if !contained(&table.ranges, child_no_data) {
+          let class = if !contained(&ranges, child_no_data) {
             "observed"
-          } else if contained(&table.ranges, parent_no_data) {
+          } else if contained(&ranges, parent_no_data) {
             if rows().all(|(profile, base)| fold.is_close(&profile.dis, &base.dis)) {
               "inherited, within tolerance of the default"
             } else {
@@ -1386,24 +1394,18 @@ mod tests {
           } else if rows().all(|(profile, base)| same_bits(&profile.dis, &base.dis)) {
             "newly missing, already merged"
           } else {
-            let explicit = table
-              .ranges
+            let explicit = ranges
               .iter()
               .any(|&(start, end)| message.variable.keys().any(|&pos| start <= pos && pos < end));
-            match (
-              rows().all(|(profile, base)| fold.is_close(&profile.dis, &base.dis)),
-              rows().all(|(profile, base)| profile.count == 0 || fold.is_close(&profile.dis, &base.dis)),
-              explicit,
-            ) {
-              (true, _, false) => "newly missing, within tolerance on all rows",
-              (true, _, true) => "newly missing, within tolerance on all rows, with an explicit site",
-              (false, true, _) => "newly missing, within tolerance on occupied rows only",
-              (false, false, _) => "newly missing, outside tolerance",
+            match (rows().all(|(profile, base)| fold.is_close(&profile.dis, &base.dis)), explicit) {
+              (true, false) => "newly missing, within tolerance on all rows",
+              (true, true) => "newly missing, within tolerance on all rows, with an explicit site",
+              (false, _) => "newly missing, outside tolerance",
             }
           };
           let entry = census.entry(class).or_default();
           entry.0 += 1;
-          entry.1 += table.ranges.len();
+          entry.1 += ranges.len();
         }
       }
     }

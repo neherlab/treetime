@@ -1081,7 +1081,7 @@ mod tests {
     let char = AsciiChar::from_byte_unchecked;
     let mut default = SharedProfiles::default();
     for (index, &state) in b"ACGT".iter().enumerate() {
-      default.insert(char(state), 10, saturated_log_row(index));
+      default.insert(char(state), saturated_log_row(index));
     }
     let mut variable = VarPosMap::with_capacity(rows.len());
     for &(pos, label, winner) in rows {
@@ -1097,7 +1097,7 @@ mod tests {
   fn table(ranges: &[(usize, usize)], row: impl Fn(usize) -> SiteProfile) -> SharedTable {
     let mut profiles = SharedProfiles::default();
     for (index, &state) in b"ACGT".iter().enumerate() {
-      profiles.insert(AsciiChar::from_byte_unchecked(state), 1, row(index));
+      profiles.insert(AsciiChar::from_byte_unchecked(state), row(index));
     }
     SharedTable {
       ranges: ranges.into(),
@@ -1121,7 +1121,7 @@ mod tests {
     );
     let states = States(vec![(5, b'A'), (20, b'A'), (35, b'C')]);
     fold_saturated(&mut product, 0.0, &states, &Alphabet::default());
-    assert_eq!(product.shared.ranged.tables().len(), 1);
+    assert_eq!(product.shared.ranged.len(), 1);
     assert_eq!(kept_positions(&product), vec![5]);
   }
 
@@ -1138,7 +1138,7 @@ mod tests {
     let char = AsciiChar::from_byte_unchecked;
     let message = |default: [f64; 4], explicit: [f64; 4]| {
       let mut shared = SharedProfiles::default();
-      shared.insert(char(b'A'), 1, smallvec![default[0], default[1], default[2], default[3]]);
+      shared.insert(char(b'A'), smallvec![default[0], default[1], default[2], default[3]]);
       let mut variable = VarPosMap::with_capacity(1);
       variable.insert(3, char(b'C'), &explicit);
       SparseSeqDistribution {

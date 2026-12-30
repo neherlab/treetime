@@ -181,17 +181,39 @@ mod tests {
       lengths: &EdgeMap<f64>,
       expected: f64,
     ) -> Result<(), Report> {
+      let composition = recon.partition.cached_composition_index()?;
       for (key, obs) in recon.partition.obs_edges() {
         let backward = &recon.edges.backward[&key];
         let forward = &recon.edges.forward[&key];
+        let (parent, child) = forward
+          .endpoints
+          .expect("forward edge has recorded endpoints");
         let transition = recon.gtr.expQt(lengths[&key]);
-        let unobserved = unobserved_log_lh(&forward.msg_to_child, &backward.child_no_data, recon.gtr.pi());
+        let unobserved = unobserved_log_lh(
+          &forward.msg_to_child,
+          &backward.child_no_data,
+          recon.gtr.pi(),
+          &recon.partition.alphabet,
+          &composition,
+          parent,
+        );
         let mut total =
           backward.msg_to_parent.log_lh.value() + forward.msg_to_child.log_lh.value() + unobserved.value();
-        visit_edge_profiles(backward, forward, obs, recon.gtr.pi(), |pair| {
-          let probability = aview1(pair.subtree).dot(&transition.dot(&aview1(&pair.outside)));
-          total += pair.count.to_f64_exact() * probability.ln();
-        })?;
+        visit_edge_profiles(
+          &composition,
+          &recon.partition.alphabet,
+          recon.partition.length,
+          parent,
+          child,
+          backward,
+          forward,
+          obs,
+          recon.gtr.pi(),
+          |pair| {
+            let probability = aview1(pair.subtree).dot(&transition.dot(&aview1(&pair.outside)));
+            total += pair.count.to_f64_exact() * probability.ln();
+          },
+        )?;
         pretty_assert_abs_diff_eq!(expected, total, epsilon = 1e-9);
       }
       Ok(())
