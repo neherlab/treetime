@@ -13,7 +13,7 @@ use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::optimize::dispatch::optimal_branch_length;
 use crate::partition::marginal::sparse::forward::DIVISION_FROM;
-use crate::partition::marginal::sparse::message::{ProfileSpace, propagate_raw};
+use crate::partition::marginal::sparse::message::{ProfileSpace, propagate_raw, walk_phase};
 use crate::partition::marginal::sparse::message::{SiteRow, SiteRows};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
@@ -1729,7 +1729,9 @@ impl Walk<'_> {
     let full = if n_targets > 1 && arms.len() >= context.division_from {
       let factors = arms.iter().map(|(_, arm)| arm.factor()).collect::<Vec<_>>();
       // In log space, no state underflows, so that dividing out any one side is exact.
-      let mut full = product(&frame, &factors, None, ProfileSpace::LogProbability)?;
+      let mut full = walk_phase("full product", node.as_usize(), || {
+        product(&frame, &factors, None, ProfileSpace::LogProbability)
+      })?;
       if intern_full_products() {
         #[cfg(test)]
         let before = full.shared.ranged.tables().len();
@@ -1761,7 +1763,9 @@ impl Walk<'_> {
           VertexFactor::new(full, FactorSide::Vertex).in_log_space(),
           arms[position].1.factor().divided(),
         ];
-        product(&frame, &factors, None, ProfileSpace::Probability)?
+        walk_phase("division", node.as_usize(), || {
+          product(&frame, &factors, None, ProfileSpace::Probability)
+        })?
       } else {
         let factors = arms
           .iter()
@@ -1769,7 +1773,9 @@ impl Walk<'_> {
           .filter(|&(other, _)| other != position)
           .map(|(_, (_, arm))| arm.factor())
           .collect::<Vec<_>>();
-        product(&frame, &factors, None, ProfileSpace::Probability)?
+        walk_phase("narrow product", node.as_usize(), || {
+          product(&frame, &factors, None, ProfileSpace::Probability)
+        })?
       };
       let (next, back) = self.across(node, target)?;
       // Every message built before the step is keyed through the states of the node the walk reaches.
@@ -1796,7 +1802,9 @@ impl Walk<'_> {
           Scored::Place(Placement {
             target: target.edge(),
             lengths,
-            log_lh: self.attachment_log_lh(&frame, &outside, target, key, context, (near, far, lengths.pendant))?,
+            log_lh: walk_phase("attachment", node.as_usize(), || {
+              self.attachment_log_lh(&frame, &outside, target, key, context, (near, far, lengths.pendant))
+            })?,
             cost: attachment_cost(key, &next_key, &self.backward[&self.pruned].child_no_data),
           })
         });

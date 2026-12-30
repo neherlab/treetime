@@ -6,24 +6,29 @@
 mod tests {
   use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
-  use crate::partition::marginal::sparse::message::without_merging_missing;
+  use crate::partition::marginal::sparse::message::{WALK_CENSUS, WALK_NODES, WalkCensus, without_merging_missing};
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::placement::{FitSettings, Placements, audit_zero_arms};
   use crate::partition::marginal::sparse::rounds::{Candidate, Footprint, Refined, RoundSettings, select};
-  use crate::partition::storage::sparse::{SharedProfiles, SharedTable};
+  use crate::partition::storage::sparse::{SharedProfiles, SharedTable, SparseSeqDistribution};
+  use crate::seq::gap_fill::{GapFill, apply_gap_fill};
   use crate::seq::mutation::Sub;
   use crate::test_utils::{nuc_records, run_sparse_marginal_with_total_length};
   use eyre::Report;
   use itertools::{Itertools, izip};
   use std::collections::{BTreeMap, BTreeSet, VecDeque};
   use std::str::FromStr;
+  use std::time::Duration;
   use treetime_graph::edge::GraphEdgeKey;
   use treetime_graph::key_map::EdgeMap;
   use treetime_graph::node::GraphNodeKey;
   use treetime_graph::node_names::NodeNames;
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::{NwkNodeComments, NwkParse, NwkWriteOptions, nwk_read, nwk_write_str};
+  use treetime_primitives::AsciiChar;
   use treetime_utils::cast::ToF64Exact;
+  use treetime_utils::interval::range::range_contains;
+  use treetime_utils::interval::range_intersection::range_intersection;
 
   fn setting<T: FromStr>(name: &str, default: T) -> T {
     std::env::var(name)
@@ -43,7 +48,15 @@ mod tests {
   /// The tree of the Newick file with the alignment of `dir`, after one pass, and the names of its nodes.
   fn load_tree(dir: &str, tree: &str) -> Result<(Refined, NodeNames), Report> {
     let newick = std::fs::read(tree)?;
-    let records = nuc_records(&std::fs::read_to_string(format!("{dir}/aln.fa"))?)?;
+    let mut records = nuc_records(&std::fs::read_to_string(format!("{dir}/aln.fa"))?)?;
+    for record in &mut records {
+      apply_gap_fill(
+        &mut record.seq,
+        GapFill::OnlyTerminal,
+        AsciiChar::from_byte_unchecked(b'-'),
+        AsciiChar::from_byte_unchecked(b'N'),
+      );
+    }
     let NwkParse {
       graph,
       branch_lengths,
@@ -574,12 +587,7 @@ mod tests {
     })
   }
 
-  fn merge_tables(
-    census: &mut TableCensus,
-    tables: &[&SharedTable],
-    fold: FoldTolerance,
-    canonical: &[treetime_primitives::AsciiChar],
-  ) {
+  fn merge_tables(census: &mut TableCensus, tables: &[&SharedTable], fold: FoldTolerance, canonical: &[AsciiChar]) {
     census.tables += tables.len();
     census.max_tables = census.max_tables.max(tables.len());
     census.profiles += tables.iter().map(|table| table.profiles.len()).sum::<usize>();
@@ -729,6 +737,516 @@ mod tests {
       if merge {
         approximate_merge_census(&refined)?;
       }
+    }
+    Ok(())
+  }
+
+  #[derive(Default)]
+  struct IdenticalCensus {
+    messages: usize,
+    tables: usize,
+    default_bits: usize,
+    default_close: usize,
+    duplicate_bits: usize,
+    adjacent_duplicate: usize,
+    representatives_close: usize,
+  }
+
+  fn table_key(profiles: &SharedProfiles) -> Vec<(AsciiChar, Vec<u64>)> {
+    profiles
+      .iter()
+      .map(|profile| (profile.state, profile.dis.iter().map(|x| x.to_bits()).collect()))
+      .collect()
+  }
+
+  fn count_identical(census: &mut IdenticalCensus, message: &SparseSeqDistribution, fold: FoldTolerance) {
+    let default = &message.shared.default;
+    let tables = message.shared.ranged.tables();
+    census.messages += 1;
+    census.tables += tables.len();
+    let against_default = |profiles: &SharedProfiles, close: &dyn Fn(&[f64], &[f64]) -> bool| {
+      profiles.iter().all(|profile| {
+        default
+          .get(profile.state)
+          .is_some_and(|base| close(&profile.dis, &base.dis))
+      })
+    };
+    let same_bits = |a: &[f64], b: &[f64]| izip!(a, b).all(|(x, y)| x.to_bits() == y.to_bits());
+    let close = |a: &[f64], b: &[f64]| fold.is_close(a, b);
+    let mut keys: BTreeMap<Vec<(AsciiChar, Vec<u64>)>, usize> = BTreeMap::new();
+    for table in tables {
+      if against_default(&table.profiles, &same_bits) {
+        census.default_bits += 1;
+      } else {
+        *keys.entry(table_key(&table.profiles)).or_default() += 1;
+      }
+      if against_default(&table.profiles, &close) {
+        census.default_close += 1;
+      }
+    }
+    census.duplicate_bits += keys.values().filter(|&&n| n > 1).sum::<usize>();
+    let mut intervals = tables
+      .iter()
+      .enumerate()
+      .flat_map(|(index, table)| table.ranges.iter().map(move |&(start, end)| (start, end, index)))
+      .collect_vec();
+    intervals.sort_unstable();
+    let mut adjacent = BTreeSet::new();
+    for (&(_, left_end, left), &(right_start, _, right)) in intervals.iter().tuple_windows() {
+      if left_end == right_start
+        && left != right
+        && table_key(&tables[left].profiles) == table_key(&tables[right].profiles)
+      {
+        adjacent.insert(left);
+        adjacent.insert(right);
+      }
+    }
+    census.adjacent_duplicate += adjacent.len();
+    let mut representatives: Vec<&SharedProfiles> = vec![];
+    for table in tables.iter().filter(|table| !against_default(&table.profiles, &close)) {
+      let matches = |rep: &&SharedProfiles| {
+        rep.len() == table.profiles.len()
+          && izip!(rep.iter(), table.profiles.iter()).all(|(a, b)| a.state == b.state && fold.is_close(&a.dis, &b.dis))
+      };
+      if !representatives.iter().any(matches) {
+        representatives.push(&table.profiles);
+      }
+    }
+    census.representatives_close += representatives.len();
+  }
+
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_identical_tables_on_data() -> Result<(), Report> {
+    let Ok(dir) = std::env::var("SPR_DIR") else {
+      return Ok(());
+    };
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
+    let (refined, _) = pool.install(|| load_tree(&dir, &format!("{dir}/opt_pars.nwk")))?;
+    let graph = &refined.graph;
+    let mut census: BTreeMap<&str, IdenticalCensus> = BTreeMap::new();
+    for part in &refined.partitions {
+      for edge in graph.get_edges() {
+        let child = graph.edge_endpoints(edge.key())?.1;
+        let leaf = graph
+          .get_node(child)
+          .is_some_and(|node| graph.children_keys_of(node).next().is_none());
+        let (up, down) = if leaf {
+          ("up from leaves", "down into leaves")
+        } else {
+          ("up from internal nodes", "down into internal nodes")
+        };
+        let fold = part.partition.fold;
+        count_identical(
+          census.entry(up).or_default(),
+          &part.edges.backward[&edge.key()].msg_to_parent,
+          fold,
+        );
+        count_identical(
+          census.entry(down).or_default(),
+          &part.edges.forward[&edge.key()].msg_to_child,
+          fold,
+        );
+      }
+    }
+    for (name, c) in census {
+      eprintln!(
+        "{name}: {} messages, {} tables, equal to default {} exact / {} within tolerance, exact duplicates of another table {} (adjacent to their twin {}), representatives within tolerance {}",
+        c.messages,
+        c.tables,
+        c.default_bits,
+        c.default_close,
+        c.duplicate_bits,
+        c.adjacent_duplicate,
+        c.representatives_close
+      );
+    }
+    Ok(())
+  }
+
+  fn span(ranges: &[(usize, usize)]) -> usize {
+    ranges.iter().map(|&(start, end)| end - start).sum()
+  }
+
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_unaligned_downward_on_data() -> Result<(), Report> {
+    let Ok(dir) = std::env::var("SPR_DIR") else {
+      return Ok(());
+    };
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
+    let (refined, _) = pool.install(|| load_tree(&dir, &format!("{dir}/opt_pars.nwk")))?;
+    let graph = &refined.graph;
+    let mut composition = (0, 0);
+    let mut mismatches = vec![];
+    let mut straddle: BTreeMap<(bool, &str), [usize; 6]> = BTreeMap::new();
+    for part in &refined.partitions {
+      let partition = &part.partition;
+      let fold = partition.fold;
+      for edge in graph.get_edges() {
+        let key = edge.key();
+        let (parent, child) = graph.edge_endpoints(key)?;
+        let leaf = graph
+          .get_node(child)
+          .is_some_and(|node| graph.children_keys_of(node).next().is_none());
+        let down = &part.edges.forward[&key].msg_to_child;
+        let up = &part.edges.backward[&key].msg_to_parent;
+        let no_data = &part.edges.backward[&key].child_no_data;
+        let in_no_data = |table: &SharedTable| {
+          table
+            .ranges
+            .first()
+            .is_some_and(|&(start, _)| range_contains(no_data, start))
+        };
+        let subs = partition.obs_edges[&key].fitch_subs();
+        for state in partition.alphabet.canonical() {
+          let truth = down
+            .shared
+            .ranged
+            .tables()
+            .iter()
+            .filter(|table| in_no_data(table))
+            .filter_map(|table| table.profiles.get(state).map(|profile| profile.count))
+            .sum::<usize>()
+            + down
+              .variable
+              .iter()
+              .filter(|(pos, site)| site.state == state && range_contains(no_data, **pos))
+              .count();
+          let count = |node, state| partition.obs_nodes[&node].composition.get(state).unwrap_or(0);
+          let arithmetic = count(parent, state).cast_signed() - count(child, state).cast_signed()
+            + subs.iter().filter(|sub| sub.qry() == state).count().cast_signed()
+            - subs.iter().filter(|sub| sub.reff() == state).count().cast_signed();
+          composition.0 += 1;
+          if arithmetic == truth.cast_signed() {
+            composition.1 += 1;
+          } else if mismatches.len() < 8 {
+            mismatches.push(format!(
+              "edge {key} state {state}: tables {truth}, composition {arithmetic}, {} subs, no data {}, leaf {leaf}, child unknown {} gap {}, parent unknown {} gap {}, child {state} {}, parent {state} {}",
+              subs.len(),
+              span(no_data),
+              count(child, partition.alphabet.unknown()),
+              count(child, partition.alphabet.gap()),
+              count(parent, partition.alphabet.unknown()),
+              count(parent, partition.alphabet.gap()),
+              count(child, state),
+              count(parent, state),
+            ));
+          }
+        }
+        let observed = down
+          .shared
+          .ranged
+          .tables()
+          .iter()
+          .filter(|table| !in_no_data(table))
+          .collect_vec();
+        let close_to_default = |table: &SharedTable| {
+          table.profiles.iter().all(|profile| {
+            down
+              .shared
+              .default
+              .get(profile.state)
+              .is_some_and(|base| fold.is_close(&profile.dis, &base.dis))
+          })
+        };
+        let same = |a: &SharedProfiles, b: &SharedProfiles| {
+          a.len() == b.len()
+            && izip!(a.iter(), b.iter()).all(|(x, y)| x.state == y.state && fold.is_close(&x.dis, &y.dis))
+        };
+        for merged in [false, true] {
+          let mut groups: Vec<(&SharedProfiles, Vec<(usize, usize)>)> = vec![];
+          for table in &observed {
+            if merged && close_to_default(table) {
+              continue;
+            }
+            match groups.iter_mut().find(|(rep, _)| merged && same(rep, &table.profiles)) {
+              Some((_, ranges)) => ranges.extend(table.ranges.iter().copied()),
+              None => groups.push((&table.profiles, table.ranges.to_vec())),
+            }
+          }
+          let entry = straddle
+            .entry((merged, if leaf { "into leaves" } else { "into internal nodes" }))
+            .or_default();
+          entry[0] += observed.len();
+          entry[1] += groups.len();
+          for (_, ranges) in &mut groups {
+            ranges.sort_unstable();
+            let d = ranges.clone();
+            for table in up.shared.ranged.tables() {
+              let u = table.ranges.to_vec();
+              let shared = span(&range_intersection(&[d.clone(), u.clone()]));
+              if shared == 0 {
+                continue;
+              }
+              entry[2] += 1;
+              if shared < span(&u) && shared < span(&d) {
+                entry[3] += 1;
+                entry[4] += shared;
+              }
+            }
+            entry[5] += span(&d);
+          }
+        }
+      }
+    }
+    eprintln!(
+      "composition arithmetic matches the counts of the downward rows on child no-data ranges for {} of {} edge states",
+      composition.1, composition.0
+    );
+    for line in mismatches {
+      eprintln!("  {line}");
+    }
+    for ((merged, name), [tables, groups, pairs, partial, partial_sites, sites]) in straddle {
+      eprintln!(
+        "downward {name}, merged {merged}: {tables} observed tables -> {groups} groups over {sites} sites, {pairs} intersecting pairs with upward tables, {partial} partial overlaps covering {partial_sites} sites"
+      );
+    }
+    Ok(())
+  }
+
+  fn print_walk_nodes(refined: &Refined, nodes: &BTreeMap<(&'static str, usize), [usize; 3]>) -> Result<(), Report> {
+    let graph = &refined.graph;
+    let partition = &refined.partitions[0].partition;
+    let subs = |edge: GraphEdgeKey| partition.obs_edges[&edge].fitch_subs().len();
+    for phase in ["division", "full product", "narrow product", "attachment"] {
+      let mut rows = nodes
+        .iter()
+        .filter(|((p, _), _)| *p == phase)
+        .map(|(&(_, node), &counts)| (node, counts))
+        .collect_vec();
+      rows.sort_by_key(|(_, counts)| std::cmp::Reverse(counts[1]));
+      let total = rows.iter().map(|(_, counts)| counts[1]).sum::<usize>();
+      let kept = rows.iter().map(|(_, counts)| counts[2]).sum::<usize>();
+      let share = |n: usize| {
+        100.0
+          * rows
+            .iter()
+            .take(n)
+            .map(|(_, counts)| counts[1])
+            .sum::<usize>()
+            .to_f64_exact()
+          / total.max(1).to_f64_exact()
+      };
+      eprintln!(
+        "{phase}: {} nodes, {total} candidate rows, {kept} kept explicit ({:.1}%), top 1 / 5 / 20 nodes hold {:.1}% / {:.1}% / {:.1}%",
+        rows.len(),
+        100.0 * kept.to_f64_exact() / total.max(1).to_f64_exact(),
+        share(1),
+        share(5),
+        share(20)
+      );
+      if phase == "division"
+        && let Some(&(top, _)) = rows.first()
+      {
+        let part = &refined.partitions[0];
+        let mut contributions = vec![];
+        for edge in graph.get_edges() {
+          let (parent, child) = graph.edge_endpoints(edge.key())?;
+          if parent.as_usize() != top {
+            if child.as_usize() == top {
+              eprintln!(
+                "  node {top}: message from its parent lists {} explicit rows",
+                part.edges.forward[&edge.key()].msg_to_child.variable.len()
+              );
+            }
+            continue;
+          }
+          let below = graph
+            .get_edges()
+            .filter_map(|other| {
+              let (p, c) = graph.edge_endpoints(other.key()).ok()?;
+              (p == child).then(|| {
+                (
+                  c,
+                  subs(other.key()),
+                  refined.lengths.get(other.key()).copied().unwrap_or(0.0),
+                )
+              })
+            })
+            .collect_vec();
+          contributions.push((
+            part.edges.backward[&edge.key()].msg_to_parent.variable.len(),
+            child.as_usize(),
+            subs(edge.key()),
+            refined.lengths.get(edge.key()).copied().unwrap_or(0.0),
+            below,
+          ));
+        }
+        contributions.sort_by_key(|entry| std::cmp::Reverse(entry.0));
+        let total = contributions.iter().map(|entry| entry.0).sum::<usize>();
+        eprintln!("  node {top}: children's upward messages list {total} explicit rows in all");
+        for &(_, start, ..) in contributions.iter().take(2) {
+          let mut current = start;
+          let mut path = vec![];
+          loop {
+            let mut best: Option<(usize, usize, usize, f64)> = None;
+            for edge in graph.get_edges() {
+              let (parent, child) = graph.edge_endpoints(edge.key())?;
+              if parent.as_usize() == current {
+                let rows = part.edges.backward[&edge.key()].msg_to_parent.variable.len();
+                if best.is_none_or(|b| rows > b.0) {
+                  best = Some((
+                    rows,
+                    child.as_usize(),
+                    subs(edge.key()),
+                    refined.lengths.get(edge.key()).copied().unwrap_or(0.0),
+                  ));
+                }
+              }
+            }
+            let Some((rows, child, edge_subs, length)) = best else {
+              break;
+            };
+            path.push(format!("{child}: {rows} rows, edge {length:.1e} / {edge_subs} subs"));
+            current = child;
+          }
+          eprintln!("    path from {start}: {}", path.join(" -> "));
+        }
+        for (rows, child, edge_subs, length, below) in contributions.iter().take(6) {
+          eprintln!(
+            "    child {child}: {rows} explicit rows, edge {length:.2e} with {edge_subs} substitutions, its child edges (substitutions, length): {:?}",
+            below
+              .iter()
+              .map(|(_, subs, length)| format!("{subs} {length:.1e}"))
+              .collect_vec()
+          );
+        }
+      }
+      for &(node, [products, candidates, kept]) in rows.iter().take(8) {
+        let mut children = 0;
+        let mut child_subs = 0;
+        let mut above = (0.0, 0);
+        for edge in graph.get_edges() {
+          let (parent, child) = graph.edge_endpoints(edge.key())?;
+          if parent.as_usize() == node {
+            children += 1;
+            child_subs += subs(edge.key());
+          }
+          if child.as_usize() == node {
+            above = (
+              refined.lengths.get(edge.key()).copied().unwrap_or(0.0),
+              subs(edge.key()),
+            );
+          }
+        }
+        eprintln!(
+          "  node {node}: {products} products, {} candidate rows per product, {} kept per product, {} children, {child_subs} substitutions on child edges, branch above {:.2e} with {} substitutions",
+          candidates.checked_div(products).unwrap_or(0),
+          kept.checked_div(products).unwrap_or(0),
+          children,
+          above.0,
+          above.1
+        );
+      }
+    }
+    Ok(())
+  }
+
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_walk_missing_ranges_on_data() -> Result<(), Report> {
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
+    pool.install(|| -> Result<(), Report> {
+      let Some(mut refined) = load()? else {
+        return Ok(());
+      };
+      WALK_CENSUS.with(|census| *census.borrow_mut() = Some(WalkCensus::new()));
+      WALK_NODES.with(|nodes| nodes.borrow_mut().clear());
+      let snapshot = refined.clone();
+      let round = refined.round(&settings(), &NoopCancel)?;
+      let census = WALK_CENSUS.with(|census| census.borrow_mut().take()).unwrap_or_default();
+      let nodes = WALK_NODES.with(|nodes| std::mem::take(&mut *nodes.borrow_mut()));
+      print_walk_nodes(&snapshot, &nodes)?;
+      eprintln!("search {:.2?}, {} candidates", round.search_time, round.candidates);
+      let phases = census.keys().map(|&(phase, ..)| phase).collect::<BTreeSet<_>>();
+      for phase in phases {
+        let time = census.get(&(phase, usize::MAX, 0)).map_or(0, |count| count.nanos);
+        let calls = census.get(&(phase, usize::MAX, 1)).copied().unwrap_or_default();
+        let specs = census
+          .iter()
+          .filter(|((p, with_data, _), _)| *p == phase && *with_data != usize::MAX)
+          .collect_vec();
+        let total_specs = specs.iter().map(|(_, count)| count.specs).sum::<usize>();
+        let total_sites = specs.iter().map(|(_, count)| count.sites).sum::<usize>();
+        eprintln!(
+          "{phase}: {:.2} s, {} products, {} explicit rows, {} output tables, {total_specs} group specs over {total_sites} sites",
+          Duration::from_nanos(u64::try_from(time)?).as_secs_f64(),
+          calls.calls,
+          calls.explicit,
+          calls.tables
+        );
+        let mut by_data: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
+        for ((_, with_data, _), count) in &specs {
+          let entry = by_data.entry(*with_data).or_default();
+          entry.0 += count.specs;
+          entry.1 += count.sites;
+        }
+        for (with_data, (count, sites)) in by_data {
+          eprintln!(
+            "  {with_data} operands with data: {count} specs ({:.1}%), {sites} sites",
+            100.0 * count.to_f64_exact() / total_specs.max(1).to_f64_exact()
+          );
+        }
+      }
+      Ok(())
+    })
+  }
+
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_no_data_tables_on_data() -> Result<(), Report> {
+    let Ok(dir) = std::env::var("SPR_DIR") else {
+      return Ok(());
+    };
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
+    let (refined, _) = pool.install(|| load_tree(&dir, &format!("{dir}/opt_pars.nwk")))?;
+    let graph = &refined.graph;
+    let mut census: BTreeMap<(&str, &str, &str), (usize, usize, usize)> = BTreeMap::new();
+    for part in &refined.partitions {
+      let fold = part.partition.fold;
+      for edge in graph.get_edges() {
+        let key = edge.key();
+        let (parent, child) = graph.edge_endpoints(key)?;
+        let leaf = graph
+          .get_node(child)
+          .is_some_and(|node| graph.children_keys_of(node).next().is_none());
+        let destination = if leaf { "into leaves" } else { "into internal nodes" };
+        let child_no_data = &part.edges.backward[&key].child_no_data;
+        let parent_no_data = &part.node_states[&parent].no_data;
+        let message = &part.edges.forward[&key].msg_to_child;
+        let default = &message.shared.default;
+        for table in message.shared.ranged.tables() {
+          let origin = if !contained(&table.ranges, child_no_data) {
+            "observed"
+          } else if contained(&table.ranges, parent_no_data) {
+            "inherited"
+          } else {
+            "newly missing"
+          };
+          let distance = |close: &dyn Fn(&[f64], &[f64]) -> bool| {
+            table.profiles.iter().all(|profile| {
+              default
+                .get(profile.state)
+                .is_some_and(|base| close(&profile.dis, &base.dis))
+            })
+          };
+          let closeness = if distance(&|a, b| izip!(a, b).all(|(x, y)| x.to_bits() == y.to_bits())) {
+            "equal to the default"
+          } else if distance(&|a, b| fold.is_close(a, b)) {
+            "within tolerance of the default"
+          } else {
+            "distinct"
+          };
+          let entry = census.entry((destination, origin, closeness)).or_default();
+          entry.0 += 1;
+          entry.1 += table.ranges.len();
+          entry.2 += span(&table.ranges);
+        }
+      }
+    }
+    for ((destination, origin, closeness), (tables, intervals, sites)) in census {
+      eprintln!("{destination}, {origin}, {closeness}: {tables} tables, {intervals} intervals, {sites} sites");
     }
     Ok(())
   }

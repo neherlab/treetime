@@ -187,6 +187,16 @@ pub(crate) fn combine_messages(
   let mut ranged = Vec::new();
   let mut missing: Option<MissingTable> = None;
   for (spec, counts) in counted_groups(specs, sites, sequence, alphabet) {
+    #[cfg(test)]
+    record_walk(|phase, census| {
+      let with_data = spec
+        .factors_of(operands.len())
+        .filter(|factor| !matches!(factor, Factor::Missing))
+        .count();
+      let entry = census.entry((phase, with_data, operands.len())).or_default();
+      entry.specs += 1;
+      entry.sites += spec.ranges.iter().map(|&(start, end)| end - start).sum::<usize>();
+    });
     let profiles = canonical
       .iter()
       .zip(&shared)
@@ -298,6 +308,13 @@ pub(crate) fn combine_messages(
     };
   }
   seq_dis.shared = SharedTables::new(SharedProfiles::default(), ranged);
+  #[cfg(test)]
+  record_walk(|phase, census| {
+    let entry = census.entry((phase, usize::MAX, 1)).or_default();
+    entry.calls += 1;
+    entry.explicit += sites.iter().count();
+    entry.tables += seq_dis.shared.ranged.tables().len();
+  });
 
   for (pos, state, references) in sites.iter() {
     let mut log_vec = initial_log.clone();
@@ -356,6 +373,17 @@ pub(crate) fn combine_messages(
   }
   // One slot was reserved per candidate; folded candidates leave theirs unused.
   seq_dis.variable.compact();
+  #[cfg(test)]
+  record_walk(|phase, _| {
+    let node = WALK_NODE.with(std::cell::Cell::get);
+    WALK_NODES.with(|nodes| {
+      let mut nodes = nodes.borrow_mut();
+      let entry = nodes.entry((phase, node)).or_default();
+      entry[0] += 1;
+      entry[1] += sites.iter().count();
+      entry[2] += seq_dis.variable.len();
+    });
+  });
   Ok(seq_dis)
 }
 
@@ -372,6 +400,80 @@ fn same_bits(a: &[f64], b: &[f64]) -> bool {
 #[cfg(test)]
 thread_local! {
   static NO_MISSING_MERGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct WalkCount {
+  pub(crate) calls: usize,
+  pub(crate) specs: usize,
+  pub(crate) sites: usize,
+  pub(crate) explicit: usize,
+  pub(crate) tables: usize,
+  pub(crate) nanos: u128,
+}
+
+#[cfg(test)]
+pub(crate) type WalkCensus = BTreeMap<(&'static str, usize, usize), WalkCount>;
+
+#[cfg(test)]
+thread_local! {
+  static WALK_PHASE: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+  pub(crate) static WALK_CENSUS: std::cell::RefCell<Option<WalkCensus>> = const { std::cell::RefCell::new(None) };
+  static WALK_NODE: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) };
+  pub(crate) static WALK_NODES: std::cell::RefCell<BTreeMap<(&'static str, usize), [usize; 3]>> = const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+#[cfg(test)]
+struct WalkTimer {
+  phase: &'static str,
+  previous: Option<&'static str>,
+  previous_node: usize,
+  start: std::time::Instant,
+}
+
+#[cfg(test)]
+impl WalkTimer {
+  fn start(phase: &'static str, node: usize) -> Self {
+    Self {
+      phase,
+      previous: WALK_PHASE.with(|cell| cell.replace(Some(phase))),
+      previous_node: WALK_NODE.with(|cell| cell.replace(node)),
+      start: std::time::Instant::now(),
+    }
+  }
+}
+
+#[cfg(test)]
+impl Drop for WalkTimer {
+  fn drop(&mut self) {
+    WALK_PHASE.with(|cell| cell.set(self.previous));
+    WALK_NODE.with(|cell| cell.set(self.previous_node));
+    let nanos = self.start.elapsed().as_nanos();
+    WALK_CENSUS.with(|census| {
+      if let Some(census) = census.borrow_mut().as_mut() {
+        census.entry((self.phase, usize::MAX, 0)).or_default().nanos += nanos;
+      }
+    });
+  }
+}
+
+pub(crate) fn walk_phase<T>(phase: &'static str, node: usize, run: impl FnOnce() -> T) -> T {
+  let _ = (phase, node);
+  #[cfg(test)]
+  let _timer = WalkTimer::start(phase, node);
+  run()
+}
+
+#[cfg(test)]
+fn record_walk(record: impl FnOnce(&'static str, &mut WalkCensus)) {
+  if let Some(phase) = WALK_PHASE.with(std::cell::Cell::get) {
+    WALK_CENSUS.with(|census| {
+      if let Some(census) = census.borrow_mut().as_mut() {
+        record(phase, census);
+      }
+    });
+  }
 }
 
 #[cfg(test)]
