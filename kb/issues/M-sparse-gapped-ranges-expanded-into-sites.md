@@ -1,17 +1,12 @@
-# Gapped ranges with data below are expanded into explicit sites
+# Overlapping insertions with different letters expand into explicit rows
 
-[candidate_sites](../../packages/treetime/src/partition/marginal/sparse/vertex.rs) takes the node's `non_char` ranges outside its missing ranges and inserts every position of them as a candidate site:
+Gapped ranges with data below are now keyed by likelihood letters and stay ranged. See the [insertion report](../reports/2026-12-30-sparse-insertion-expansion.md#implementation). [PathStates](../../packages/treetime/src/partition/marginal/sparse/path_states.rs) reads each node through deletions, then through the nearest insertion source below, then through the nearest sourced ancestor. [ReadThrough](../../packages/treetime/src/partition/marginal/sparse/vertex.rs) counts the affected ranges from that reading. Identical insertions on either side of the root give zero explicit edge rows, and the paired rooting test checks it.
 
-```rust
-let gapped = range_difference(&obs.ranges.non_char, no_data);
-for pos in gapped.iter().flat_map(|&(start, end)| start..end) {
-```
-
-These are positions where the node's Fitch state is a gap but a descendant has data, such as sequence gained by an insertion below a gapped ancestor. Each becomes an explicit row in the node's messages. The row travels through the ancestors until it folds. This breaks the rule that ranges stay ranges.
-
-Without terminal gap filling the effect is large. In the [locality report](../reports/2026-12-30-sparse-message-locality.md#terminal-gaps-and-explicit-rows), one mpox upward message held 6,477 explicit rows over two terminal gap runs, all with the same row per state. The first SPR round took 32.6 s, against 15.6 s with `--gap-fill only-terminal`. The default fill hides the cost for terminal gaps. `--gap-fill none`, genuine long insertions and internal gap runs crossed by a clade with data still reach it.
+One case remains. When two children supply the same positions with different letters, the parent keeps one source. The other edge records every differing position as an explicit change, like a substitution. In the paired fixture with one insertion all `A` and the other all `T`, rooting at Y gives 180 and 1,800 explicit edge rows at lengths 20 and 200. The run is a single repeated joint pattern.
 
 > [!IMPORTANT]
-> **Fix required.** Represent a gapped range with data below as ranged groups. Key their rows by the state of the descendant that supplies the data, not by the node's gap. Take per-state counts over the range from `PathStates`, using the reading that serves insertions. Group by the combination of states when several children have data. Relabel ranged rows by child state in [edge pairing](../../packages/treetime/src/partition/marginal/sparse/edge_profiles.rs) and `list_child_sites` as explicit rows are today. Never walk the range position by position.
+> **Fix required.** Represent a run of differences between two sources as a ranged pairing of letters, not as one change per position. Keep it local to the edge where the sources meet. Keep precedence over substitutions inside the run.
 
-Test a long run that one clade carries and its ancestors lack as a gap, with `--gap-fill none`, against the dense marginal and SPR oracles. Check per-state counts, explicit positions, likelihoods, posteriors and candidate scores. Widen the run at a fixed number of events and require no growth in explicit rows or per-site work.
+Widen the conflicting run at a fixed number of events and require no growth in explicit rows or per-position change entries. Compare likelihoods, posteriors and candidate scores with dense under both rootings.
+
+Ebola's single-base gap runs now give many small ranged tables. On the 362-tip tree the first search round takes about 1.8 s against 1.2 s before. Defer a singleton exception until a histogram of occupied positions per table in the walk separates true singletons from fragmented, multi-range profiles.
