@@ -12,8 +12,8 @@ mod tests {
   use crate::seq::composition::Composition;
   use crate::seq::mutation::Sub;
   use crate::test_utils::{
-    NUC_ALPHABET, gen_alignment_with_indels, make_nonuniform_gtr, run_dense_marginal_with_newick,
-    run_sparse_marginal_with_newick,
+    NUC_ALPHABET, gen_alignment_with_indels, make_nonuniform_gtr, nuc_records, run_dense_marginal_with_newick,
+    run_sparse_marginal_with_fold, run_sparse_marginal_with_newick,
   };
   use eyre::Report;
   use itertools::Itertools;
@@ -277,8 +277,8 @@ mod tests {
     let data = format!(">A\nA{rest}\n>B\nA{rest}\n>C\nA{rest}\n>D\nN{rest}\n");
     let model = make_nonuniform_gtr()?;
     let (_, dense) = run_dense_marginal_with_newick(tree, &data, &model)?;
-    let (_, sparse) = run_sparse_marginal_with_newick(tree, &data, &model)?;
     let parsed = nwk_read(tree.as_bytes())?;
+    let records = nuc_records(&data)?;
     let edge = parsed
       .graph
       .get_edges()
@@ -286,15 +286,25 @@ mod tests {
       .unwrap()
       .key();
     let state = Seq::try_from_str("A")?[0];
+    let without_prior = &dense.edges.forward[&edge].msg_to_child.dis.row(0) / model.pi();
+    let expected = &without_prior / without_prior.sum();
     let log_odds = |profile: ArrayView1<'_, f64>| profile.mapv(|p| (p / profile[0]).ln());
-
-    // The dense message includes the prior, the sparse one not.
-    let expected = log_odds((&dense.edges.forward[&edge].msg_to_child.dis.row(0) / model.pi()).view());
-    let actual = log_odds(aview1(
-      sparse.edges.forward[&edge].msg_to_child.profile_at(0, state).unwrap(),
-    ));
-
-    pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-10);
+    for fold in [FoldTolerance::EXACT, FoldTolerance::default()] {
+      let (_, sparse) = run_sparse_marginal_with_fold(
+        &parsed.graph,
+        &parsed.branch_lengths,
+        &parsed.names,
+        &records,
+        model.clone(),
+        fold,
+      )?;
+      let actual = aview1(sparse.edges.forward[&edge].msg_to_child.profile_at(0, state).unwrap());
+      if fold.absolute == 0.0 {
+        pretty_assert_abs_diff_eq!(log_odds(expected.view()), log_odds(actual), epsilon = 1e-10);
+      } else {
+        pretty_assert_abs_diff_eq!(expected.view(), actual, epsilon = fold.absolute);
+      }
+    }
     Ok(())
   }
 

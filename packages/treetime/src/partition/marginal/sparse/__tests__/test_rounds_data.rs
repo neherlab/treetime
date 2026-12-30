@@ -591,7 +591,7 @@ mod tests {
     let key_of = |table: &SharedTable| {
       key_state.and_then(|state| {
         let index = canonical.iter().position(|&c| c == state)?;
-        table.profiles.get(state).map(|profile| profile.dis[index].ln())
+        table.profiles.get(state).map(|profile| profile.dis[index])
       })
     };
     let (mut keyed, unkeyed): (Vec<_>, Vec<_>) = tables
@@ -603,11 +603,7 @@ mod tests {
     for (key, table) in keyed.into_iter().chain(unkeyed) {
       let key = key.unwrap_or(f64::NAN);
       let found = sets.iter_mut().rev().find(|(rep_key, rep, _)| {
-        (key.is_nan()
-          || rep_key.is_nan()
-          || key - *rep_key <= fold.relative
-          || (key.is_infinite() && rep_key.is_infinite()))
-          && compatible(fold, rep, &table.profiles)
+        (key.is_nan() || rep_key.is_nan() || key - *rep_key <= fold.absolute) && compatible(fold, rep, &table.profiles)
       });
       match found {
         Some((_, rep, ranges)) => {

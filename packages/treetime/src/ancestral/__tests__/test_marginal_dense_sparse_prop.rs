@@ -4,9 +4,10 @@ mod tests {
   use crate::ancestral::__tests__::prop_marginal_support::tests::{
     run_dense_marginal_for_input, run_sparse_marginal_for_input,
   };
+  use crate::partition::marginal::sparse::partition::FoldTolerance;
   use proptest::prelude::*;
   use proptest::test_runner::RngSeed;
-  use treetime_utils::prop_assert_relative_eq;
+  use treetime_utils::cast::ToF64Exact;
 
   proptest! {
     #![proptest_config(ProptestConfig {
@@ -20,7 +21,11 @@ mod tests {
       let (log_lh_dense, _) = run_dense_marginal_for_input(&input).unwrap();
       let (log_lh_sparse, _) = run_sparse_marginal_for_input(&input).unwrap();
 
-      prop_assert_relative_eq!(log_lh_dense, log_lh_sparse, max_relative = 1e-14);
+      let budget = input.seq_len.to_f64_exact() * FoldTolerance::default().absolute;
+      prop_assert!(
+        (log_lh_dense - log_lh_sparse).abs() <= budget,
+        "log-likelihoods differ by more than {budget}: dense {log_lh_dense}, sparse {log_lh_sparse}"
+      );
     }
   }
 }

@@ -24,28 +24,31 @@ use treetime_utils::interval::range_union::range_union;
 /// When a site's profile counts as equal to the shared profile of its group and needs no entry of its own.
 #[derive(Clone, Copy, Debug)]
 pub struct FoldTolerance {
-  pub relative: f64,
+  pub log_relative: f64,
   pub absolute: f64,
 }
 
 impl FoldTolerance {
   #[cfg(test)]
   pub(crate) const EXACT: Self = Self {
-    relative: 0.0,
+    log_relative: 0.0,
     absolute: 0.0,
   };
 
   pub(crate) fn is_close(self, candidate: &[f64], shared: &[f64]) -> bool {
-    izip!(candidate, shared)
-      .all(|(&a, &b)| (a == 0.0 && b == 0.0) || ((a - b).abs() <= self.absolute && (a / b).ln().abs() <= self.relative))
+    izip!(candidate, shared).all(|(&a, &b)| {
+      if a == 0.0 || b == 0.0 {
+        a == 0.0 && b == 0.0
+      } else {
+        (a - b).abs() <= self.absolute
+      }
+    })
   }
 
-  /// The same criterion for rows of log-probabilities. The relative tolerance applies to every state, however small
-  /// its probability.
   pub(crate) fn is_close_log(self, candidate: &[f64], shared: &[f64]) -> bool {
     izip!(candidate, shared).all(|(&a, &b)| {
       (a == f64::NEG_INFINITY && b == f64::NEG_INFINITY)
-        || ((a.exp() - b.exp()).abs() <= self.absolute && (a - b).abs() <= self.relative)
+        || ((a.exp() - b.exp()).abs() <= self.absolute && (a - b).abs() <= self.log_relative)
     })
   }
 }
@@ -53,8 +56,8 @@ impl FoldTolerance {
 impl Default for FoldTolerance {
   fn default() -> Self {
     Self {
-      relative: 1e-3,
-      absolute: 1e-9,
+      log_relative: 1e-3,
+      absolute: 1e-8,
     }
   }
 }

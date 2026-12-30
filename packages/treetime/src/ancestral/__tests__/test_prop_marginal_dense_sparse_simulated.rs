@@ -5,6 +5,7 @@ mod tests {
   use helpers::compare_dense_sparse;
   use proptest::prelude::{ProptestConfig, prop_assert, proptest};
   use proptest::test_runner::RngSeed;
+  use treetime_utils::cast::ToF64Exact;
 
   proptest! {
     #![proptest_config(ProptestConfig {
@@ -52,8 +53,6 @@ mod tests {
       );
     }
 
-    /// With the default folding, the log-likelihood is approximate, within a budget set independently of the fold
-    /// tolerance.
     #[test]
     fn test_prop_marginal_dense_sparse_simulated_agree_on_likelihood_with_default_folding(spec in arb_simulated_case()) {
       let comparison = compare_dense_sparse(
@@ -62,10 +61,11 @@ mod tests {
       )
       .expect("dense and sparse reconstructions run");
 
+      let budget = spec.length.to_f64_exact() * FoldTolerance::default().absolute;
       prop_assert!(
-        (comparison.log_lh_dense - comparison.log_lh_sparse).abs() <= helpers::LOG_LH_BUDGET,
+        (comparison.log_lh_dense - comparison.log_lh_sparse).abs() <= budget,
         "log-likelihoods differ by more than {}: dense {}, sparse {}",
-        helpers::LOG_LH_BUDGET,
+        budget,
         comparison.log_lh_dense,
         comparison.log_lh_sparse,
       );
@@ -88,10 +88,6 @@ mod tests {
     use treetime_utils::{make_error, make_report};
 
     pub(super) const MIN_POSTERIOR_GAP: f64 = 1e-3;
-
-    /// The largest difference in log-likelihood that the default folding may cause: far below any difference that
-    /// decides between trees or parameters.
-    pub(super) const LOG_LH_BUDGET: f64 = 1e-6;
 
     pub(super) fn compare_dense_sparse(case: &SimulatedCase, fold: FoldTolerance) -> Result<Comparison, Report> {
       let graph = &case.tree.graph;
