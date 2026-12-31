@@ -2653,4 +2653,95 @@ mod tests {
     pretty_assert_map_abs_diff_eq!(checked.expected_gains, checked.actual_gains, epsilon = 1e-9);
     Ok(())
   }
+
+  #[test]
+  fn test_outside_message_strategies_agree_across_polytomy_with_indels_and_zero_edge() -> Result<(), Report> {
+    use crate::partition::marginal::sparse::placement::{PartitionMessages, Placements, SearchCache};
+
+    // Polytomy hub (5 children including a zero-length edge and an internal clade) + sister clade,
+    // with indels, missing data, and nonuniform GTR.
+    let newick =
+      "((L1:0.0,L2:0.03,L3:0.04,L4:0.02,(I1:0.05,I2:0.06)sub:0.04)poly:0.05,(O1:0.08,O2:0.07)out:0.05)root;";
+    let fasta = "\
+>L1\nAACCCC----GGGGTTTTAAACCC\n\
+>L2\nAACCCC----GGGGTTATAAACCC\n\
+>L3\nAACCGC----GGGGTTTTAAACCA\n\
+>L4\nNNNNNN----GGGGTTTTAAACCC\n\
+>I1\nAACCCCAAAAGGGGTTTTAAAGCC\n\
+>I2\nAACCCCAAAAGGGGTTTTAAAGCT\n\
+>O1\nTTTCCC----GGGGTTTTAAACCC\n\
+>O2\nTTTCCG----GGGGTTTTAAACCG\n";
+    let NwkParse {
+      graph,
+      branch_lengths,
+      names,
+      ..
+    } = nwk_read(newick.as_bytes())?;
+    let lengths: EdgeMap<f64> = branch_lengths
+      .iter()
+      .map(|(k, v)| (k, v.unwrap_or(0.0)))
+      .collect();
+    let records = nuc_records(fasta)?;
+    let gtr = make_nonuniform_gtr()?;
+    let (_, recon) = run_sparse_marginal_with_fold(
+      &graph,
+      &branch_lengths,
+      &names,
+      &records,
+      gtr.clone(),
+      FoldTolerance::default(),
+    )?;
+    let schedule = GraphSchedule::new(&graph)?;
+    let states = PathStates::new(&recon.partition, &schedule)?;
+    let pm = PartitionMessages {
+      partition: &recon.partition,
+      states: &states,
+      gtr: &gtr,
+      backward: &recon.edges.backward,
+      forward: &recon.edges.forward,
+    };
+    let parts = [pm];
+
+    // Test pruning both a leaf on the polytomy (`L2`) and an internal clade (`sub`), exercising both directions.
+    let cache_normal = [SearchCache::new()];
+    let cache_rejected = [SearchCache::with_safety_margin_cap(0.0)];
+    for tip in ["L2", "sub", "O1"] {
+      let pruned = graph
+        .get_edges()
+        .map(|e| e.key())
+        .find(|&e| graph.edge_endpoints(e).is_ok_and(|(_, child)| &names[child] == tip))
+        .ok_or_else(|| eyre::eyre!("edge for {tip} not found"))?;
+      let direct = Placements::new(&graph, &lengths, pruned, &parts)?.scores_dividing_from(10, usize::MAX)?;
+      let fresh_full = Placements::new(&graph, &lengths, pruned, &parts)?.scores_dividing_from(10, 2)?;
+      let cached = Placements::with_cache(&graph, &lengths, pruned, &parts, Some(&cache_normal), None)?
+        .scores_dividing_from(10, 2)?;
+      let rejected = Placements::with_cache(&graph, &lengths, pruned, &parts, Some(&cache_rejected), None)?
+        .scores_dividing_from(10, 2)?;
+
+      assert!(!direct.is_empty());
+      for (label, other) in [
+        ("fresh_full", &fresh_full),
+        ("cached_hub", &cached),
+        ("rejected_hub", &rejected),
+      ] {
+        assert_eq!(other.len(), direct.len(), "{tip}/{label} target count");
+        for (a, b) in izip!(&direct, other) {
+          assert_eq!(a.target, b.target, "{tip}/{label} target order");
+          assert_eq!(a.lengths, b.lengths, "{tip}/{label} starting lengths");
+          assert!(
+            (a.log_lh.value() - b.log_lh.value()).abs() < 1e-8,
+            "{tip}/{label} score mismatch at {:?}: {} vs {}",
+            a.target,
+            a.log_lh.value(),
+            b.log_lh.value()
+          );
+        }
+      }
+    }
+    let (hits, _) = cache_normal[0].hub_stats();
+    let (_, fallbacks) = cache_rejected[0].hub_stats();
+    assert!(hits > 0, "expected cached hub reuse hits");
+    assert!(fallbacks > 0, "expected rejected hub fallbacks under zero margin cap");
+    Ok(())
+  }
 }

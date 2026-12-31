@@ -91,16 +91,41 @@ pub(crate) fn count_states(
   counts
 }
 
-/// How a walk up the tree reads the states of a node.
+/// How an edge-edit overrides walk reads the states of a node.
+///
+/// Production callers only need two overrides modes (all counts and ancestral reads use
+/// `CompositionIndex` directly):
+/// - `States`: used by `PathSeq::for_each_state` (`reconstruct::shared_map_changes`), which needs
+///   literal gap, ambiguity, and unknown characters that the canonical-only index collapses.
+/// - `ThroughDeletions`: used by `PathStates::collect_parsimony`, which reads through deletions
+///   for parsimony without borrowing descendant insertions.
+///
+/// `Reference` and `Ancestral` remain test-only for the independent `count_legacy` and replay oracles.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Reading {
-  /// The states of the node, with its unknown ranges as unknown.
+  /// The states of the node, with its unknown ranges as unknown and deleted ranges as gap.
   States,
-  /// The same, with the states inherited from the ancestors on its unknown ranges.
-  Reference,
-  /// The same, and on the ranges that a deletion leaves gapped, the states that the deletion removed.
+  /// Reads through deletions (returning the deleted sequence) without borrowing descendant insertions.
   ThroughDeletions,
+  /// Test-only oracle: inherits ancestor states on unknown ranges while leaving deletions gapped.
+  #[cfg(test)]
+  Reference,
+  /// Test-only oracle: reads through deletions and borrows descendant insertions below a gapped root.
+  #[cfg(test)]
   Ancestral,
+}
+
+impl Reading {
+  const fn deletion_as_gap(self) -> bool {
+    match self {
+      Self::States => true,
+      Self::ThroughDeletions => false,
+      #[cfg(test)]
+      Self::Reference => true,
+      #[cfg(test)]
+      Self::Ancestral => false,
+    }
+  }
 }
 
 pub(crate) type InsertionSource = (GraphEdgeKey, usize);
@@ -621,7 +646,7 @@ impl<'a> PathStates<'a> {
       }
       for indel in self.partition.obs_edges()[&edge].indels.iter().rev() {
         claim(&mut remaining, &mut parts, indel.range, |(start, end)| {
-          if indel.is_deletion() && matches!(reading, Reading::States | Reading::Reference) {
+          if indel.is_deletion() && reading.deletion_as_gap() {
             Part::Fill(alphabet.gap())
           } else {
             Part::Slice(&indel.seq[start - indel.range.0..end - indel.range.0])
@@ -690,7 +715,7 @@ impl NodeSeq for PathSeq<'_, '_> {
     ranges: &[(usize, usize)],
     listed: &[usize],
   ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
-    self.count(alphabet, ranges, listed, Reading::States)
+    self.count(alphabet, ranges, listed, CompositionMode::States)
   }
 
   fn count_reference_states(
@@ -699,7 +724,7 @@ impl NodeSeq for PathSeq<'_, '_> {
     ranges: &[(usize, usize)],
     listed: &[usize],
   ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
-    self.count(alphabet, ranges, listed, Reading::Reference)
+    self.count(alphabet, ranges, listed, CompositionMode::Reference)
   }
 
   fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
@@ -717,7 +742,7 @@ impl PathSeq<'_, '_> {
     ranges: &[(usize, usize)],
     listed: &[usize],
   ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
-    self.count(alphabet, ranges, listed, Reading::Ancestral)
+    self.count(alphabet, ranges, listed, CompositionMode::Ancestral)
   }
 
   /// The parts of the ranges where the node has no canonical state even read through deletions: sequence that an
@@ -731,18 +756,8 @@ impl PathSeq<'_, '_> {
     _alphabet: &Alphabet,
     ranges: &[(usize, usize)],
     listed: &[usize],
-    reading: Reading,
+    mode: CompositionMode,
   ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
-    let mode = match reading {
-      Reading::States => CompositionMode::States,
-      Reading::Reference => CompositionMode::Reference,
-      Reading::Ancestral => CompositionMode::Ancestral,
-      Reading::ThroughDeletions => {
-        return Err(make_internal_report!(
-          "ThroughDeletions is not a countable composition mode"
-        ));
-      },
-    };
     let counts = if self.states.composition.supports(self.key, mode) {
       self.states.composition.count_ranges_clamped(self.key, mode, ranges, listed)?
     } else {
@@ -750,7 +765,7 @@ impl PathSeq<'_, '_> {
       full.count_ranges_clamped(self.key, mode, ranges, listed)?
     };
     #[cfg(test)]
-    record_count_query(self.key, reading, ranges, listed, &counts);
+    record_count_query(self.key, mode, ranges, listed, &counts);
     Ok(counts)
   }
 
@@ -794,24 +809,31 @@ impl PathSeq<'_, '_> {
     counts
   }
 
+  /// Single character-recovery rule shared by indexed point and range ancestral reads:
+  /// an absent canonical index entry recovers a non-canonical root character for nodes inside the
+  /// partition, and otherwise falls back to `alphabet.unknown()`.
+  #[inline]
+  fn recover_ancestral_char(&self, in_partition: bool, pos: usize, state: Option<AsciiChar>) -> AsciiChar {
+    state.unwrap_or_else(|| {
+      let alphabet = &self.states.partition.alphabet;
+      let root_seq = self.states.partition.root_sequence();
+      if in_partition && pos < root_seq.len() && !alphabet.is_canonical(root_seq[pos]) {
+        root_seq[pos]
+      } else {
+        alphabet.unknown()
+      }
+    })
+  }
+
   /// The states of the node on the ranges, read through deletions, as `fn count_ancestral_states()` counts them.
   pub(crate) fn for_each_ancestral_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
     let alphabet = &self.states.partition.alphabet;
     let in_partition = self.states.partition.obs_nodes().contains_key(self.key);
-    let root_seq = self.states.partition.root_sequence();
-    let unknown = alphabet.unknown();
     self
       .states
       .composition
       .for_each_ancestral_range(alphabet, self.key, ranges, &mut |pos, state| {
-        let ch = state.unwrap_or_else(|| {
-          if in_partition && pos < root_seq.len() && !alphabet.is_canonical(root_seq[pos]) {
-            root_seq[pos]
-          } else {
-            unknown
-          }
-        });
-        visit(pos, ch);
+        visit(pos, self.recover_ancestral_char(in_partition, pos, state));
       });
   }
 
@@ -819,21 +841,18 @@ impl PathSeq<'_, '_> {
   pub(crate) fn for_each_ancestral_point(&self, points: &[usize], visit: &mut dyn FnMut(usize, AsciiChar)) {
     let alphabet = &self.states.partition.alphabet;
     let in_partition = self.states.partition.obs_nodes().contains_key(self.key);
-    let root_seq = self.states.partition.root_sequence();
-    let unknown = alphabet.unknown();
     self
       .states
       .composition
       .for_each_ancestral_point(alphabet, self.key, points, &mut |pos, state| {
-        let ch = state.unwrap_or_else(|| {
-          if in_partition && pos < root_seq.len() && !alphabet.is_canonical(root_seq[pos]) {
-            root_seq[pos]
-          } else {
-            unknown
-          }
-        });
-        visit(pos, ch);
+        visit(pos, self.recover_ancestral_char(in_partition, pos, state));
       });
+  }
+
+  /// Independent overrides-replay oracle for `Ancestral` reads, retained in test builds.
+  #[cfg(test)]
+  pub(crate) fn for_each_ancestral_replay(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
+    self.for_each(ranges, Reading::Ancestral, visit);
   }
 
   fn for_each(&self, ranges: &[(usize, usize)], reading: Reading, visit: &mut dyn FnMut(usize, AsciiChar)) {
@@ -1044,7 +1063,7 @@ pub(crate) fn trace_count_queries<T>(run: impl FnOnce() -> T) -> (T, Vec<Recorde
 #[cfg(test)]
 fn record_count_query(
   key: GraphNodeKey,
-  reading: Reading,
+  mode: CompositionMode,
   ranges: &[(usize, usize)],
   listed: &[usize],
   counts: &SmallVec<[usize; INLINE_STATES]>,
@@ -1052,12 +1071,6 @@ fn record_count_query(
   if !COUNT_TRACE_ENABLED.load(std::sync::atomic::Ordering::Acquire) {
     return;
   }
-  let mode = match reading {
-    Reading::States => CompositionMode::States,
-    Reading::Reference => CompositionMode::Reference,
-    Reading::Ancestral => CompositionMode::Ancestral,
-    Reading::ThroughDeletions => return,
-  };
   let mut guard = COUNT_TRACE.lock();
   if let Some(trace) = guard.as_mut() {
     trace.push(RecordedCountQuery {

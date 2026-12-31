@@ -14,8 +14,8 @@ use crate::partition::marginal::sparse::path_states::{PathStates, ReferenceSeq};
 use crate::partition::marginal::sparse::primitive_profile::{scope, with_context};
 use crate::partition::marginal::sparse::reconstruct::shared_map_changes;
 use crate::partition::marginal::sparse::vertex::{
-  FactorSide, ReadThrough, Vertex, VertexFactor, divisor_spread, fold_saturated_at, pass_saturation_enabled,
-  saturation_gap, vertex_product, vertex_product_saturated,
+  FactorSide, ReadThrough, SaturationGuard, Vertex, VertexFactor, divisor_spread, fold_saturated_at,
+  pass_saturation_enabled, vertex_product_saturated,
 };
 use crate::partition::storage::composition_index::{CompositionIndex, CompositionMode};
 use crate::partition::storage::sparse::{
@@ -196,8 +196,8 @@ impl SparseForwardPass<'_> {
       }
       factors.extend(propagated.iter().map(|entry| child_factor(entry, self.backward)));
       let vertex = self.vertex(key, node, read_through);
-      let gap = saturation_gap(self.partition.fold);
-      let spread = if pass_saturation_enabled() {
+      let pass_enabled = pass_saturation_enabled();
+      let spread = if pass_enabled {
         propagated
           .iter()
           .map(|(_, _, message)| divisor_spread(message))
@@ -205,17 +205,17 @@ impl SparseForwardPass<'_> {
       } else {
         f64::INFINITY
       };
-      let saturated_below = spread.is_finite().then_some(gap - spread);
+      let guard = SaturationGuard::for_divisible(self.partition.fold, spread, pass_enabled, pass_enabled);
       // In log space, no state underflows, so that dividing out any one child is exact.
       let mut full = with_context("forward_full", factors.len(), || {
-        vertex_product_saturated(&vertex, &factors, None, ProfileSpace::LogProbability, saturated_below)
+        vertex_product_saturated(&vertex, &factors, None, ProfileSpace::LogProbability, guard.clip_threshold())
       })?;
-      if spread.is_finite() {
+      if let Some(threshold) = guard.fold_threshold() {
         with_context("forward_full", 0, || {
           scope("FoldSaturated", full.variable.len(), || {
             let _ = fold_saturated_at(
               &mut full,
-              gap - spread,
+              threshold,
               &vertex.obs.ranges.non_char,
               &ReferenceSeq(self.states.node(key)),
               &self.partition.alphabet,
@@ -344,25 +344,18 @@ impl SparseForwardPass<'_> {
     } else {
       "forward_direct"
     };
-    let saturated_below = (message.siblings.full.is_none() && factors.len() >= 2 && pass_saturation_enabled())
-      .then(|| saturation_gap(self.partition.fold));
+    let guard = SaturationGuard::for_final(
+      self.partition.fold,
+      message.siblings.full.is_none() && factors.len() >= 2 && pass_saturation_enabled(),
+    );
     let mut msg = with_context(kind, factors.len(), || {
-      if saturated_below.is_some() {
-        vertex_product_saturated(
-          &self.vertex(parent_key, parent, &message.read_through),
-          &factors,
-          None,
-          ProfileSpace::Probability,
-          saturated_below,
-        )
-      } else {
-        vertex_product(
-          &self.vertex(parent_key, parent, &message.read_through),
-          &factors,
-          None,
-          ProfileSpace::Probability,
-        )
-      }
+      vertex_product_saturated(
+        &self.vertex(parent_key, parent, &message.read_through),
+        &factors,
+        None,
+        ProfileSpace::Probability,
+        guard.clip_threshold(),
+      )
     })?;
     // Where the parent has no state, a row stands for the state of the child.
     msg.variable.relabel(|pos, state| {

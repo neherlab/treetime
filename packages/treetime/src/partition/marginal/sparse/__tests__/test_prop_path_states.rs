@@ -75,7 +75,25 @@ mod tests {
       let states = PathStates::new(&partition, &schedule)?;
       for (key, fitch) in &expected {
         let sequence = &mark_unknown((**fitch).clone(), &partition.obs_nodes()[&key], &alphabet);
-        check_view(&states.node(key), sequence, ranges, listed, &format!("node {key}"));
+        let node = states.node(key);
+        check_view(&node, sequence, ranges, listed, &format!("node {key}"));
+
+        // Compare indexed ancestral range and point visitors directly against independent overrides replay.
+        let mut replay = Vec::new();
+        node.for_each_ancestral_replay(ranges, &mut |pos, ch| replay.push((pos, ch)));
+        let mut indexed_ranges = Vec::new();
+        node.for_each_ancestral_state(ranges, &mut |pos, ch| indexed_ranges.push((pos, ch)));
+        assert_eq!(
+          indexed_ranges, replay,
+          "ancestral range mismatch vs replay at node {key} over {ranges:?}"
+        );
+        let points: Vec<usize> = replay.iter().map(|&(pos, _)| pos).collect();
+        let mut indexed_points = Vec::new();
+        node.for_each_ancestral_point(&points, &mut |pos, ch| indexed_points.push((pos, ch)));
+        assert_eq!(
+          indexed_points, replay,
+          "ancestral point mismatch vs replay at node {key} over {points:?}"
+        );
       }
       Ok(())
     }

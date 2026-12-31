@@ -1255,4 +1255,165 @@ mod tests {
     }
     Ok(())
   }
+
+  #[test]
+  fn test_scalar_product_counters_and_division_error_match_materialized() -> Result<(), Report> {
+    use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
+    use crate::partition::marginal::sparse::message::{Operation, combine_messages_log_lh, with_work_counters};
+    use crate::partition::storage::sparse::SharedProfiles;
+    use crate::partition::storage::var_pos_map::VarPosMap;
+    use treetime_primitives::AsciiChar;
+
+    let alphabet = &*NUC_ALPHABET;
+    let gtr = make_nonuniform_gtr()?;
+    let sequence = Seq::try_from_str("AAACCCGGGTTTACGT")?;
+    let composition = Composition::with_seq(sequence.as_slice(), alphabet);
+    let make_profiles = |diag: f64| {
+      let off = (1.0 - diag) / 3.0;
+      let mut profiles = SharedProfiles::default();
+      for (i, state) in alphabet.canonical().enumerate() {
+        let mut row = [off; 4];
+        row[i] = diag;
+        profiles.insert(state, row.into_iter().collect());
+      }
+      profiles
+    };
+    let mut msg1 = SparseSeqDistribution {
+      shared: SharedTables::new(
+        make_profiles(0.88),
+        [SharedTable {
+          ranges: [(2, 10)].into(),
+          profiles: make_profiles(0.55),
+        }],
+      ),
+      variable: VarPosMap::default(),
+      log_lh: LogLh::new(-4.2),
+    };
+    msg1.variable.insert(4, AsciiChar::try_new(b'C')?, &[0.0, 0.7, 0.2, 0.1]);
+    let msg2 = SparseSeqDistribution {
+      shared: SharedTables::new(make_profiles(0.76), []),
+      variable: VarPosMap::default(),
+      log_lh: LogLh::new(-2.8),
+    };
+    let mut events = CandidateSiteEvents::with_capacity(2, 2);
+    events.insert(4, SiteSlot::State, AsciiChar::try_new(b'C')?);
+    let sites = events.finish();
+    let operands = [Operand::multiply(&msg1), Operand::multiply(&msg2)];
+    let layers = [&msg1.shared.ranged, &msg2.shared.ranged];
+
+    let (mat, mat_counters) = with_work_counters(|| {
+      combine_messages(
+        &composition,
+        &operands,
+        &sites,
+        alphabet,
+        Some(gtr.pi()),
+        &sequence,
+        group_specs(&layers, &[&[], &[(8, 12)]], &[]),
+        FoldTolerance::default(),
+        ProfileSpace::Probability,
+      )
+    });
+    let mat = mat?;
+    let (scalar, scalar_counters) = with_work_counters(|| {
+      combine_messages_log_lh(
+        &composition,
+        &operands,
+        &sites,
+        alphabet,
+        Some(gtr.pi()),
+        &sequence,
+        group_specs(&layers, &[&[], &[(8, 12)]], &[]),
+      )
+    });
+    let scalar = scalar?;
+
+    assert_eq!(scalar.value().to_bits(), mat.log_lh.value().to_bits());
+    assert_eq!(scalar_counters.scalar_products, 1);
+    assert_eq!(scalar_counters.products, 0);
+    assert_eq!(scalar_counters.ranged_tables, 0);
+    assert_eq!(scalar_counters.ranged_spans, 0);
+    assert_eq!(scalar_counters.explicit_kept, 0);
+    assert_eq!(scalar_counters.group_specs, mat_counters.group_specs);
+    assert_eq!(scalar_counters.explicit_evals, mat_counters.explicit_evals);
+
+    // Non-finite divided operand returns the same error on both paths.
+    let bad_div = SparseSeqDistribution {
+      log_lh: LogLh::new(f64::NEG_INFINITY),
+      ..msg2.clone()
+    };
+    let mut div_op = Operand::multiply(&bad_div);
+    div_op.operation = Operation::Divide;
+    let bad_ops = [Operand::multiply(&msg1), div_op];
+    assert!(
+      combine_messages_log_lh(&composition, &bad_ops, &sites, alphabet, None, &sequence, []).is_err(),
+      "scalar path must reject dividing non-finite log_lh"
+    );
+    assert!(
+      combine_messages(
+        &composition,
+        &bad_ops,
+        &sites,
+        alphabet,
+        None,
+        &sequence,
+        [],
+        FoldTolerance::default(),
+        ProfileSpace::Probability,
+      )
+      .is_err(),
+      "materialized path must reject dividing non-finite log_lh"
+    );
+    Ok(())
+  }
+
+  #[test]
+  fn test_saturation_guard_boundaries_and_unbounded_spreads() {
+    use crate::partition::marginal::sparse::vertex::{
+      DEFAULT_SATURATION_GAP, EXACT_UNDERFLOW_GAP, SaturationGuard, saturated_winner_at,
+    };
+
+    // Final product with clipping enabled vs disabled, and exact mode.
+    let final_default = SaturationGuard::for_final(FoldTolerance::default(), true);
+    assert_eq!(final_default.clip_threshold(), Some(DEFAULT_SATURATION_GAP));
+    assert_eq!(final_default.fold_threshold(), None);
+    let final_disabled = SaturationGuard::for_final(FoldTolerance::default(), false);
+    assert_eq!(final_disabled.clip_threshold(), None);
+    let final_exact = SaturationGuard::for_final(FoldTolerance::EXACT, true);
+    assert_eq!(final_exact.clip_threshold(), Some(EXACT_UNDERFLOW_GAP));
+
+    // Divisible product: common threshold for clipping and folding, independent switches.
+    let div = SaturationGuard::for_divisible(FoldTolerance::default(), 12.5, true, true);
+    assert_eq!(div.clip_threshold(), Some(DEFAULT_SATURATION_GAP - 12.5));
+    assert_eq!(div.fold_threshold(), Some(DEFAULT_SATURATION_GAP - 12.5));
+    assert!(div.allows_reuse(12.5));
+    assert!(div.allows_reuse(12.4));
+    assert!(!div.allows_reuse(12.500_001));
+    assert!(!div.allows_reuse(f64::INFINITY));
+
+    let fold_only = SaturationGuard::for_divisible(FoldTolerance::default(), 10.0, false, true);
+    assert_eq!(fold_only.clip_threshold(), None);
+    assert_eq!(fold_only.fold_threshold(), Some(DEFAULT_SATURATION_GAP - 10.0));
+    assert!(!fold_only.allows_reuse(10.1), "folded hub must still enforce spread margin");
+
+    // Disabled both clipping and folding -> exact hub allows any finite or infinite carried spread.
+    let exact_hub = SaturationGuard::for_divisible(FoldTolerance::default(), 5.0, false, false);
+    assert_eq!(exact_hub.clip_threshold(), None);
+    assert_eq!(exact_hub.fold_threshold(), None);
+    assert!(exact_hub.allows_reuse(1000.0));
+
+    // Unbounded / NaN / negative spread must never authorize clipping or folding.
+    for bad_spread in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN, -1.0] {
+      let guard = SaturationGuard::for_divisible(FoldTolerance::default(), bad_spread, true, true);
+      assert_eq!(guard.clip_threshold(), None, "bad spread {bad_spread}");
+      assert_eq!(guard.fold_threshold(), None, "bad spread {bad_spread}");
+    }
+
+    // Boundary check just below, at, and above threshold on saturated_winner_at.
+    let threshold = div.fold_threshold().unwrap();
+    assert_eq!(saturated_winner_at(&[0.0, threshold - 1e-9, threshold - 1.0], threshold), Some(0));
+    assert_eq!(saturated_winner_at(&[0.0, threshold, threshold - 1.0], threshold), None);
+    assert_eq!(saturated_winner_at(&[0.0, threshold + 1e-9, threshold - 1.0], threshold), None);
+    assert_eq!(saturated_winner_at(&[-1.0, threshold - 10.0, threshold - 10.0], threshold), None);
+  }
 }

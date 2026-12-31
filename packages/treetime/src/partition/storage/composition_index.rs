@@ -2390,6 +2390,69 @@ fn add_node_total<R: Repr>(
   }
 }
 
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct QueryWorkCounters {
+  pub(crate) branches_visited: usize,
+  pub(crate) leaves_visited: usize,
+  pub(crate) homogeneous_short_circuits: usize,
+}
+
+#[cfg(test)]
+thread_local! {
+  static QUERY_WORK_COUNTERS: std::cell::RefCell<Option<QueryWorkCounters>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn with_query_work_counters<T>(run: impl FnOnce() -> T) -> (T, QueryWorkCounters) {
+  let prev = QUERY_WORK_COUNTERS.with(|c| c.borrow_mut().replace(QueryWorkCounters::default()));
+  let out = run();
+  let stats = QUERY_WORK_COUNTERS.with(|c| {
+    let taken = c.borrow_mut().take().unwrap_or_default();
+    *c.borrow_mut() = prev;
+    taken
+  });
+  (out, stats)
+}
+
+#[cfg(test)]
+#[inline]
+fn record_query_work(update: impl FnOnce(&mut QueryWorkCounters)) {
+  QUERY_WORK_COUNTERS.with(|c| {
+    if let Some(stats) = c.borrow_mut().as_mut() {
+      update(stats);
+    }
+  });
+}
+
+/// Splits a sorted, non-overlapping slice of `[start, end)` intervals at the midpoint of
+/// `[lo_block, hi_block)`, returning `(mid_block, mid_pos, left_ranges, right_ranges)`.
+/// Intervals crossing `mid_pos` appear in both child slices and are clipped against child bounds.
+#[inline]
+fn split_ranges_at_mid(
+  ranges: &[(usize, usize)],
+  lo_block: usize,
+  hi_block: usize,
+) -> (usize, usize, &[(usize, usize)], &[(usize, usize)]) {
+  let mid_block = lo_block + ((hi_block - lo_block) >> 1);
+  let mid_pos = mid_block << BLOCK_SHIFT;
+  let left_end = ranges.partition_point(|&(s, _)| s < mid_pos);
+  let right_start = ranges.partition_point(|&(_, e)| e <= mid_pos);
+  (mid_block, mid_pos, &ranges[..left_end], &ranges[right_start..])
+}
+
+/// Invokes `f(s, e)` for every non-empty intersection of `ranges` with `[lo_pos, hi_pos)`.
+#[inline]
+fn for_each_clipped_range(ranges: &[(usize, usize)], lo_pos: usize, hi_pos: usize, mut f: impl FnMut(usize, usize)) {
+  for &(rs, re) in ranges {
+    let s = rs.max(lo_pos);
+    let e = re.min(hi_pos);
+    if s < e {
+      f(s, e);
+    }
+  }
+}
+
 #[expect(clippy::too_many_arguments, reason = "recursive range-union query with exclusions")]
 fn query_node<R: Repr>(
   repr: R,
@@ -2409,6 +2472,8 @@ fn query_node<R: Repr>(
   let hi_pos = (hi_block << BLOCK_SHIFT).min(seq_len);
 
   if ranges.len() == 1 && ranges[0].0 <= lo_pos && hi_pos <= ranges[0].1 {
+    #[cfg(test)]
+    record_query_work(|w| w.homogeneous_short_circuits += 1);
     add_node_total(repr, arena, node_id, lo_block, hi_block, seq_len, acc);
     if !listed.is_empty() {
       subtract_points(repr, arena, node_id, lo_block, hi_block, listed, acc);
@@ -2419,14 +2484,11 @@ fn query_node<R: Repr>(
   match arena.node(node_id) {
     TreeNode::Empty => {},
     TreeNode::Fill(state) => {
+      #[cfg(test)]
+      record_query_work(|w| w.homogeneous_short_circuits += 1);
       let mut count = 0_usize;
       let mut l_idx = 0;
-      for &(rs, re) in ranges {
-        let s = rs.max(lo_pos);
-        let e = re.min(hi_pos);
-        if s >= e {
-          continue;
-        }
+      for_each_clipped_range(ranges, lo_pos, hi_pos, |s, e| {
         count += e - s;
         while l_idx < listed.len() && listed[l_idx] < s {
           l_idx += 1;
@@ -2436,19 +2498,14 @@ fn query_node<R: Repr>(
           l_idx += 1;
         }
         count -= l_idx - start_l;
-      }
+      });
       acc[usize::from(*state)] += checked_u32(count);
     },
     TreeNode::LiteralSlice { lit, offset } => {
       let literal = arena.literal(*lit);
       let off = usize::try_from(*offset).unwrap_or(0);
       let mut l_idx = 0;
-      for &(rs, re) in ranges {
-        let s = rs.max(lo_pos);
-        let e = re.min(hi_pos);
-        if s >= e {
-          continue;
-        }
+      for_each_clipped_range(ranges, lo_pos, hi_pos, |s, e| {
         repr.literal_count_range(literal, off + (s - lo_pos), off + (e - lo_pos), acc);
         while l_idx < listed.len() && listed[l_idx] < s {
           l_idx += 1;
@@ -2459,17 +2516,15 @@ fn query_node<R: Repr>(
           }
           l_idx += 1;
         }
-      }
+      });
     },
     TreeNode::Leaf(leaf_id) => {
+      #[cfg(test)]
+      record_query_work(|w| w.leaves_visited += 1);
       let mut query_mask = 0_u64;
-      for &(rs, re) in ranges {
-        let s = rs.max(lo_pos);
-        let e = re.min(hi_pos);
-        if s < e {
-          query_mask |= bit_mask(s - lo_pos, e - lo_pos);
-        }
-      }
+      for_each_clipped_range(ranges, lo_pos, hi_pos, |s, e| {
+        query_mask |= bit_mask(s - lo_pos, e - lo_pos);
+      });
       for &pos in listed {
         if pos >= lo_pos && pos < hi_pos {
           query_mask &= !(1_u64 << (pos - lo_pos));
@@ -2480,12 +2535,9 @@ fn query_node<R: Repr>(
       }
     },
     TreeNode::Branch { left, right, .. } => {
-      let mid_block = lo_block + ((hi_block - lo_block) >> 1);
-      let mid_pos = mid_block << BLOCK_SHIFT;
-      let left_r_end = ranges.partition_point(|&(s, _)| s < mid_pos);
-      let right_r_start = ranges.partition_point(|&(_, e)| e <= mid_pos);
-      let left_ranges = &ranges[..left_r_end];
-      let right_ranges = &ranges[right_r_start..];
+      #[cfg(test)]
+      record_query_work(|w| w.branches_visited += 1);
+      let (mid_block, mid_pos, left_ranges, right_ranges) = split_ranges_at_mid(ranges, lo_block, hi_block);
       let l_split = if listed.is_empty() {
         0
       } else {
@@ -2753,18 +2805,15 @@ fn clear_elig_node(
     return arena.push(EligibilityNode::Leaf(mask));
   }
 
-  let mid_block = lo_block + ((hi_block - lo_block) >> 1);
-  let mid_pos = mid_block << BLOCK_SHIFT;
+  let (mid_block, _, left_ranges, right_ranges) = split_ranges_at_mid(ranges, lo_block, hi_block);
   let (was_branch, old_left, old_right) = match arena.node(node_id) {
     EligibilityNode::All => (false, ELIG_ALL, ELIG_ALL),
     EligibilityNode::None | EligibilityNode::Leaf(_) => (false, ELIG_NONE, ELIG_NONE),
     EligibilityNode::Branch { left, right } => (true, *left, *right),
   };
 
-  let left_end = ranges.partition_point(|&(s, _)| s < mid_pos);
-  let right_start = ranges.partition_point(|&(_, e)| e <= mid_pos);
-  let new_left = clear_elig_node(arena, old_left, lo_block, mid_block, seq_len, &ranges[..left_end]);
-  let new_right = clear_elig_node(arena, old_right, mid_block, hi_block, seq_len, &ranges[right_start..]);
+  let new_left = clear_elig_node(arena, old_left, lo_block, mid_block, seq_len, left_ranges);
+  let new_right = clear_elig_node(arena, old_right, mid_block, hi_block, seq_len, right_ranges);
   if was_branch && new_left == old_left && new_right == old_right {
     return node_id;
   }
@@ -2812,6 +2861,115 @@ fn normalize_ranges_for_query(ranges: &[(usize, usize)]) -> std::borrow::Cow<'_,
   std::borrow::Cow::Owned(range_union(&[valid]))
 }
 
+/// Shared monomorphized range-descent visitor for operations over `TreeNode<R>` without point exclusions.
+trait RangeDescentVisitor<R: Repr> {
+  fn on_empty(&mut self, lo_pos: usize, hi_pos: usize, ranges: &[(usize, usize)]);
+  fn on_fill(&mut self, state: u8, lo_pos: usize, hi_pos: usize, ranges: &[(usize, usize)]);
+  fn on_literal(&mut self, repr: R, literal: &R::Literal, offset: usize, lo_pos: usize, hi_pos: usize, ranges: &[(usize, usize)]);
+  fn on_leaf(&mut self, repr: R, leaf: &R::LeafMasks, lo_pos: usize, hi_pos: usize, ranges: &[(usize, usize)]);
+  /// Called before descending into a `Branch`. Returning `true` short-circuits descent.
+  fn on_branch_totals(&mut self, _totals: &[u32], _lo_pos: usize, _hi_pos: usize, _ranges: &[(usize, usize)]) -> bool {
+    false
+  }
+}
+
+#[expect(clippy::too_many_arguments, reason = "shared recursive range descent over persistent tree")]
+fn descend_ranges<R: Repr, V: RangeDescentVisitor<R>>(
+  repr: R,
+  arena: &Arena<R>,
+  node_id: NodeId,
+  lo_block: usize,
+  hi_block: usize,
+  seq_len: usize,
+  ranges: &[(usize, usize)],
+  visitor: &mut V,
+) {
+  if ranges.is_empty() {
+    return;
+  }
+  let lo_pos = lo_block << BLOCK_SHIFT;
+  let hi_pos = (hi_block << BLOCK_SHIFT).min(seq_len);
+  match arena.node(node_id) {
+    TreeNode::Empty => {
+      #[cfg(test)]
+      record_query_work(|w| w.homogeneous_short_circuits += 1);
+      visitor.on_empty(lo_pos, hi_pos, ranges);
+    },
+    TreeNode::Fill(state) => {
+      #[cfg(test)]
+      record_query_work(|w| w.homogeneous_short_circuits += 1);
+      visitor.on_fill(*state, lo_pos, hi_pos, ranges);
+    },
+    TreeNode::LiteralSlice { lit, offset } => {
+      let off = usize::try_from(*offset).unwrap_or(0);
+      visitor.on_literal(repr, arena.literal(*lit), off, lo_pos, hi_pos, ranges);
+    },
+    TreeNode::Leaf(leaf_id) => {
+      #[cfg(test)]
+      record_query_work(|w| w.leaves_visited += 1);
+      visitor.on_leaf(repr, arena.leaf(*leaf_id), lo_pos, hi_pos, ranges);
+    },
+    TreeNode::Branch { left, right, totals } => {
+      if visitor.on_branch_totals(totals.as_ref(), lo_pos, hi_pos, ranges) {
+        #[cfg(test)]
+        record_query_work(|w| w.homogeneous_short_circuits += 1);
+        return;
+      }
+      #[cfg(test)]
+      record_query_work(|w| w.branches_visited += 1);
+      let (mid_block, _, left_ranges, right_ranges) = split_ranges_at_mid(ranges, lo_block, hi_block);
+      if !left_ranges.is_empty() {
+        descend_ranges(repr, arena, *left, lo_block, mid_block, seq_len, left_ranges, visitor);
+      }
+      if !right_ranges.is_empty() {
+        descend_ranges(repr, arena, *right, mid_block, hi_block, seq_len, right_ranges, visitor);
+      }
+    },
+  }
+}
+
+struct NonCanonicalVisitor<'a> {
+  out: &'a mut Vec<(usize, usize)>,
+}
+
+impl<R: Repr> RangeDescentVisitor<R> for NonCanonicalVisitor<'_> {
+  fn on_empty(&mut self, lo_pos: usize, hi_pos: usize, ranges: &[(usize, usize)]) {
+    for_each_clipped_range(ranges, lo_pos, hi_pos, |s, e| push_coalesced(self.out, s, e));
+  }
+
+  fn on_fill(&mut self, _state: u8, _lo_pos: usize, _hi_pos: usize, _ranges: &[(usize, usize)]) {}
+
+  fn on_literal(&mut self, repr: R, literal: &R::Literal, offset: usize, lo_pos: usize, hi_pos: usize, ranges: &[(usize, usize)]) {
+    for_each_clipped_range(ranges, lo_pos, hi_pos, |s, e| {
+      repr.literal_non_canonical_ranges(literal, offset + (s - lo_pos), offset + (e - lo_pos), s, self.out);
+    });
+  }
+
+  fn on_leaf(&mut self, repr: R, leaf: &R::LeafMasks, lo_pos: usize, hi_pos: usize, ranges: &[(usize, usize)]) {
+    let mut qmask = 0_u64;
+    for_each_clipped_range(ranges, lo_pos, hi_pos, |s, e| {
+      qmask |= bit_mask(s - lo_pos, e - lo_pos);
+    });
+    let empty = !repr.leaf_any_mask(leaf) & qmask;
+    if empty != 0 {
+      emit_bit_runs(empty, lo_pos, self.out);
+    }
+  }
+
+  fn on_branch_totals(&mut self, totals: &[u32], lo_pos: usize, hi_pos: usize, ranges: &[(usize, usize)]) -> bool {
+    let total_canonical: u32 = totals.iter().copied().sum();
+    let span = checked_u32(hi_pos - lo_pos);
+    if total_canonical == span {
+      return true;
+    }
+    if total_canonical == 0 {
+      for_each_clipped_range(ranges, lo_pos, hi_pos, |s, e| push_coalesced(self.out, s, e));
+      return true;
+    }
+    false
+  }
+}
+
 #[expect(clippy::too_many_arguments, reason = "recursive non-canonical range collection")]
 fn collect_non_canonical_node<R: Repr>(
   repr: R,
@@ -2823,84 +2981,8 @@ fn collect_non_canonical_node<R: Repr>(
   ranges: &[(usize, usize)],
   out: &mut Vec<(usize, usize)>,
 ) {
-  if ranges.is_empty() {
-    return;
-  }
-  let lo_pos = lo_block << BLOCK_SHIFT;
-  let hi_pos = (hi_block << BLOCK_SHIFT).min(seq_len);
-  match arena.node(node_id) {
-    TreeNode::Empty => {
-      for &(rs, re) in ranges {
-        let s = rs.max(lo_pos);
-        let e = re.min(hi_pos);
-        if s < e {
-          push_coalesced(out, s, e);
-        }
-      }
-    },
-    TreeNode::Fill(_) => {},
-    TreeNode::LiteralSlice { lit, offset } => {
-      let literal = arena.literal(*lit);
-      let off = usize::try_from(*offset).unwrap_or(0);
-      for &(rs, re) in ranges {
-        let s = rs.max(lo_pos);
-        let e = re.min(hi_pos);
-        if s < e {
-          repr.literal_non_canonical_ranges(literal, off + (s - lo_pos), off + (e - lo_pos), s, out);
-        }
-      }
-    },
-    TreeNode::Leaf(leaf_id) => {
-      let mut qmask = 0_u64;
-      for &(rs, re) in ranges {
-        let s = rs.max(lo_pos);
-        let e = re.min(hi_pos);
-        if s < e {
-          qmask |= bit_mask(s - lo_pos, e - lo_pos);
-        }
-      }
-      let empty = !repr.leaf_any_mask(arena.leaf(*leaf_id)) & qmask;
-      if empty != 0 {
-        emit_bit_runs(empty, lo_pos, out);
-      }
-    },
-    TreeNode::Branch { left, right, totals } => {
-      let total_canonical: u32 = totals.as_ref().iter().copied().sum();
-      let span = checked_u32(hi_pos - lo_pos);
-      if total_canonical == span {
-        return;
-      }
-      if total_canonical == 0 {
-        for &(rs, re) in ranges {
-          let s = rs.max(lo_pos);
-          let e = re.min(hi_pos);
-          if s < e {
-            push_coalesced(out, s, e);
-          }
-        }
-        return;
-      }
-      let mid_block = lo_block + ((hi_block - lo_block) >> 1);
-      let mid_pos = mid_block << BLOCK_SHIFT;
-      let left_end = ranges.partition_point(|&(s, _)| s < mid_pos);
-      let right_start = ranges.partition_point(|&(_, e)| e <= mid_pos);
-      if left_end > 0 {
-        collect_non_canonical_node(repr, arena, *left, lo_block, mid_block, seq_len, &ranges[..left_end], out);
-      }
-      if right_start < ranges.len() {
-        collect_non_canonical_node(
-          repr,
-          arena,
-          *right,
-          mid_block,
-          hi_block,
-          seq_len,
-          &ranges[right_start..],
-          out,
-        );
-      }
-    },
-  }
+  let mut visitor = NonCanonicalVisitor { out };
+  descend_ranges(repr, arena, node_id, lo_block, hi_block, seq_len, ranges, &mut visitor);
 }
 
 #[expect(clippy::too_many_arguments, reason = "recursive sorted point state traversal")]
@@ -2939,6 +3021,8 @@ fn visit_points_node<R: Repr>(
       }
     },
     TreeNode::Leaf(leaf_id) => {
+      #[cfg(test)]
+      record_query_work(|w| w.leaves_visited += 1);
       let leaf = arena.leaf(*leaf_id);
       for &pos in points {
         let ch = repr
@@ -2948,6 +3032,8 @@ fn visit_points_node<R: Repr>(
       }
     },
     TreeNode::Branch { left, right, .. } => {
+      #[cfg(test)]
+      record_query_work(|w| w.branches_visited += 1);
       let mid_block = lo_block + ((hi_block - lo_block) >> 1);
       let mid_pos = mid_block << BLOCK_SHIFT;
       let split = points.partition_point(|&pos| pos < mid_pos);
@@ -2970,6 +3056,52 @@ fn visit_points_node<R: Repr>(
   }
 }
 
+struct StateRangeVisitor<'a> {
+  canonical: &'a [AsciiChar],
+  visit: &'a mut dyn FnMut(usize, Option<AsciiChar>),
+}
+
+impl<R: Repr> RangeDescentVisitor<R> for StateRangeVisitor<'_> {
+  fn on_empty(&mut self, lo_pos: usize, hi_pos: usize, ranges: &[(usize, usize)]) {
+    for_each_clipped_range(ranges, lo_pos, hi_pos, |s, e| {
+      for pos in s..e {
+        (self.visit)(pos, None);
+      }
+    });
+  }
+
+  fn on_fill(&mut self, state: u8, lo_pos: usize, hi_pos: usize, ranges: &[(usize, usize)]) {
+    let ch = self.canonical[usize::from(state)];
+    for_each_clipped_range(ranges, lo_pos, hi_pos, |s, e| {
+      for pos in s..e {
+        (self.visit)(pos, Some(ch));
+      }
+    });
+  }
+
+  fn on_literal(&mut self, repr: R, literal: &R::Literal, offset: usize, lo_pos: usize, hi_pos: usize, ranges: &[(usize, usize)]) {
+    for_each_clipped_range(ranges, lo_pos, hi_pos, |s, e| {
+      for pos in s..e {
+        let ch = repr
+          .literal_state_at(literal, offset + (pos - lo_pos))
+          .map(|st| self.canonical[usize::from(st)]);
+        (self.visit)(pos, ch);
+      }
+    });
+  }
+
+  fn on_leaf(&mut self, repr: R, leaf: &R::LeafMasks, lo_pos: usize, hi_pos: usize, ranges: &[(usize, usize)]) {
+    for_each_clipped_range(ranges, lo_pos, hi_pos, |s, e| {
+      for pos in s..e {
+        let ch = repr
+          .leaf_state_at(leaf, pos - lo_pos)
+          .map(|st| self.canonical[usize::from(st)]);
+        (self.visit)(pos, ch);
+      }
+    });
+  }
+}
+
 #[expect(clippy::too_many_arguments, reason = "recursive range state traversal")]
 fn visit_ranges_node<R: Repr>(
   repr: R,
@@ -2982,83 +3114,8 @@ fn visit_ranges_node<R: Repr>(
   canonical: &[AsciiChar],
   visit: &mut dyn FnMut(usize, Option<AsciiChar>),
 ) {
-  if ranges.is_empty() {
-    return;
-  }
-  let lo_pos = lo_block << BLOCK_SHIFT;
-  let hi_pos = (hi_block << BLOCK_SHIFT).min(seq_len);
-  match arena.node(node_id) {
-    TreeNode::Empty => {
-      for &(rs, re) in ranges {
-        for pos in rs.max(lo_pos)..re.min(hi_pos) {
-          visit(pos, None);
-        }
-      }
-    },
-    TreeNode::Fill(state) => {
-      let ch = canonical[usize::from(*state)];
-      for &(rs, re) in ranges {
-        for pos in rs.max(lo_pos)..re.min(hi_pos) {
-          visit(pos, Some(ch));
-        }
-      }
-    },
-    TreeNode::LiteralSlice { lit, offset } => {
-      let literal = arena.literal(*lit);
-      let off = usize::try_from(*offset).unwrap_or(0);
-      for &(rs, re) in ranges {
-        for pos in rs.max(lo_pos)..re.min(hi_pos) {
-          let ch = repr
-            .literal_state_at(literal, off + (pos - lo_pos))
-            .map(|s| canonical[usize::from(s)]);
-          visit(pos, ch);
-        }
-      }
-    },
-    TreeNode::Leaf(leaf_id) => {
-      let leaf = arena.leaf(*leaf_id);
-      for &(rs, re) in ranges {
-        for pos in rs.max(lo_pos)..re.min(hi_pos) {
-          let ch = repr
-            .leaf_state_at(leaf, pos - lo_pos)
-            .map(|s| canonical[usize::from(s)]);
-          visit(pos, ch);
-        }
-      }
-    },
-    TreeNode::Branch { left, right, .. } => {
-      let mid_block = lo_block + ((hi_block - lo_block) >> 1);
-      let mid_pos = mid_block << BLOCK_SHIFT;
-      let left_end = ranges.partition_point(|&(s, _)| s < mid_pos);
-      let right_start = ranges.partition_point(|&(_, e)| e <= mid_pos);
-      if left_end > 0 {
-        visit_ranges_node(
-          repr,
-          arena,
-          *left,
-          lo_block,
-          mid_block,
-          seq_len,
-          &ranges[..left_end],
-          canonical,
-          visit,
-        );
-      }
-      if right_start < ranges.len() {
-        visit_ranges_node(
-          repr,
-          arena,
-          *right,
-          mid_block,
-          hi_block,
-          seq_len,
-          &ranges[right_start..],
-          canonical,
-          visit,
-        );
-      }
-    },
-  }
+  let mut visitor = StateRangeVisitor { canonical, visit };
+  descend_ranges(repr, arena, node_id, lo_block, hi_block, seq_len, ranges, &mut visitor);
 }
 
 fn collect_eligible_pieces(

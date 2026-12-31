@@ -186,11 +186,403 @@ fn log_sum_exp(log_vec: &[f64]) -> f64 {
   max_val + shifted_sum.ln()
 }
 
-/// Evaluates the scalar log-likelihood of a probability-space message product without constructing output profile
-/// tables, `ProfileDict`, `RangedTables`, or `VarPosMap`, skipping zero-count group rows. Bit-identical to
-/// `combine_messages(..., ProfileSpace::Probability)?.log_lh` for canonical alphabets of up to 4 states, and
-/// equivalent up to floating-point summation order (~1e-15) for larger alphabets where `ndarray::sum` unrolls.
-pub(crate) fn combine_messages_log_lh(
+struct ProductContext<'a> {
+  operands: &'a [Operand<'a>],
+  log_tables: &'a [LogTables<'a>],
+  output: ProfileSpace,
+  alphabet: &'a Alphabet,
+  initial_log: &'a SiteProfile,
+}
+
+/// Evaluates one canonical state's unnormalized log-product row for a `GroupSpec`, using the
+/// sparse delta against `base_log` when fewer than half the operands deviate and `base_log` is finite.
+#[inline]
+fn eval_group_row(ctx: &ProductContext<'_>, spec: &GroupSpec, state: AsciiChar, base_log: &[f64]) -> SiteProfile {
+  let n_operands = ctx.operands.len();
+  if spec.factors.len() * 2 < n_operands && base_log.iter().all(|x| x.is_finite()) {
+    let mut dis = SiteProfile::from_slice(base_log);
+    for &(message, factor) in &spec.factors {
+      let tables = ctx.log_tables[message].as_ref();
+      for (v, d) in dis.iter_mut().zip(&tables.default[state].dis) {
+        *v -= d;
+      }
+      if let Factor::Group(group) = factor {
+        add_log(&mut dis, tables.ranged.profile(group)[state].dis.iter().copied());
+      }
+    }
+    dis
+  } else {
+    let mut dis = ctx.initial_log.clone();
+    for (message, factor) in spec.factors_of(n_operands).enumerate() {
+      let tables = ctx.log_tables[message].as_ref();
+      match factor {
+        Factor::Missing => {},
+        Factor::Default => add_log(&mut dis, tables.default[state].dis.iter().copied()),
+        Factor::Group(group) => add_log(&mut dis, tables.ranged.profile(group)[state].dis.iter().copied()),
+      }
+    }
+    dis
+  }
+}
+
+/// Evaluates one explicit site's unnormalized log-product row into `log_vec`.
+#[inline]
+fn eval_explicit_row(
+  ctx: &ProductContext<'_>,
+  pos: usize,
+  state: AsciiChar,
+  references: &[Option<AsciiChar>],
+  log_vec: &mut SiteProfile,
+) {
+  log_vec.copy_from_slice(ctx.initial_log);
+  for (index, (operand, reference)) in izip!(ctx.operands, references).enumerate() {
+    if let Some(var) = operand.message.variable.get(pos) {
+      operand.add_row(ctx.output, log_vec, var.dis);
+    } else {
+      let log_shared = ctx.log_tables[index].as_ref().at(pos);
+      if let Some(ref_state) = *reference {
+        if ctx.alphabet.is_canonical(ref_state) {
+          add_log(log_vec, log_shared[ref_state].dis.iter().copied());
+        }
+      } else {
+        add_log(log_vec, log_shared[state].dis.iter().copied());
+      }
+    }
+  }
+}
+
+/// Monomorphized consumer for [`evaluate_product`], allowing scalar log-likelihood scoring and
+/// materialized [`SparseSeqDistribution`] construction to share one traversal, row arithmetic,
+/// count-weighted accounting, and instrumentation path.
+trait ProductSink {
+  type Output;
+  type DefaultEntry;
+
+  fn output_space(&self) -> ProfileSpace;
+  fn skip_zero_count_group_rows(&self) -> bool;
+  fn build_default(&self, log_product: SiteProfile) -> (Self::DefaultEntry, f64);
+  fn default_log_product(entry: &Self::DefaultEntry) -> &[f64];
+
+  fn begin_group(&mut self);
+  fn on_group_state(&mut self, count: usize, dis: SiteProfile, default: &Self::DefaultEntry) -> f64;
+  fn finish_group(&mut self, canonical: &[AsciiChar], ranges: Vec<(usize, usize)>);
+  fn finish_groups(&mut self, sites: &CandidateSites);
+
+  fn on_explicit(
+    &mut self,
+    pos: usize,
+    state: AsciiChar,
+    canonical_index: Option<usize>,
+    log_vec: &mut SiteProfile,
+    defaults: &[Self::DefaultEntry],
+    alphabet: &Alphabet,
+  ) -> f64;
+
+  fn finish(
+    self,
+    canonical: &[AsciiChar],
+    defaults: SmallVec<[Self::DefaultEntry; INLINE_STATES]>,
+    log_lh: LogLh,
+    sites_len: usize,
+  ) -> Self::Output;
+}
+
+struct ScalarSink;
+
+impl ProductSink for ScalarSink {
+  type Output = LogLh;
+  type DefaultEntry = SiteProfile;
+
+  #[inline]
+  fn output_space(&self) -> ProfileSpace {
+    ProfileSpace::Probability
+  }
+
+  #[inline]
+  fn skip_zero_count_group_rows(&self) -> bool {
+    true
+  }
+
+  #[inline]
+  fn build_default(&self, log_product: SiteProfile) -> (Self::DefaultEntry, f64) {
+    let log_norm = log_sum_exp(&log_product);
+    (log_product, log_norm)
+  }
+
+  #[inline]
+  fn default_log_product(entry: &Self::DefaultEntry) -> &[f64] {
+    entry
+  }
+
+  #[inline]
+  fn begin_group(&mut self) {}
+
+  #[inline]
+  fn on_group_state(&mut self, _count: usize, dis: SiteProfile, _default: &Self::DefaultEntry) -> f64 {
+    log_sum_exp(&dis)
+  }
+
+  #[inline]
+  fn finish_group(&mut self, _canonical: &[AsciiChar], _ranges: Vec<(usize, usize)>) {}
+
+  #[inline]
+  fn finish_groups(&mut self, sites: &CandidateSites) {
+    let _ = sites;
+    #[cfg(test)]
+    record_walk(|phase, census| {
+      let entry = census.entry((phase, usize::MAX, 1)).or_default();
+      entry.calls += 1;
+      entry.explicit += sites.iter().count();
+    });
+  }
+
+  #[inline]
+  fn on_explicit(
+    &mut self,
+    _pos: usize,
+    _state: AsciiChar,
+    _canonical_index: Option<usize>,
+    log_vec: &mut SiteProfile,
+    _defaults: &[Self::DefaultEntry],
+    _alphabet: &Alphabet,
+  ) -> f64 {
+    log_sum_exp(log_vec)
+  }
+
+  fn finish(
+    self,
+    _canonical: &[AsciiChar],
+    _defaults: SmallVec<[Self::DefaultEntry; INLINE_STATES]>,
+    log_lh: LogLh,
+    sites_len: usize,
+  ) -> Self::Output {
+    let _ = sites_len;
+    #[cfg(test)]
+    {
+      WORK_COUNTERS.with(|c| {
+        if let Some(stats) = c.borrow_mut().as_mut() {
+          stats.scalar_products += 1;
+          stats.explicit_evals += sites_len;
+        }
+      });
+      record_walk(|phase, _| {
+        let node = WALK_NODE.with(std::cell::Cell::get);
+        WALK_NODES.with(|nodes| {
+          let mut nodes = nodes.borrow_mut();
+          let entry = nodes.entry((phase, node)).or_default();
+          entry[0] += 1;
+          entry[1] += sites_len;
+        });
+      });
+    }
+    log_lh
+  }
+}
+
+struct MaterializeSink {
+  fold: FoldTolerance,
+  group_fold: FoldTolerance,
+  output: ProfileSpace,
+  ranged_dict: Option<ProfileDict>,
+  ranged_spans: Vec<(usize, usize, usize)>,
+  raw_ranged_profiles: Vec<SharedProfiles>,
+  group_rows: SmallVec<[SiteProfile; INLINE_STATES]>,
+  group_keep: bool,
+  ranged: RangedTables,
+  variable: VarPosMap,
+}
+
+impl MaterializeSink {
+  fn new(fold: FoldTolerance, output: ProfileSpace, explicit_capacity: usize) -> Self {
+    let matcher = match output {
+      ProfileSpace::Probability => product_merge_match(fold),
+      ProfileSpace::LogProbability => merge_log_tables().then_some(ProfileMatch::ExactBits),
+    };
+    Self {
+      fold,
+      group_fold: group_default_fold(fold, output),
+      output,
+      ranged_dict: matcher.map(ProfileDict::new),
+      ranged_spans: Vec::new(),
+      raw_ranged_profiles: Vec::new(),
+      group_rows: SmallVec::new(),
+      group_keep: false,
+      ranged: RangedTables::default(),
+      variable: VarPosMap::with_capacity(explicit_capacity),
+    }
+  }
+}
+
+impl ProductSink for MaterializeSink {
+  type Output = SparseSeqDistribution;
+  type DefaultEntry = DefaultProduct;
+
+  #[inline]
+  fn output_space(&self) -> ProfileSpace {
+    self.output
+  }
+
+  #[inline]
+  fn skip_zero_count_group_rows(&self) -> bool {
+    false
+  }
+
+  #[inline]
+  fn build_default(&self, log_product: SiteProfile) -> (Self::DefaultEntry, f64) {
+    let mut dis = log_product.clone();
+    let log_norm = self.output.normalize(&mut dis);
+    (DefaultProduct { log_product, dis }, log_norm)
+  }
+
+  #[inline]
+  fn default_log_product(entry: &Self::DefaultEntry) -> &[f64] {
+    &entry.log_product
+  }
+
+  #[inline]
+  fn begin_group(&mut self) {
+    self.group_rows.clear();
+    self.group_keep = false;
+  }
+
+  #[inline]
+  fn on_group_state(&mut self, count: usize, mut dis: SiteProfile, default: &Self::DefaultEntry) -> f64 {
+    let log_norm = self.output.normalize(&mut dis);
+    if count > 0 && !self.output.is_close(self.group_fold, &dis, &default.dis) {
+      self.group_keep = true;
+    }
+    self.group_rows.push(dis);
+    log_norm
+  }
+
+  fn finish_group(&mut self, canonical: &[AsciiChar], ranges: Vec<(usize, usize)>) {
+    if !self.group_keep {
+      return;
+    }
+    let mut profiles_kept = SharedProfiles::default();
+    for (&state, dis) in izip!(canonical, self.group_rows.drain(..)) {
+      profiles_kept.insert(state, dis);
+    }
+    let table_index = detail_scope("Dict", 1, || {
+      if let Some(dict) = self.ranged_dict.as_mut() {
+        let (id, merged) = dict.find_or_insert(profiles_kept);
+        let _ = merged;
+        #[cfg(test)]
+        if merged && self.output == ProfileSpace::LogProbability {
+          LOG_INTERNED_AWAY.with(|c| c.set(c.get() + 1));
+        }
+        id
+      } else {
+        let id = self.raw_ranged_profiles.len();
+        self.raw_ranged_profiles.push(profiles_kept);
+        id
+      }
+    });
+    for (start, end) in ranges {
+      self.ranged_spans.push((start, end, table_index));
+    }
+  }
+
+  fn finish_groups(&mut self, sites: &CandidateSites) {
+    let ranged_profiles = self
+      .ranged_dict
+      .take()
+      .map_or_else(|| std::mem::take(&mut self.raw_ranged_profiles), ProfileDict::into_profiles);
+    let ranged_len = ranged_profiles.len();
+    let ranged_spans = std::mem::take(&mut self.ranged_spans);
+    self.ranged = detail_scope("Index", ranged_len, || {
+      RangedTables::from_unsorted_spans(ranged_profiles, ranged_spans)
+    });
+    let _ = sites;
+    #[cfg(test)]
+    record_walk(|phase, census| {
+      let entry = census.entry((phase, usize::MAX, 1)).or_default();
+      entry.calls += 1;
+      entry.explicit += sites.iter().count();
+      entry.tables += self.ranged.len();
+    });
+  }
+
+  #[inline]
+  fn on_explicit(
+    &mut self,
+    pos: usize,
+    state: AsciiChar,
+    canonical_index: Option<usize>,
+    log_vec: &mut SiteProfile,
+    defaults: &[Self::DefaultEntry],
+    alphabet: &Alphabet,
+  ) -> f64 {
+    let log_norm = self.output.normalize(log_vec);
+    let label = if let Some(index) = canonical_index {
+      let group = self.ranged.index_at(pos);
+      if group.is_none() && self.output.is_close(self.fold, log_vec, &defaults[index].dis) {
+        return log_norm;
+      }
+      if let Some(group) = group
+        && let Some(profile) = self.ranged.profile(group).get(state)
+        && self.output.is_close(self.fold, log_vec, &profile.dis)
+      {
+        return log_norm;
+      }
+      state
+    } else {
+      alphabet.char(most_likely_state(&aview1(log_vec)).unwrap_or(0))
+    };
+    self.variable.insert(pos, label, log_vec);
+    log_norm
+  }
+
+  fn finish(
+    mut self,
+    canonical: &[AsciiChar],
+    defaults: SmallVec<[Self::DefaultEntry; INLINE_STATES]>,
+    log_lh: LogLh,
+    sites_len: usize,
+  ) -> Self::Output {
+    let mut default_profiles = SharedProfiles::default();
+    for (&state, DefaultProduct { dis, .. }) in izip!(canonical, defaults) {
+      default_profiles.insert(state, dis);
+    }
+    // One slot was reserved per candidate; folded candidates leave theirs unused.
+    self.variable.compact();
+    let seq_dis = SparseSeqDistribution {
+      shared: SharedTables::with_ranged(default_profiles, self.ranged),
+      variable: self.variable,
+      log_lh,
+    };
+    let _ = sites_len;
+    #[cfg(test)]
+    {
+      WORK_COUNTERS.with(|c| {
+        if let Some(stats) = c.borrow_mut().as_mut() {
+          stats.products += 1;
+          stats.explicit_evals += sites_len;
+          stats.explicit_kept += seq_dis.variable.len();
+          stats.ranged_tables += seq_dis.shared.ranged.len();
+          stats.ranged_spans += seq_dis.shared.ranged.spans().len();
+        }
+      });
+      if self.output == ProfileSpace::Probability && !seq_dis.shared.ranged.is_empty() {
+        record_shadow_product(&seq_dis.shared.default, &seq_dis.shared.ranged);
+      }
+      record_walk(|phase, _| {
+        let node = WALK_NODE.with(std::cell::Cell::get);
+        WALK_NODES.with(|nodes| {
+          let mut nodes = nodes.borrow_mut();
+          let entry = nodes.entry((phase, node)).or_default();
+          entry[0] += 1;
+          entry[1] += sites_len;
+          entry[2] += seq_dis.variable.len();
+        });
+      });
+    }
+    seq_dis
+  }
+}
+
+#[expect(clippy::too_many_arguments, reason = "shared product evaluator for scalar and materialized sinks")]
+fn evaluate_product<S: ProductSink>(
   composition: &Composition,
   operands: &[Operand<'_>],
   sites: &CandidateSites,
@@ -198,7 +590,8 @@ pub(crate) fn combine_messages_log_lh(
   gtr_weight: Option<&Array1<f64>>,
   sequence: &dyn NodeSeq,
   specs: impl IntoIterator<Item = GroupSpec>,
-) -> Result<LogLh, Report> {
+  mut sink: S,
+) -> Result<S::Output, Report> {
   if let Some(operand) = operands
     .iter()
     .find(|operand| operand.operation == Operation::Divide && !operand.message.log_lh.value().is_finite())
@@ -208,7 +601,7 @@ pub(crate) fn combine_messages_log_lh(
       operand.message.log_lh.value()
     );
   }
-  let output = ProfileSpace::Probability;
+  let output = sink.output_space();
   scope("Product", operands.len(), || {
     let n_states = alphabet.n_canonical();
     let mut log_lh: LogLh = operands.iter().map(Operand::log_lh).sum();
@@ -226,18 +619,25 @@ pub(crate) fn combine_messages_log_lh(
     let initial_log: SiteProfile =
       gtr_weight.map_or_else(|| smallvec![0.0; n_states], |w| w.iter().map(|p| p.ln()).collect());
     let log_tables = operand_log_tables(operands, output);
-    let shared: SmallVec<[(SiteProfile, f64); INLINE_STATES]> = detail_scope("Defaults", canonical.len(), || {
-      canonical
-        .iter()
-        .map(|&state| {
-          let mut dis = initial_log.clone();
-          for tables in &log_tables {
-            add_log(&mut dis, tables.as_ref().default[state].dis.iter().copied());
-          }
-          let log_norm = log_sum_exp(&dis);
-          (dis, log_norm)
-        })
-        .collect()
+    let ctx = ProductContext {
+      operands,
+      log_tables: &log_tables,
+      output,
+      alphabet,
+      initial_log: &initial_log,
+    };
+    let mut default_entries: SmallVec<[S::DefaultEntry; INLINE_STATES]> = SmallVec::with_capacity(canonical.len());
+    let mut default_norms: SmallVec<[f64; INLINE_STATES]> = SmallVec::with_capacity(canonical.len());
+    detail_scope("Defaults", canonical.len(), || {
+      for &state in &canonical {
+        let mut dis = initial_log.clone();
+        for tables in &log_tables {
+          add_log(&mut dis, tables.as_ref().default[state].dis.iter().copied());
+        }
+        let (entry, log_norm) = sink.build_default(dis);
+        default_entries.push(entry);
+        default_norms.push(log_norm);
+      }
     });
 
     for item in counted_groups(specs, sites, sequence, alphabet) {
@@ -259,76 +659,45 @@ pub(crate) fn combine_messages_log_lh(
           entry.sites += spec.ranges.iter().map(|&(start, end)| end - start).sum::<usize>();
         });
       }
-      scope("Evaluate", counts.iter().filter(|&&c| c > 0).count(), || {
-        for (index, (&state, (base_log, _))) in izip!(&canonical, &shared).enumerate() {
+      let eval_units = if sink.skip_zero_count_group_rows() {
+        counts.iter().filter(|&&c| c > 0).count()
+      } else {
+        canonical.len()
+      };
+      sink.begin_group();
+      scope("Evaluate", eval_units, || {
+        for (index, (&state, default_entry)) in izip!(&canonical, &default_entries).enumerate() {
           let count = counts[index];
-          if count == 0 {
+          if count == 0 && sink.skip_zero_count_group_rows() {
             continue;
           }
-          let count_f = count.to_f64_exact();
-          weights[index] -= count_f;
-          let dis = if spec.factors.len() * 2 < operands.len() && base_log.iter().all(|x| x.is_finite()) {
-            let mut dis = base_log.clone();
-            for &(message, factor) in &spec.factors {
-              let tables = log_tables[message].as_ref();
-              for (v, d) in dis.iter_mut().zip(&tables.default[state].dis) {
-                *v -= d;
-              }
-              if let Factor::Group(group) = factor {
-                add_log(&mut dis, tables.ranged.profile(group)[state].dis.iter().copied());
-              }
-            }
-            dis
-          } else {
-            let mut dis = initial_log.clone();
-            for (message, factor) in spec.factors_of(operands.len()).enumerate() {
-              let tables = log_tables[message].as_ref();
-              match factor {
-                Factor::Missing => {},
-                Factor::Default => add_log(&mut dis, tables.default[state].dis.iter().copied()),
-                Factor::Group(group) => add_log(&mut dis, tables.ranged.profile(group)[state].dis.iter().copied()),
-              }
-            }
-            dis
-          };
-          log_lh += LogLh::new(count_f * log_sum_exp(&dis));
+          let dis = eval_group_row(&ctx, &spec, state, S::default_log_product(default_entry));
+          let log_norm = sink.on_group_state(count, dis, default_entry);
+          if count > 0 {
+            let count_f = count.to_f64_exact();
+            log_lh += LogLh::new(count_f * log_norm);
+            weights[index] -= count_f;
+          }
         }
       });
+      sink.finish_group(&canonical, spec.ranges);
     }
-
-    #[cfg(test)]
-    record_walk(|phase, census| {
-      let entry = census.entry((phase, usize::MAX, 1)).or_default();
-      entry.calls += 1;
-      entry.explicit += sites.iter().count();
-    });
+    sink.finish_groups(sites);
 
     scope("Explicit", sites.len(), || {
       let mut log_vec: SiteProfile = smallvec![0.0; n_states];
       for (pos, state, references) in sites.iter() {
-        log_vec.copy_from_slice(&initial_log);
-        for (index, (operand, reference)) in izip!(operands, references).enumerate() {
-          if let Some(var) = operand.message.variable.get(pos) {
-            operand.add_row(output, &mut log_vec, var.dis);
-          } else {
-            let log_shared = log_tables[index].as_ref().at(pos);
-            if let Some(ref_state) = *reference {
-              if alphabet.is_canonical(ref_state) {
-                add_log(&mut log_vec, log_shared[ref_state].dis.iter().copied());
-              }
-            } else {
-              add_log(&mut log_vec, log_shared[state].dis.iter().copied());
-            }
-          }
-        }
-        log_lh += LogLh::new(log_sum_exp(&log_vec));
-        if let Some(index) = canonical.iter().position(|&c| c == state) {
+        eval_explicit_row(&ctx, pos, state, references, &mut log_vec);
+        let canonical_index = canonical.iter().position(|&c| c == state);
+        let log_norm = sink.on_explicit(pos, state, canonical_index, &mut log_vec, &default_entries, alphabet);
+        log_lh += LogLh::new(log_norm);
+        if let Some(index) = canonical_index {
           weights[index] -= 1.0;
         }
       }
     });
 
-    for (index, (&state, &(_, log_norm))) in izip!(&canonical, &shared).enumerate() {
+    for (index, (&state, &log_norm)) in izip!(&canonical, &default_norms).enumerate() {
       if weights[index] < 0.0 {
         return Err(make_internal_report!("Shared sites exceed composition for {state}"));
       }
@@ -336,26 +705,33 @@ pub(crate) fn combine_messages_log_lh(
         log_lh += LogLh::new(weights[index] * log_norm);
       }
     }
-    #[cfg(test)]
-    {
-      WORK_COUNTERS.with(|c| {
-        if let Some(stats) = c.borrow_mut().as_mut() {
-          stats.scalar_products += 1;
-          stats.explicit_evals += sites.len();
-        }
-      });
-      record_walk(|phase, _| {
-        let node = WALK_NODE.with(std::cell::Cell::get);
-        WALK_NODES.with(|nodes| {
-          let mut nodes = nodes.borrow_mut();
-          let entry = nodes.entry((phase, node)).or_default();
-          entry[0] += 1;
-          entry[1] += sites.iter().count();
-        });
-      });
-    }
-    Ok(log_lh)
+    Ok(sink.finish(&canonical, default_entries, log_lh, sites.len()))
   })
+}
+
+/// Evaluates the scalar log-likelihood of a probability-space message product without constructing output profile
+/// tables, `ProfileDict`, `RangedTables`, or `VarPosMap`, skipping zero-count group rows. Bit-identical to
+/// `combine_messages(..., ProfileSpace::Probability)?.log_lh` for canonical alphabets of up to 4 states, and
+/// equivalent up to floating-point summation order (~1e-15) for larger alphabets where `ndarray::sum` unrolls.
+pub(crate) fn combine_messages_log_lh(
+  composition: &Composition,
+  operands: &[Operand<'_>],
+  sites: &CandidateSites,
+  alphabet: &Alphabet,
+  gtr_weight: Option<&Array1<f64>>,
+  sequence: &dyn NodeSeq,
+  specs: impl IntoIterator<Item = GroupSpec>,
+) -> Result<LogLh, Report> {
+  evaluate_product(
+    composition,
+    operands,
+    sites,
+    alphabet,
+    gtr_weight,
+    sequence,
+    specs,
+    ScalarSink,
+  )
 }
 
 #[expect(clippy::too_many_arguments, reason = "the inputs of one message product")]
@@ -370,257 +746,16 @@ pub(crate) fn combine_messages(
   fold: FoldTolerance,
   output: ProfileSpace,
 ) -> Result<SparseSeqDistribution, Report> {
-  if let Some(operand) = operands
-    .iter()
-    .find(|operand| operand.operation == Operation::Divide && !operand.message.log_lh.value().is_finite())
-  {
-    return make_error!(
-      "Cannot divide a message with log-likelihood {} out of a product: the data have zero likelihood under the model",
-      operand.message.log_lh.value()
-    );
-  }
-  scope("Product", operands.len(), || {
-    let n_states = alphabet.n_canonical();
-    let mut seq_dis = SparseSeqDistribution {
-      shared: SharedTables::default(),
-      variable: VarPosMap::with_capacity(sites.len()),
-      log_lh: operands.iter().map(Operand::log_lh).sum(),
-    };
-
-    let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
-    let mut weights: SmallVec<[f64; INLINE_STATES]> = canonical
-      .iter()
-      .map(|&state| {
-        composition
-          .get(state)
-          .map(ToF64Exact::to_f64_exact)
-          .ok_or_else(|| make_internal_report!("Canonical state {state} has no count"))
-      })
-      .collect::<Result<SmallVec<[f64; INLINE_STATES]>, Report>>()?;
-
-    let initial_log: SiteProfile =
-      gtr_weight.map_or_else(|| smallvec![0.0; n_states], |w| w.iter().map(|p| p.ln()).collect());
-    let log_tables = operand_log_tables(operands, output);
-    let shared: SmallVec<[DefaultProduct; INLINE_STATES]> = detail_scope("Defaults", canonical.len(), || {
-      canonical
-        .iter()
-        .map(|&state| {
-          let mut dis = initial_log.clone();
-          for log_tables in &log_tables {
-            add_log(&mut dis, log_tables.as_ref().default[state].dis.iter().copied());
-          }
-          let log_product = dis.clone();
-          let log_norm = output.normalize(&mut dis);
-          DefaultProduct {
-            log_product,
-            dis,
-            log_norm,
-          }
-        })
-        .collect()
-    });
-    let matcher = match output {
-      ProfileSpace::Probability => product_merge_match(fold),
-      ProfileSpace::LogProbability => merge_log_tables().then_some(ProfileMatch::ExactBits),
-    };
-    let group_fold = group_default_fold(fold, output);
-    let mut ranged_dict = matcher.map(ProfileDict::new);
-    let mut ranged_spans: Vec<(usize, usize, usize)> = Vec::new();
-    let mut raw_ranged_profiles: Vec<SharedProfiles> = Vec::new();
-    for item in counted_groups(specs, sites, sequence, alphabet) {
-      let (spec, counts) = item?;
-      #[cfg(test)]
-      WORK_COUNTERS.with(|c| {
-        if let Some(stats) = c.borrow_mut().as_mut() {
-          stats.group_specs += 1;
-        }
-      });
-      #[cfg(test)]
-      record_walk(|phase, census| {
-        let with_data = spec
-          .factors_of(operands.len())
-          .filter(|factor| !matches!(factor, Factor::Missing))
-          .count();
-        let entry = census.entry((phase, with_data, operands.len())).or_default();
-        entry.specs += 1;
-        entry.sites += spec.ranges.iter().map(|&(start, end)| end - start).sum::<usize>();
-      });
-      let profiles = scope("Evaluate", canonical.len(), || {
-        canonical
-          .iter()
-          .zip(&shared)
-          .map(|(&state, base)| {
-            let mut dis = if spec.factors.len() * 2 < operands.len() && base.log_product.iter().all(|x| x.is_finite()) {
-              let mut dis = base.log_product.clone();
-              for &(message, factor) in &spec.factors {
-                let tables = log_tables[message].as_ref();
-                for (v, d) in dis.iter_mut().zip(&tables.default[state].dis) {
-                  *v -= d;
-                }
-                if let Factor::Group(group) = factor {
-                  add_log(&mut dis, tables.ranged.profile(group)[state].dis.iter().copied());
-                }
-              }
-              dis
-            } else {
-              let mut dis = initial_log.clone();
-              for (message, factor) in spec.factors_of(operands.len()).enumerate() {
-                let tables = log_tables[message].as_ref();
-                match factor {
-                  Factor::Missing => {},
-                  Factor::Default => add_log(&mut dis, tables.default[state].dis.iter().copied()),
-                  Factor::Group(group) => {
-                    add_log(&mut dis, tables.ranged.profile(group)[state].dis.iter().copied());
-                  },
-                }
-              }
-              dis
-            };
-            let log_norm = output.normalize(&mut dis);
-            (dis, log_norm)
-          })
-          .collect_vec()
-      });
-      let keep = izip!(&profiles, &shared, &counts)
-        .any(|((dis, _), shared, &count)| count > 0 && !output.is_close(group_fold, dis, &shared.dis));
-      let mut profiles_kept = SharedProfiles::default();
-      for (index, (&state, (dis, log_norm))) in izip!(&canonical, profiles).enumerate() {
-        let count = counts[index];
-        if count > 0 {
-          seq_dis.log_lh += LogLh::new(count.to_f64_exact() * log_norm);
-        }
-        weights[index] -= count.to_f64_exact();
-        if keep {
-          profiles_kept.insert(state, dis);
-        }
-      }
-      if keep {
-        let table_index = detail_scope("Dict", 1, || {
-          if let Some(dict) = ranged_dict.as_mut() {
-            let (id, merged) = dict.find_or_insert(profiles_kept);
-            let _ = merged;
-            #[cfg(test)]
-            if merged && output == ProfileSpace::LogProbability {
-              LOG_INTERNED_AWAY.with(|c| c.set(c.get() + 1));
-            }
-            id
-          } else {
-            let id = raw_ranged_profiles.len();
-            raw_ranged_profiles.push(profiles_kept);
-            id
-          }
-        });
-        for (start, end) in spec.ranges {
-          ranged_spans.push((start, end, table_index));
-        }
-      }
-    }
-    let ranged_profiles = ranged_dict.map_or(raw_ranged_profiles, ProfileDict::into_profiles);
-    let ranged_len = ranged_profiles.len();
-    let ranged_tables = detail_scope("Index", ranged_len, || {
-      RangedTables::from_unsorted_spans(ranged_profiles, ranged_spans)
-    });
-    seq_dis.shared = SharedTables::with_ranged(SharedProfiles::default(), ranged_tables);
-    #[cfg(test)]
-    record_walk(|phase, census| {
-      let entry = census.entry((phase, usize::MAX, 1)).or_default();
-      entry.calls += 1;
-      entry.explicit += sites.iter().count();
-      entry.tables += seq_dis.shared.ranged.len();
-    });
-
-    #[cfg(test)]
-    record_walk(|phase, census| {
-      let entry = census.entry((phase, usize::MAX, 1)).or_default();
-      entry.calls += 1;
-      entry.explicit += sites.iter().count();
-    });
-
-    scope("Explicit", sites.len(), || {
-      for (pos, state, references) in sites.iter() {
-        let mut log_vec = initial_log.clone();
-
-        for (index, (operand, reference)) in izip!(operands, references).enumerate() {
-          if let Some(var) = operand.message.variable.get(pos) {
-            operand.add_row(output, &mut log_vec, var.dis);
-          } else {
-            let log_shared = log_tables[index].as_ref().at(pos);
-            if let Some(ref_state) = *reference {
-              if alphabet.is_canonical(ref_state) {
-                add_log(&mut log_vec, log_shared[ref_state].dis.iter().copied());
-              }
-            } else {
-              add_log(&mut log_vec, log_shared[state].dis.iter().copied());
-            }
-          }
-        }
-
-        let log_norm = output.normalize(&mut log_vec);
-        let dis = log_vec;
-        seq_dis.log_lh += LogLh::new(log_norm);
-        let index = canonical.iter().position(|&c| c == state);
-        if let Some(index) = index {
-          weights[index] -= 1.0;
-        }
-
-        let label = if let Some(index) = index {
-          let group = seq_dis.shared.ranged.index_at(pos);
-          if group.is_none() && output.is_close(fold, &dis, &shared[index].dis) {
-            continue;
-          }
-          if let Some(group) = group
-            && let Some(profile) = seq_dis.shared.ranged.profile(group).get(state)
-            && output.is_close(fold, &dis, &profile.dis)
-          {
-            continue;
-          }
-          state
-        } else {
-          alphabet.char(most_likely_state(&aview1(&dis)).unwrap_or(0))
-        };
-        seq_dis.variable.insert(pos, label, &dis);
-      }
-    });
-
-    for (index, (&state, DefaultProduct { dis, log_norm, .. })) in izip!(&canonical, shared).enumerate() {
-      if weights[index] < 0.0 {
-        return Err(make_internal_report!("Shared sites exceed composition for {state}"));
-      }
-      if weights[index] > 0.0 {
-        seq_dis.log_lh += LogLh::new(weights[index] * log_norm);
-      }
-      seq_dis.shared.default.insert(state, dis);
-    }
-    // One slot was reserved per candidate; folded candidates leave theirs unused.
-    seq_dis.variable.compact();
-    #[cfg(test)]
-    {
-      WORK_COUNTERS.with(|c| {
-        if let Some(stats) = c.borrow_mut().as_mut() {
-          stats.products += 1;
-          stats.explicit_evals += sites.len();
-          stats.explicit_kept += seq_dis.variable.len();
-          stats.ranged_tables += seq_dis.shared.ranged.len();
-          stats.ranged_spans += seq_dis.shared.ranged.spans().len();
-        }
-      });
-      if output == ProfileSpace::Probability && !seq_dis.shared.ranged.is_empty() {
-        record_shadow_product(&seq_dis.shared.default, &seq_dis.shared.ranged);
-      }
-    }
-    #[cfg(test)]
-    record_walk(|phase, _| {
-      let node = WALK_NODE.with(std::cell::Cell::get);
-      WALK_NODES.with(|nodes| {
-        let mut nodes = nodes.borrow_mut();
-        let entry = nodes.entry((phase, node)).or_default();
-        entry[0] += 1;
-        entry[1] += sites.iter().count();
-        entry[2] += seq_dis.variable.len();
-      });
-    });
-    Ok(seq_dis)
-  })
+  evaluate_product(
+    composition,
+    operands,
+    sites,
+    alphabet,
+    gtr_weight,
+    sequence,
+    specs,
+    MaterializeSink::new(fold, output, sites.len()),
+  )
 }
 
 #[cfg(test)]
@@ -1569,5 +1704,4 @@ pub(crate) fn normalize_1d_inplace(mut dis: ArrayViewMut1<'_, f64>, weight: f64)
 struct DefaultProduct {
   log_product: SiteProfile,
   dis: SiteProfile,
-  log_norm: f64,
 }

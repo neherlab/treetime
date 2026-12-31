@@ -23,7 +23,7 @@ use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::marginal::sparse::path_states::ReferenceSeq;
 use crate::partition::marginal::sparse::primitive_profile::{detail_scope, scope, with_context};
 use crate::partition::marginal::sparse::vertex::{
-  FactorSide, Vertex, VertexFactor, fold_saturated_at, inherited_composition, saturation_gap,
+  FactorSide, SaturationGuard, Vertex, VertexFactor, fold_saturated_at, inherited_composition,
   vertex_log_lh_with_sequence, vertex_product_with_sequence, vertex_site_rows,
 };
 #[cfg(test)]
@@ -96,14 +96,14 @@ impl<'a> Frame<'a> {
 /// Cached propagated message of a fitted arm and its `divisor_spread`.
 type CachedArm = (Arc<SparseSeqDistribution>, f64);
 
-/// Cached polytomy full product (all fitted arms in log space) and its saturation safety margin.
+/// Cached polytomy full product (all fitted arms in log space) and its saturation safety guard.
 ///
-/// The hub product is clipped at `gap - safety_margin` (or unclipped when `safety_margin` is `f64::INFINITY`),
-/// so any visit whose combined divisor + carried spreads satisfy `s_ex + s_target + s_carried <= safety_margin`
-/// can safely derive `outside` in O(1) factors without losing any non-saturated state.
+/// The hub product is built under `guard`, so any visit whose combined divisor + carried spreads
+/// satisfy `guard.allows_reuse(s_ex + s_target + s_carried)` can safely derive `outside` in O(1)
+/// factors without losing any non-saturated state.
 struct CachedHub {
   full: Arc<SparseSeqDistribution>,
-  safety_margin: f64,
+  guard: SaturationGuard,
 }
 
 /// Cached per-node incident steps in deterministic order (parent first if any, then children).
@@ -1991,10 +1991,9 @@ impl Walk<'_> {
 
   /// Scores every edge out of `node` but the one the walk came from, then crosses each of them.
   ///
-  /// The message towards each of those edges is the product of the messages of every other side of the node. Each
-  /// message is propagated to the node once. With at least `division_from` of them besides the subtree, their product
-  /// is taken once in log space and each target divides its own message out of it, as `msg_to_child` does at
-  /// polytomies, so that a node of degree `d` costs `O(d)` products instead of `O(d²)`.
+  /// Walk traversal owns target order, path keys, radius and recursion; outside-message construction
+  /// (`for_each_outside_message`) owns cached-hub reuse, fresh full-product division and direct
+  /// multiplication, streaming one `(target, outside)` pair at a time into `step_into`.
   #[expect(clippy::too_many_arguments, reason = "one frame of the walk")]
   fn visit(
     &self,
@@ -2010,14 +2009,43 @@ impl Walk<'_> {
       return Ok(());
     }
     let steps = self.steps_cached(node, context.cache)?;
-    let is_target =
-      |step: Step| Some(step) != came_from && step.edge() != self.pruned && context.candidates.crossed(step.edge());
-    if !steps.iter().copied().any(is_target) {
+    let targets: Vec<Step> = steps
+      .iter()
+      .copied()
+      .filter(|&step| Some(step) != came_from && step.edge() != self.pruned && context.candidates.crossed(step.edge()))
+      .collect();
+    if targets.is_empty() {
       return Ok(());
     }
     let frame = with_context("walk", 0, || self.frame_cached(node, context.cache))?;
-    let targets: Vec<Step> = steps.iter().copied().filter(|&step| is_target(step)).collect();
-    let gap = saturation_gap(self.partition.fold);
+    self.for_each_outside_message(
+      node,
+      &frame,
+      &steps,
+      &targets,
+      came_from,
+      carried,
+      context,
+      |target, outside| self.step_into(node, &frame, target, outside, key, context, radius, places),
+    )
+  }
+
+  /// Streams one `(target, outside)` message per edge in `targets` (in the exact order of `targets`),
+  /// choosing among cached-hub reuse (single-target shortcut or shared full-product division),
+  /// fresh full-product division, and direct multiplication while keeping every non-target side's
+  /// evidence in the product and retaining only one `outside` message at a time.
+  #[expect(clippy::too_many_arguments, reason = "outside-message builder for one node visit")]
+  fn for_each_outside_message(
+    &self,
+    node: GraphNodeKey,
+    frame: &Frame<'_>,
+    steps: &[Step],
+    targets: &[Step],
+    came_from: Option<Step>,
+    carried: Option<&Carried>,
+    context: &Context<'_>,
+    mut on_target: impl FnMut(Step, SparseSeqDistribution) -> Result<(), Report>,
+  ) -> Result<(), Report> {
     let carried_prop = match carried {
       Some(carried) => Some(with_context("walk", 1, || {
         Ok::<_, Report>(
@@ -2031,7 +2059,7 @@ impl Walk<'_> {
 
     if context.division_from < usize::MAX
       && steps.len() >= context.division_from
-      && let Some((hub_full, safety_margin)) = self.cached_hub_full(node, &frame, &steps, gap, context.cache)?
+      && let Some((hub_full, hub_guard)) = self.cached_hub_full(node, frame, steps, context.cache)?
     {
       let excluded_step = match came_from {
         Some(from) => from,
@@ -2050,7 +2078,7 @@ impl Walk<'_> {
         .map(|target| (target, self.cached_fitted_arm(target, context.cache)))
         .collect();
       let target_spread = target_arms.iter().map(|(_, (_, s))| *s).fold(0.0, f64::max);
-      if excluded_spread + target_spread + carried_spread <= safety_margin {
+      if hub_guard.allows_reuse(excluded_spread + target_spread + carried_spread) {
         #[cfg(test)]
         if let Some(cache) = context.cache {
           cache.hub_hits.set(cache.hub_hits.get() + 1);
@@ -2066,46 +2094,53 @@ impl Walk<'_> {
           if let Some(cp) = &carried_prop {
             factors.push(cp.factor());
           }
+          let final_guard = SaturationGuard::for_final(self.partition.fold, clip_saturated());
           let outside = walk_phase("division", node.as_usize(), || {
             with_context("division", factors.len(), || {
               product(
-                &frame,
+                frame,
                 &factors,
                 None,
                 ProfileSpace::Probability,
-                clip_saturated().then_some(gap),
+                final_guard.clip_threshold(),
               )
             })
           })?;
-          self.step_into(node, &frame, target, outside, key, context, radius, places)?;
-        } else {
-          let saturated_below = (target_spread.is_finite() && clip_saturated()).then_some(gap - target_spread);
-          let mut full_factors = Vec::with_capacity(if carried_prop.is_some() { 3 } else { 2 });
-          full_factors.push(VertexFactor::new(&hub_full, FactorSide::Vertex).in_log_space());
-          full_factors.push(VertexFactor::new(&excluded_msg, excluded_side).divided());
-          if let Some(cp) = &carried_prop {
-            full_factors.push(cp.factor());
-          }
-          let mut full = walk_phase("full product", node.as_usize(), || {
-            with_context("full_product", full_factors.len(), || {
-              product(&frame, &full_factors, None, ProfileSpace::LogProbability, saturated_below)
-            })
-          })?;
-          self.fold_full_product(node, &frame, &mut full, gap - target_spread);
-          for (target, (target_msg, _)) in target_arms {
-            let factors = [
-              VertexFactor::new(&full, FactorSide::Vertex).in_log_space(),
-              VertexFactor::new(&target_msg, self.fitted_side(target)).divided(),
-            ];
-            let outside = walk_phase("division", node.as_usize(), || {
-              with_context("division", 2, || {
-                product(&frame, &factors, None, ProfileSpace::Probability, None)
-              })
-            })?;
-            self.step_into(node, &frame, target, outside, key, context, radius, places)?;
-          }
+          return on_target(target, outside);
         }
-        return Ok(());
+        let guard = SaturationGuard::for_divisible(
+          self.partition.fold,
+          target_spread,
+          clip_saturated(),
+          intern_full_products(),
+        );
+        let mut full_factors = Vec::with_capacity(if carried_prop.is_some() { 3 } else { 2 });
+        full_factors.push(VertexFactor::new(&hub_full, FactorSide::Vertex).in_log_space());
+        full_factors.push(VertexFactor::new(&excluded_msg, excluded_side).divided());
+        if let Some(cp) = &carried_prop {
+          full_factors.push(cp.factor());
+        }
+        let mut full = walk_phase("full product", node.as_usize(), || {
+          with_context("full_product", full_factors.len(), || {
+            product(
+              frame,
+              &full_factors,
+              None,
+              ProfileSpace::LogProbability,
+              guard.clip_threshold(),
+            )
+          })
+        })?;
+        self.fold_full_product(node, frame, &mut full, guard);
+        return self.divide_targets_from_full(
+          node,
+          frame,
+          &full,
+          target_arms
+            .iter()
+            .map(|(target, (msg, _))| (*target, VertexFactor::new(msg, self.fitted_side(*target)))),
+          on_target,
+        );
       }
       #[cfg(test)]
       if let Some(cache) = context.cache {
@@ -2113,13 +2148,13 @@ impl Walk<'_> {
       }
     }
 
-    // Every side of the node but the subtree: the side the walk came from, whose message it carries, and the sides
-    // that the fitted tree describes.
+    // Fresh construction: include the carried side (if any) and every fitted side of `node` except
+    // `came_from` and `self.pruned` (so filtered siblings still contribute evidence).
     let mut arms: Vec<(Option<Step>, VisitArm<'_>)> = vec![];
     if let Some(cp) = carried_prop {
       arms.push((None, VisitArm::Owned(Box::new(cp))));
     }
-    for &step in steps.iter() {
+    for &step in steps {
       if Some(step) != came_from && step.edge() != self.pruned {
         if context.cache.is_some() {
           let (msg, spread) = self.cached_fitted_arm(step, context.cache);
@@ -2134,61 +2169,96 @@ impl Walk<'_> {
         }
       }
     }
-    let n_targets = targets.len();
-    let full = if n_targets > 1 && arms.len() >= context.division_from {
+    let target_positions: Vec<(usize, Step)> = targets
+      .iter()
+      .copied()
+      .map(|target| {
+        arms
+          .iter()
+          .position(|(step, _)| *step == Some(target))
+          .map(|pos| (pos, target))
+          .ok_or_else(|| make_internal_report!("Target edge {} missing from node {node} arms", target.edge()))
+      })
+      .collect::<Result<Vec<_>, Report>>()?;
+
+    if targets.len() > 1 && arms.len() >= context.division_from {
       let factors = arms.iter().map(|(_, arm)| arm.factor()).collect::<Vec<_>>();
-      let spread = arms
+      let spread = target_positions
         .iter()
-        .filter(|(step, _)| step.is_some_and(is_target))
-        .map(|(_, arm)| arm.spread())
+        .map(|&(pos, _)| arms[pos].1.spread())
         .fold(0.0, f64::max);
-      let saturated_below = (spread.is_finite() && clip_saturated()).then_some(gap - spread);
+      let guard = SaturationGuard::for_divisible(
+        self.partition.fold,
+        spread,
+        clip_saturated(),
+        intern_full_products(),
+      );
       // In log space, no state underflows, so that dividing out any one side is exact.
       let mut full = walk_phase("full product", node.as_usize(), || {
         with_context("full_product", factors.len(), || {
-          product(&frame, &factors, None, ProfileSpace::LogProbability, saturated_below)
+          product(
+            frame,
+            &factors,
+            None,
+            ProfileSpace::LogProbability,
+            guard.clip_threshold(),
+          )
         })
       })?;
-      self.fold_full_product(node, &frame, &mut full, gap - spread);
-      Some(full)
-    } else {
-      None
-    };
-    for (position, target) in arms
-      .iter()
-      .enumerate()
-      .filter_map(|(position, (step, _))| step.filter(|&step| is_target(step)).map(|step| (position, step)))
-    {
-      let outside = if let Some(full) = &full {
-        let factors = [
-          VertexFactor::new(full, FactorSide::Vertex).in_log_space(),
-          arms[position].1.factor().divided(),
-        ];
-        walk_phase("division", node.as_usize(), || {
-          with_context("division", 2, || {
-            product(&frame, &factors, None, ProfileSpace::Probability, None)
-          })
-        })?
-      } else {
-        let factors = arms
-          .iter()
-          .enumerate()
-          .filter(|&(other, _)| other != position)
-          .map(|(_, (_, arm))| arm.factor())
-          .collect::<Vec<_>>();
-        walk_phase("narrow product", node.as_usize(), || {
-          with_context("narrow_product", factors.len(), || {
-            product(
-              &frame,
-              &factors,
-              None,
-              ProfileSpace::Probability,
-              clip_saturated().then_some(gap),
-            )
-          })
-        })?
-      };
-      self.step_into(node, &frame, target, outside, key, context, radius, places)?;
+      self.fold_full_product(node, frame, &mut full, guard);
+      return self.divide_targets_from_full(
+        node,
+        frame,
+        &full,
+        target_positions.iter().map(|&(pos, target)| (target, arms[pos].1.factor())),
+        on_target,
+      );
+    }
+
+    let final_guard = SaturationGuard::for_final(self.partition.fold, clip_saturated());
+    for (position, target) in target_positions {
+      let factors = arms
+        .iter()
+        .enumerate()
+        .filter(|&(other, _)| other != position)
+        .map(|(_, (_, arm))| arm.factor())
+        .collect::<Vec<_>>();
+      let outside = walk_phase("narrow product", node.as_usize(), || {
+        with_context("narrow_product", factors.len(), || {
+          product(
+            frame,
+            &factors,
+            None,
+            ProfileSpace::Probability,
+            final_guard.clip_threshold(),
+          )
+        })
+      })?;
+      on_target(target, outside)?;
+    }
+    Ok(())
+  }
+
+  /// Shared target-division dispatch used by both cached-hub and fresh full-product strategies.
+  fn divide_targets_from_full<'f>(
+    &self,
+    node: GraphNodeKey,
+    frame: &Frame<'_>,
+    full: &SparseSeqDistribution,
+    targets: impl IntoIterator<Item = (Step, VertexFactor<'f>)>,
+    mut on_target: impl FnMut(Step, SparseSeqDistribution) -> Result<(), Report>,
+  ) -> Result<(), Report> {
+    for (target, target_factor) in targets {
+      let factors = [
+        VertexFactor::new(full, FactorSide::Vertex).in_log_space(),
+        target_factor.divided(),
+      ];
+      let outside = walk_phase("division", node.as_usize(), || {
+        with_context("division", 2, || {
+          product(frame, &factors, None, ProfileSpace::Probability, None)
+        })
+      })?;
+      on_target(target, outside)?;
     }
     Ok(())
   }
@@ -2198,11 +2268,11 @@ impl Walk<'_> {
     node: GraphNodeKey,
     frame: &Frame<'_>,
     full: &mut SparseSeqDistribution,
-    threshold: f64,
+    guard: SaturationGuard,
   ) {
-    if !intern_full_products() {
+    let Some(threshold) = guard.fold_threshold() else {
       return;
-    }
+    };
     #[cfg(test)]
     let before = full.shared.ranged.len();
     with_context("full_product", 0, || {
@@ -2658,14 +2728,13 @@ impl Walk<'_> {
     node: GraphNodeKey,
     frame: &Frame<'_>,
     steps: &[Step],
-    gap: f64,
     cache: Option<&SearchCache>,
-  ) -> Result<Option<(Arc<SparseSeqDistribution>, f64)>, Report> {
+  ) -> Result<Option<(Arc<SparseSeqDistribution>, SaturationGuard)>, Report> {
     let Some(cache) = cache else {
       return Ok(None);
     };
     if let Some(cached) = cache.hub_full.borrow().get(node) {
-      return Ok(cached.as_ref().map(|hub| (Arc::clone(&hub.full), hub.safety_margin)));
+      return Ok(cached.as_ref().map(|hub| (Arc::clone(&hub.full), hub.guard)));
     }
     let arms: Vec<(Step, CachedArm)> = steps
       .iter()
@@ -2690,26 +2759,31 @@ impl Walk<'_> {
         max2 = spread;
       }
     }
-    let (safety_margin, saturated_below) = if clip_saturated() {
-      let margin = 2.0 * max1 + max2;
-      #[cfg(test)]
-      let margin = cache.safety_margin_cap.map_or(margin, |cap| margin.min(cap));
-      (margin, Some(gap - margin))
-    } else {
-      (f64::INFINITY, None)
-    };
+    let margin = 2.0 * max1 + max2;
+    #[cfg(test)]
+    let margin = cache.safety_margin_cap.map_or(margin, |cap| margin.min(cap));
+    let guard = SaturationGuard::for_divisible(
+      self.partition.fold,
+      margin,
+      clip_saturated(),
+      intern_full_products(),
+    );
     let factors = arms
       .iter()
       .map(|(step, (msg, _))| VertexFactor::new(msg, self.fitted_side(*step)))
       .collect::<Vec<_>>();
     let mut full_all = walk_phase("full product", node.as_usize(), || {
       with_context("full_product", factors.len(), || {
-        product(frame, &factors, None, ProfileSpace::LogProbability, saturated_below)
+        product(
+          frame,
+          &factors,
+          None,
+          ProfileSpace::LogProbability,
+          guard.clip_threshold(),
+        )
       })
     })?;
-    if intern_full_products()
-      && let Some(threshold) = saturated_below
-    {
+    if let Some(threshold) = guard.fold_threshold() {
       with_context("full_product", 0, || {
         scope("FoldSaturated", full_all.variable.len(), || {
           let _ = fold_saturated_at(
@@ -2727,10 +2801,10 @@ impl Walk<'_> {
       node,
       Some(CachedHub {
         full: Arc::clone(&arc),
-        safety_margin,
+        guard,
       }),
     );
-    Ok(Some((arc, safety_margin)))
+    Ok(Some((arc, guard)))
   }
 
   fn steps_cached(&self, node: GraphNodeKey, cache: Option<&SearchCache>) -> Result<CachedSteps, Report> {

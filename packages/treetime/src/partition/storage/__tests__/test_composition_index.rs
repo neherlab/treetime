@@ -1561,4 +1561,59 @@ mod tests {
     );
     Ok(())
   }
+
+  #[test]
+  fn test_widening_homogeneous_interval_keeps_work_sublinear_for_dna_and_aa() -> Result<(), Report> {
+    use crate::alphabet::alphabet::AlphabetName;
+    use crate::partition::storage::composition_index::with_query_work_counters;
+
+    for name in [AlphabetName::Nuc, AlphabetName::Aa] {
+      let alphabet = Alphabet::new(name)?;
+      let canonical: Vec<AsciiChar> = alphabet.canonical().collect();
+      let len = 32_019; // includes a partial final block
+      let root_seq: Seq = (0..len).map(|i| canonical[i % canonical.len()]).collect();
+      let NwkParse { graph, names, .. } = nwk_read(&b"(A:0.1,B:0.1)R;"[..])?;
+      let schedule = GraphSchedule::new(&graph)?;
+      let mut obs_nodes = NodeMap::new();
+      let mut obs_edges = EdgeMap::new();
+      for node in graph.get_nodes() {
+        obs_nodes.insert(node.key(), SparseNodeObs::new(&root_seq, &alphabet));
+      }
+      for edge in graph.get_edges() {
+        obs_edges.insert(edge.key(), SparseEdgeObs::new(vec![], vec![]));
+      }
+      let partition = PartitionMarginalSparse::new(
+        alphabet.clone(),
+        len,
+        root_seq,
+        obs_nodes,
+        obs_edges,
+        Inheritance::ALL,
+      );
+      let index = CompositionIndex::new(&partition, &schedule)?;
+      let a_key = graph.get_nodes().find(|n| &names[n.key()] == "A").unwrap().key();
+
+      let (narrow_counts, narrow_work) =
+        with_query_work_counters(|| index.count_ranges(a_key, CompositionMode::Ancestral, &[(128, 256)], &[]));
+      let (wide_counts, wide_work) =
+        with_query_work_counters(|| index.count_ranges(a_key, CompositionMode::Ancestral, &[(128, 32_000)], &[]));
+      assert_eq!(narrow_counts?.iter().sum::<usize>(), 128);
+      assert_eq!(wide_counts?.iter().sum::<usize>(), 32_000 - 128);
+      // Widening 250x must not cause per-site or per-block visits: O(log L) branches only.
+      assert!(
+        wide_work.branches_visited <= 40 && wide_work.leaves_visited <= 4,
+        "{name:?}: wide count visited too many nodes: {wide_work:?} (narrow: {narrow_work:?})"
+      );
+
+      let (wide_gaps, gap_work) =
+        with_query_work_counters(|| index.non_canonical_ranges(a_key, CompositionMode::Ancestral, &[(128, 32_000)]));
+      assert!(wide_gaps?.is_empty());
+      assert_eq!(
+        gap_work.branches_visited, 0,
+        "{name:?}: fully canonical root branch should short-circuit non_canonical_ranges immediately: {gap_work:?}"
+      );
+      assert_eq!(gap_work.leaves_visited, 0);
+    }
+    Ok(())
+  }
 }

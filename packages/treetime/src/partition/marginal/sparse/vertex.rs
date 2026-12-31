@@ -225,6 +225,82 @@ pub(crate) fn pass_saturation_enabled() -> bool {
   true
 }
 
+/// Safety-bounded saturation policy governing both pre-product clipping (`vertex_product_saturated`)
+/// and post-product saturated-row folding (`fold_saturated_at`).
+///
+/// `restorable_spread` is the maximum total log-odds spread that downstream divisions or carried
+/// arms may later restore:
+/// - `0.0` for a final probability-space product with no downstream division,
+/// - `max_divisor_spread` for a log-space product with one downstream division,
+/// - `2 * max1 + max2` for a cached polytomy hub supporting two arm removals plus one carried arm.
+///
+/// Any non-finite or negative `restorable_spread` disables both clipping and folding so recoverable
+/// evidence is never destroyed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct SaturationGuard {
+  gap: f64,
+  restorable_spread: f64,
+  clip_enabled: bool,
+  fold_enabled: bool,
+}
+
+impl SaturationGuard {
+  /// Guard for a final product with no subsequent division (`restorable_spread == 0.0`).
+  pub(crate) fn for_final(fold: FoldTolerance, clip_enabled: bool) -> Self {
+    Self {
+      gap: saturation_gap(fold),
+      restorable_spread: 0.0,
+      clip_enabled,
+      fold_enabled: false,
+    }
+  }
+
+  /// Guard for a log-space product that may later have arms divided out or carried arms multiplied
+  /// in, restoring at most `restorable_spread` nats of log-odds.
+  pub(crate) fn for_divisible(
+    fold: FoldTolerance,
+    restorable_spread: f64,
+    clip_enabled: bool,
+    fold_enabled: bool,
+  ) -> Self {
+    Self {
+      gap: saturation_gap(fold),
+      restorable_spread,
+      clip_enabled,
+      fold_enabled,
+    }
+  }
+
+  /// Common safety threshold `gap - restorable_spread` when `restorable_spread` is finite and
+  /// non-negative; `None` if unbounded so neither clipping nor folding can destroy evidence.
+  #[inline]
+  pub(crate) fn safety_threshold(&self) -> Option<f64> {
+    (self.restorable_spread.is_finite() && self.restorable_spread >= 0.0).then_some(self.gap - self.restorable_spread)
+  }
+
+  /// Threshold for pre-product saturation clipping (`vertex_product_saturated`), if enabled and safe.
+  #[inline]
+  pub(crate) fn clip_threshold(&self) -> Option<f64> {
+    self.clip_enabled.then(|| self.safety_threshold()).flatten()
+  }
+
+  /// Threshold for post-product saturated-row folding (`fold_saturated_at`), if enabled and safe.
+  #[inline]
+  pub(crate) fn fold_threshold(&self) -> Option<f64> {
+    self.fold_enabled.then(|| self.safety_threshold()).flatten()
+  }
+
+  /// Whether a cached product built under this guard may safely serve a reuse request whose
+  /// combined removed and carried spread is `required_spread`.
+  #[inline]
+  pub(crate) fn allows_reuse(&self, required_spread: f64) -> bool {
+    if self.clip_threshold().is_none() && self.fold_threshold().is_none() {
+      return true;
+    }
+    required_spread.is_finite() && required_spread <= self.restorable_spread
+  }
+}
+
 pub(crate) fn divisor_spread(message: &SparseSeqDistribution) -> f64 {
   let spread = |row: &[f64]| {
     let (min, max) = row.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), &v| {
@@ -304,22 +380,14 @@ pub(crate) fn fold_saturated_at(
   before - full.variable.len()
 }
 
-/// The product of the messages arriving at a vertex, on the sites where its subtree has data.
+/// The product of the messages arriving at a vertex, on the sites where its subtree has data,
+/// optionally clipping ranged groups whose off-diagonal log-probability stays strictly below
+/// `saturated_below`.
 ///
-/// The backward pass multiplies the messages of all children, the forward pass those of the parent and all children
-/// but one, or divides one child out of the product of all. With a weight, the product includes the prior. The output
-/// space says whether the product holds probabilities or log-probabilities.
-pub(crate) fn vertex_product(
-  vertex: &Vertex<'_>,
-  factors: &[VertexFactor<'_>],
-  gtr_weight: Option<&Array1<f64>>,
-  output: ProfileSpace,
-) -> Result<SparseSeqDistribution, Report> {
-  vertex_product_saturated(vertex, factors, gtr_weight, output, None)
-}
-
-/// Like [`vertex_product`], additionally clipping ranged groups whose off-diagonal log-probability stays strictly
-/// below `saturated_below`.
+/// The backward pass multiplies the messages of all children, the forward pass those of the parent
+/// and all children but one, or divides one child out of the product of all. With a weight, the
+/// product includes the prior. The output space says whether the product holds probabilities or
+/// log-probabilities.
 pub(crate) fn vertex_product_saturated(
   vertex: &Vertex<'_>,
   factors: &[VertexFactor<'_>],
