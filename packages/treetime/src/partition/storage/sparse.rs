@@ -195,27 +195,29 @@ impl MissingRows {
         ranged: RangedTables::default(),
       };
     }
-    let (default_ranges, table_ranges) = message.shared.ranged.partition_domain(&remaining);
-    let mut out_profiles: Vec<SharedProfiles> =
-      Vec::with_capacity(usize::from(!default_ranges.is_empty()) + table_ranges.len());
+    let src_profiles = message.shared.ranged.profiles();
+    let mut out_profiles: Vec<SharedProfiles> = Vec::new();
+    let mut remap: Vec<Option<usize>> = vec![None; src_profiles.len()];
+    let mut default_id: Option<usize> = None;
     let mut out_spans: Vec<(usize, usize, usize)> = Vec::new();
-    if !default_ranges.is_empty() {
-      let id = out_profiles.len();
-      out_profiles.push(message.shared.default.clone());
-      for (start, end) in default_ranges {
-        out_spans.push((start, end, id));
-      }
-    }
-    for (src_id, ranges) in table_ranges {
-      let id = out_profiles.len();
-      out_profiles.push(message.shared.ranged.profile(src_id).clone());
-      for (start, end) in ranges {
-        out_spans.push((start, end, id));
-      }
-    }
+    message.shared.ranged.visit_domain(&remaining, |start, end, table_id| {
+      let id = match table_id {
+        None => *default_id.get_or_insert_with(|| {
+          let id = out_profiles.len();
+          out_profiles.push(message.shared.default.clone());
+          id
+        }),
+        Some(src_id) => *remap[src_id].get_or_insert_with(|| {
+          let id = out_profiles.len();
+          out_profiles.push(src_profiles[src_id].clone());
+          id
+        }),
+      };
+      out_spans.push((start, end, id));
+    });
     Self {
       variable,
-      ranged: RangedTables::from_unsorted_spans(out_profiles, out_spans),
+      ranged: RangedTables::from_sorted_spans(out_profiles, out_spans),
     }
   }
 
@@ -398,12 +400,10 @@ impl RangedTables {
       .collect()
   }
 
-  /// Intersects sorted disjoint `domain` intervals with `self.spans()`, returning uncovered portions (default) and
-  /// per-profile covered ranges.
-  pub(crate) fn partition_domain(&self, domain: &[(usize, usize)]) -> (Vec<(usize, usize)>, BTreeMap<usize, Vec<(usize, usize)>>) {
+  /// Visits sorted, disjoint `(start, end, table_id)` pieces of sorted disjoint `domain` intersected with
+  /// `self.spans()` in linear `O(|domain| + |spans|)` time, passing `None` for uncovered (default) segments.
+  pub(crate) fn visit_domain(&self, domain: &[(usize, usize)], mut visit: impl FnMut(usize, usize, Option<usize>)) {
     let spans = self.spans();
-    let mut default_ranges: Vec<(usize, usize)> = Vec::new();
-    let mut table_ranges: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
     let mut span_idx = 0;
     for &(mut cur, end) in domain {
       while cur < end {
@@ -414,18 +414,29 @@ impl RangedTables {
           && s_start < end
         {
           if cur < s_start {
-            default_ranges.push((cur, s_start));
+            visit(cur, s_start, None);
             cur = s_start;
           }
           let seg_end = end.min(s_end);
-          table_ranges.entry(id).or_default().push((cur, seg_end));
+          visit(cur, seg_end, Some(id));
           cur = seg_end;
         } else {
-          default_ranges.push((cur, end));
+          visit(cur, end, None);
           cur = end;
         }
       }
     }
+  }
+
+  /// Intersects sorted disjoint `domain` intervals with `self.spans()`, returning uncovered portions (default) and
+  /// per-profile covered ranges.
+  pub(crate) fn partition_domain(&self, domain: &[(usize, usize)]) -> (Vec<(usize, usize)>, BTreeMap<usize, Vec<(usize, usize)>>) {
+    let mut default_ranges: Vec<(usize, usize)> = Vec::new();
+    let mut table_ranges: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
+    self.visit_domain(domain, |start, end, table_id| match table_id {
+      None => default_ranges.push((start, end)),
+      Some(id) => table_ranges.entry(id).or_default().push((start, end)),
+    });
     (default_ranges, table_ranges)
   }
 

@@ -188,7 +188,8 @@ fn log_sum_exp(log_vec: &[f64]) -> f64 {
 
 /// Evaluates the scalar log-likelihood of a probability-space message product without constructing output profile
 /// tables, `ProfileDict`, `RangedTables`, or `VarPosMap`, skipping zero-count group rows. Bit-identical to
-/// `combine_messages(..., ProfileSpace::Probability)?.log_lh`.
+/// `combine_messages(..., ProfileSpace::Probability)?.log_lh` for canonical alphabets of up to 4 states, and
+/// equivalent up to floating-point summation order (~1e-15) for larger alphabets where `ndarray::sum` unrolls.
 pub(crate) fn combine_messages_log_lh(
   composition: &Composition,
   operands: &[Operand<'_>],
@@ -242,11 +243,22 @@ pub(crate) fn combine_messages_log_lh(
     for item in counted_groups(specs, sites, sequence, alphabet) {
       let (spec, counts) = item?;
       #[cfg(test)]
-      WORK_COUNTERS.with(|c| {
-        if let Some(stats) = c.borrow_mut().as_mut() {
-          stats.group_specs += 1;
-        }
-      });
+      {
+        WORK_COUNTERS.with(|c| {
+          if let Some(stats) = c.borrow_mut().as_mut() {
+            stats.group_specs += 1;
+          }
+        });
+        record_walk(|phase, census| {
+          let with_data = spec
+            .factors_of(operands.len())
+            .filter(|factor| !matches!(factor, Factor::Missing))
+            .count();
+          let entry = census.entry((phase, with_data, operands.len())).or_default();
+          entry.specs += 1;
+          entry.sites += spec.ranges.iter().map(|&(start, end)| end - start).sum::<usize>();
+        });
+      }
       scope("Evaluate", counts.iter().filter(|&&c| c > 0).count(), || {
         for (index, (&state, (base_log, _))) in izip!(&canonical, &shared).enumerate() {
           let count = counts[index];
@@ -284,6 +296,13 @@ pub(crate) fn combine_messages_log_lh(
       });
     }
 
+    #[cfg(test)]
+    record_walk(|phase, census| {
+      let entry = census.entry((phase, usize::MAX, 1)).or_default();
+      entry.calls += 1;
+      entry.explicit += sites.iter().count();
+    });
+
     scope("Explicit", sites.len(), || {
       let mut log_vec: SiteProfile = smallvec![0.0; n_states];
       for (pos, state, references) in sites.iter() {
@@ -318,12 +337,23 @@ pub(crate) fn combine_messages_log_lh(
       }
     }
     #[cfg(test)]
-    WORK_COUNTERS.with(|c| {
-      if let Some(stats) = c.borrow_mut().as_mut() {
-        stats.scalar_products += 1;
-        stats.explicit_evals += sites.len();
-      }
-    });
+    {
+      WORK_COUNTERS.with(|c| {
+        if let Some(stats) = c.borrow_mut().as_mut() {
+          stats.scalar_products += 1;
+          stats.explicit_evals += sites.len();
+        }
+      });
+      record_walk(|phase, _| {
+        let node = WALK_NODE.with(std::cell::Cell::get);
+        WALK_NODES.with(|nodes| {
+          let mut nodes = nodes.borrow_mut();
+          let entry = nodes.entry((phase, node)).or_default();
+          entry[0] += 1;
+          entry[1] += sites.iter().count();
+        });
+      });
+    }
     Ok(log_lh)
   })
 }
@@ -497,6 +527,13 @@ pub(crate) fn combine_messages(
       entry.calls += 1;
       entry.explicit += sites.iter().count();
       entry.tables += seq_dis.shared.ranged.len();
+    });
+
+    #[cfg(test)]
+    record_walk(|phase, census| {
+      let entry = census.entry((phase, usize::MAX, 1)).or_default();
+      entry.calls += 1;
+      entry.explicit += sites.iter().count();
     });
 
     scope("Explicit", sites.len(), || {
@@ -765,29 +802,34 @@ fn accumulate_shadow_bucket(
   bucket.messages += 1;
   bucket.tables += tables.len();
   bucket.spans += spans;
+  // Track surviving representatives independently per threshold so folded tables cannot chain matches.
+  let mut survivors: [Vec<usize>; 7] = std::array::from_fn(|_| Vec::new());
+  let mut scaled_survivors: Vec<usize> = Vec::new();
   for (i, table) in tables.iter().enumerate() {
     let d_def = profile_distance(table, default);
-    let mut d_peer = f64::INFINITY;
-    for prev in &tables[..i] {
-      let d = profile_distance(table, prev);
-      if d < d_peer {
-        d_peer = d;
-      }
-    }
-    let d_any = d_def.min(d_peer);
     for (k, &tol) in SHADOW_THRESHOLDS.iter().enumerate() {
       if d_def <= tol {
         bucket.collapsible_default[k] += 1;
-      }
-      if d_any <= tol {
         bucket.collapsible_any[k] += 1;
+      } else if survivors[k]
+        .iter()
+        .any(|&rep| profile_distance(table, &tables[rep]) <= tol)
+      {
+        bucket.collapsible_any[k] += 1;
+      } else {
+        survivors[k].push(i);
       }
     }
     if d_def <= scaled_tol {
       bucket.collapsible_scaled_default += 1;
-    }
-    if d_any <= scaled_tol {
       bucket.collapsible_scaled += 1;
+    } else if scaled_survivors
+      .iter()
+      .any(|&rep| profile_distance(table, &tables[rep]) <= scaled_tol)
+    {
+      bucket.collapsible_scaled += 1;
+    } else {
+      scaled_survivors.push(i);
     }
   }
 }

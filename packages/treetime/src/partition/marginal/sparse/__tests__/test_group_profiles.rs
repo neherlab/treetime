@@ -1090,6 +1090,103 @@ mod tests {
     )?;
     assert_eq!(scalar_div.value().to_bits(), recovered.log_lh.value().to_bits());
     pretty_assert_abs_diff_eq!(recovered.log_lh.value(), msg_a.log_lh.value(), epsilon = 1e-10);
+
+    // Verify scalar scoring records WALK_CENSUS and WALK_NODES (calls, specs, explicit, zero output tables).
+    {
+      use crate::partition::marginal::sparse::message::{WALK_CENSUS, WALK_NODES, WalkCensus, walk_phase};
+      let prev_census = WALK_CENSUS.with(|c| c.borrow_mut().replace(WalkCensus::new()));
+      WALK_NODES.with(|n| n.borrow_mut().clear());
+      let _ = walk_phase("attachment", 7, || {
+        combine_messages_log_lh(
+          &comp,
+          &operands,
+          &sites,
+          alphabet,
+          Some(&pi),
+          &seq,
+          group_specs(&layers, &[&[], &[(15, 18)]], &[]),
+        )
+      })?;
+      let census = WALK_CENSUS.with(|c| {
+        let taken = c.borrow_mut().take().unwrap_or_default();
+        *c.borrow_mut() = prev_census;
+        taken
+      });
+      let summary = census.get(&("attachment", usize::MAX, 1)).copied().unwrap_or_default();
+      let total_specs: usize = census
+        .iter()
+        .filter(|&(&(phase, arity, _), _)| phase == "attachment" && arity != usize::MAX)
+        .map(|(_, count)| count.specs)
+        .sum();
+      assert_eq!(summary.calls, 1);
+      assert_eq!(summary.explicit, sites.len());
+      assert_eq!(summary.tables, 0);
+      assert!(total_specs > 0, "expected attachment walk census to record group specs");
+      let node_counts = WALK_NODES.with(|n| n.borrow().get(&("attachment", 7)).copied().unwrap_or_default());
+      assert_eq!(node_counts, [1, sites.len(), 0]);
+    }
+
+    // Verify larger-alphabet (20-state AA) equivalence within float-reassociation tolerance.
+    {
+      use crate::alphabet::alphabet::{Alphabet, AlphabetName};
+      use treetime_primitives::AsciiChar;
+      use treetime_utils::cast::ToF64Exact;
+      let aa = Alphabet::new(AlphabetName::AaNoStop)?;
+      let n_aa = aa.n_canonical();
+      let aa_canon: Vec<AsciiChar> = aa.canonical().collect();
+      let aa_seq: Seq = (0..40).map(|i| aa_canon[i % n_aa]).collect();
+      let aa_comp = Composition::with_seq(&aa_seq, &aa);
+      let make_aa = |diag: f64| {
+        let off = (1.0 - diag) / (n_aa - 1).to_f64_exact();
+        let mut profiles = SharedProfiles::default();
+        for (row_idx, &state) in aa_canon.iter().enumerate() {
+          let row = (0..n_aa).map(|j| if j == row_idx { diag } else { off }).collect();
+          profiles.insert(state, row);
+        }
+        profiles
+      };
+      let msg1 = SparseSeqDistribution {
+        shared: SharedTables::new(
+          make_aa(0.85),
+          [SharedTable {
+            ranges: vec![(4, 18)].into(),
+            profiles: make_aa(0.5),
+          }],
+        ),
+        variable: VarPosMap::default(),
+        log_lh: LogLh::new(-3.0),
+      };
+      let msg2 = SparseSeqDistribution {
+        shared: SharedTables::new(make_aa(0.9), []),
+        variable: VarPosMap::default(),
+        log_lh: LogLh::new(-2.0),
+      };
+      let aa_ops = [Operand::multiply(&msg1), Operand::multiply(&msg2)];
+      let aa_layers = [&msg1.shared.ranged, &msg2.shared.ranged];
+      let aa_sites = CandidateSiteEvents::with_capacity(2, 0).finish();
+      let aa_pi = ndarray::Array1::from_elem(n_aa, 1.0 / n_aa.to_f64_exact());
+      let full_aa = combine_messages(
+        &aa_comp,
+        &aa_ops,
+        &aa_sites,
+        &aa,
+        Some(&aa_pi),
+        &aa_seq,
+        group_specs(&aa_layers, &[&[], &[]], &[]),
+        FoldTolerance::default(),
+        ProfileSpace::Probability,
+      )?;
+      let scalar_aa = combine_messages_log_lh(
+        &aa_comp,
+        &aa_ops,
+        &aa_sites,
+        &aa,
+        Some(&aa_pi),
+        &aa_seq,
+        group_specs(&aa_layers, &[&[], &[]], &[]),
+      )?;
+      pretty_assert_abs_diff_eq!(scalar_aa.value(), full_aa.log_lh.value(), epsilon = 1e-12);
+    }
     Ok(())
   }
 

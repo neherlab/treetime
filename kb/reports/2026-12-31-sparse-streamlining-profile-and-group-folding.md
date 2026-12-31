@@ -11,7 +11,7 @@
 3. **Line (iii) — Approximate group folding**: **Do not loosen production group folding beyond `1e-8`.**
    - Exact-bit and `1e-8` merging already capture nearly all safe payload reduction (`mpox` search groups: `1.48M` off → `910k` exact → `902k` at `1e-8`, with zero candidate drift).
    - Mild loosening (`0.1 / L` ≈ `5e-7–6.6e-6`, or `1e-6`) reduces stored tables by **25–43%** but cuts search time by only **1.5–8%** (only **−1.5%** on mpox, because merging non-default dictionary entries does not remove span boundaries or `Factor::Missing` intervals).
-   - Looser tolerances (`1e-5`–`1e-2`) trigger a sharp accuracy cliff: tree `log_lh` errors grow from `1e-3` to `1–347` log units, false-positive candidates explode (`72–526` FPs), recall drops, and fresh-standard-pass verified batch gains degrade (up to **−7.8** on mpox GTR and **−114.6** on RSV A).
+   - Looser tolerances (`1e-5`–`1e-2`) trigger a sharp accuracy cliff: tree `log_lh` errors grow from `1e-3` to `1–347` log units, candidate lists inflate (`72–526` additional keys beyond the standard set), standard candidate recovery drops, and fresh-standard-pass proposed-batch gains degrade (up to **−7.8** on mpox GTR and **−114.6** on RSV A).
    - Post-propagation normalized merging (`prop_norm`) finds **0** additional collapsible tables at `1e-8` across all four datasets (`368,677` propagated walk tables checked) and only starts collapsing at `1e-7–1e-6`, where it would also require `CompositionIndex` counting inside `propagate_raw` to maintain exact $\Delta B$.
 
 ---
@@ -100,9 +100,11 @@ On `mpox_500` marginal pass (`detail`), `LogTables` dropped **8.9×** (`26.5 ms 
 | `parsimony` | 7.3% | 6.4% | 6.9% | 5.3% |
 | `other` + `walk` + `rows` | 13.1% | 11.3% | 7.7% | 11.4% |
 
+*Note on `Sweep` vs `Product` timers*: `Sweep` covers `CursorSweep` setup and eager grouping up to `factor_budget`; once the budget is exhausted (e.g. wide mpox polytomies), deferred iteration through the chained `CursorSweep` iterator is charged to `Product`.
+
 ### Uninstrumented `perf record -e cycles:u -F 999` Top Symbols (Phase B)
 
-- **`rsv_a_1000`**: `dgemv_n_SKYLAKEX` (7.8%), `ndarray::offset_from_low_addr_ptr` (5.7%), `cblas_dgemv` (5.4%), `__ieee754_log_fma` (4.7%), `general_mat_vec_mul_impl` (3.8%), `ArrayBase::MulAssign` (2.5%), `Dimension::strides_equivalent` (2.4%), `ArrayRef::dot` (2.2%), `_rjem_sdallocx` (2.1%), `dscal_k_SKYLAKEX` (2.1%), `RawVecInner::try_allocate_in` (1.7%). Roughly **35%+** of all CPU cycles on RSV A are 4-element `Array1` heap allocation + BLAS dispatch overhead inside `rows_log_lh` and `fit_lengths`.
+- **`rsv_a_1000`**: `dgemv_n_SKYLAKEX` (7.8%), `ndarray::offset_from_low_addr_ptr` (5.7%), `cblas_dgemv` (5.4%), `__ieee754_log_fma` (4.7%), `general_mat_vec_mul_impl` (3.8%), `ArrayBase::MulAssign` (2.5%), `Dimension::strides_equivalent` (2.4%), `ArrayRef::dot` (2.2%), `_rjem_sdallocx` (2.1%), `dscal_k_SKYLAKEX` (2.1%), `RawVecInner::try_allocate_in` (1.7%). These flat-symbol shares point strongly to 4-element `Array1` heap allocation and BLAS dispatch overhead inside `rows_log_lh` and `fit_lengths`, though call-stack attribution and an alternating A/B benchmark are needed to measure the actual wall-time reduction.
 - **`mpox_500`**: `combine_messages` (7.1%), `range_position`/`range_contains` binary searches (6.4%), `AsciiTable<bool>::index` + `AsciiChar` conversions (6.2%), `CursorSweep::next` (2.2%), `__ieee754_exp_fma` (2.2%), `SharedProfiles::index` (2.1%), `add_log` (2.1%), `composition_index::query_node::<Dna4>` (2.1%), `memmove` (1.9%).
 
 ---
@@ -135,7 +137,7 @@ Key observation from the shadow census:
 
 ### 3.2 Live A/B Tolerance Sweep (`grp:*` = ranged groups only, explicit fixed at `1e-8`; `all:*` = uniform `FoldTolerance`)
 
-`lh_err_exact` is the marginal-pass log-likelihood minus `FoldTolerance::EXACT`. `std_gain` is the fresh standard (`1e-8`) marginal-pass realised gain of the batch chosen under that policy (`gain_diff` = difference vs `1e-8` baseline).
+`lh_err_exact` is the marginal-pass log-likelihood minus `FoldTolerance::EXACT`. Candidate comparison keys moves by `(pruned, target)`: `rec` is the count of standard (`1e-8`) candidate keys recovered, `extra` is the count of additional keys absent from the standard list (which can mix scoring-error false positives with moves uncovered by a different shortlist), and `Max gain err` is computed over shared keys only. `std_gain` evaluates the **entire proposed batch** under a fresh standard (`1e-8`) marginal pass *before* production `accept_by_halving` rollback/halving (`gain_diff` = difference vs `1e-8` baseline). Note also that this sweep changes both the persistent marginal pass and transient walk together; separating accurate persistent messages from looser transient walk products with fixed-length individual standard rescoring and home-placement offset checks remains an open follow-up if approximate search is revisited.
 
 #### `ebola_362` (JC69, `L = 19,006`, `0.1/L = 5.26e-6`; baseline: 9 cands, 4 chosen, `std_gain = 2.5956`)
 
@@ -193,9 +195,9 @@ Key observation from the shadow census:
 
 ### Why Approximate Group Folding Yields Diminishing Returns
 
-1. **Irreducible `Factor::Missing` boundaries**: On `mpox_500`, even folding 97% of stored tables and 98% of stored spans (`grp:1e-2`) only cuts search groups from `902k → 606k` (−33%) and search time by 25%, because two-thirds of the group specs arise from overlapping `child_no_data` missing-data intervals across polytomy siblings — which can never be folded away.
+1. **High residual group floor on mpox**: Even folding 97% of stored tables and 98% of stored spans (`grp:1e-2`) only cuts search groups from `902k → 606k` (−33%) and search time by 25%. This indirectly suggests that a large fraction of remaining boundaries come from `Factor::Missing` (`child_no_data`) transitions rather than foldable profile differences (though direct boundary-cause accounting on matched products would be needed to quantify the exact split; see Section 4 below where `-50` saturation clipping directly cut mpox search groups from `902k → 212k`).
 2. **Dictionary merging vs span removal**: At safe tolerances (`0.1/L`–`1e-6`), most collapsible tables match another *non-default* table rather than `default`, shrinking the dictionary without removing span boundaries in `CursorSweep`.
-3. **Count-weighted amplification of group errors**: Unlike a single explicit site (weight 1), a ranged group multiplies any probability error $\varepsilon$ by thousands of sites $n_s$. Even $\varepsilon = 10^{-5}$ over $10^5$ sites produces $O(1)$ log-likelihood errors, flooding the candidate list with false positives above `min_gain = 1e-3` (which also wastes shortlist fitting time on RSV A).
+3. **Count-weighted amplification of group errors**: Unlike a single explicit site (weight 1), a ranged group multiplies any probability error $\varepsilon$ by thousands of sites $n_s$. Even $\varepsilon = 10^{-5}$ over $10^5$ sites produces $O(1)$ log-likelihood errors, inflating candidate lists past `min_gain = 1e-3` (which also wastes shortlist fitting time on RSV A).
 
 ---
 
@@ -232,6 +234,6 @@ Follow-up experiment wiring `saturated_ranges` + `fold_saturated_at` into `backw
 
 Given the post-Phase-B profile and the negative result on looser group folding, the highest-leverage **exact / zero-accuracy-loss** targets are:
 
-1. **Fixed-size 4-state stack arithmetic in `rows_log_lh` and `fit_lengths` (`placement.rs`)**: Eliminates ~35%+ of RSV A search cycles (`cblas_dgemv` + 4-element `Array1` heap allocations across 12.7M trial row evaluations) and also speeds up SC2 (`fit` = 20.9%) and mpox (`fit` = 11.2%).
+1. **Fixed-size 4-state stack arithmetic in `rows_log_lh` and `fit_lengths` (`placement.rs`)**: Strongest candidate for RSV A (`fit` = 66.9% of search, 12.7M trial row evaluations) and also relevant to SC2 (`fit` = 20.9%) and mpox (`fit` = 11.2%); validate actual wall-time savings via alternating A/B benchmarks.
 2. **Fixed-size 4-state evaluation & direct indexed lookup in `combine_messages` (`message.rs`, `sparse.rs`)**: `Evaluate` (15–16% on Ebola/SC2/mpox) + `Explicit` (7–14%) + `SharedProfiles::index` + `add_log` + `softmax` currently use `SmallVec<[f64; 4]>` with dynamic length loops and binary-search `SharedProfiles[state]` indexing per state per group. A specialized 4-state (`[f64; 4]`) inner kernel and direct 4-slot canonical indexing will speed up both marginal passes and SPR `division`/`narrow_product`/`attachment`.
 3. **Eliminating redundant `range_contains` binary searches in `candidate_sites` (`vertex.rs`)**: `perf` puts `range_position`/`range_contains` at **6.4%** of total mpox cycles. Replacing repeated per-position binary searches over sorted `obs.ranges.non_char` / `no_data` with a single linear merge cursor over the sorted `CandidateSites` avoids millions of binary searches.
