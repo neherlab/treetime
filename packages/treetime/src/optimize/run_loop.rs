@@ -128,10 +128,11 @@ fn spr_refinement(
       log_lh: log_lh.value(),
     };
     let mut moves = 0;
+    let mut touched: Option<BTreeSet<GraphNodeKey>> = None;
     for number in 0..SPR_ROUNDS_PER_CYCLE {
       state.cancel.check()?;
       let before = refined.log_lh;
-      let round = refined.round(&round_settings, state.cancel)?;
+      let (round, next_touched) = refined.round_near(&round_settings, touched.as_ref(), state.cancel)?;
       let attempts = round
         .attempts
         .iter()
@@ -145,10 +146,12 @@ fn spr_refinement(
         })
         .join(", ");
       debug!(
-        "SPR cycle {} round {}: {} candidates, {} chosen, {} accepted, gain {}, attempts [{attempts}], search {:.1?}, \
-         apply {:.1?}",
+        "SPR cycle {} round {}: {}/{} prunes, {} candidates, {} chosen, {} accepted, gain {}, attempts [{attempts}], \
+         search {:.1?}, apply {:.1?}",
         cycles + 1,
         number + 1,
+        round.searched_edges,
+        round.total_edges,
         round.candidates,
         round.selection.chosen.len(),
         round.accepted.unwrap_or(0),
@@ -160,6 +163,7 @@ fn spr_refinement(
         break;
       };
       moves += accepted;
+      touched = Some(next_touched);
     }
     cycles += 1;
     progress_info!(

@@ -6,12 +6,14 @@ use crate::cancel::Cancel;
 use crate::cancel::NoopCancel;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::path_states::PathStates;
-use crate::partition::marginal::sparse::placement::{FitSettings, PartitionMessages, Placements};
+use crate::partition::marginal::sparse::placement::{
+  FitSettings, PartitionMessages, Placements, SearchCache, SiblingEquivalence,
+};
 use crate::partition::marginal::sparse::regraft::{Move, MoveBatch};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use log::debug;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
@@ -74,6 +76,7 @@ pub(crate) struct Candidate {
 
 /// The shortlisted places of every subtree whose gain over the tree, `log_lh`, exceeds the least gain, best first,
 /// ties in the order of their edges.
+#[cfg(test)]
 pub(crate) fn candidates(
   graph: &Graph,
   lengths: &EdgeMap<f64>,
@@ -83,21 +86,50 @@ pub(crate) fn candidates(
   cancel: &dyn Cancel,
   progress: &mut dyn FnMut(&SearchProgress),
 ) -> Result<Vec<Candidate>, Report> {
+  let caches: Vec<SearchCache> = parts.iter().map(|_| SearchCache::new()).collect();
+  let siblings = SiblingEquivalence::new(graph, lengths, parts);
+  let edges: Vec<GraphEdgeKey> = graph.get_edges().map(|edge| edge.key()).collect();
+  candidates_for_edges(
+    graph,
+    lengths,
+    parts,
+    &caches,
+    &siblings,
+    &edges,
+    log_lh,
+    settings,
+    cancel,
+    progress,
+  )
+}
+
+#[expect(clippy::too_many_arguments, reason = "shared search inputs and round-level caches")]
+fn candidates_for_edges(
+  graph: &Graph,
+  lengths: &EdgeMap<f64>,
+  parts: &[PartitionMessages<'_>],
+  caches: &[SearchCache],
+  siblings: &SiblingEquivalence,
+  edges: &[GraphEdgeKey],
+  log_lh: f64,
+  settings: &RoundSettings,
+  cancel: &dyn Cancel,
+  progress: &mut dyn FnMut(&SearchProgress),
+) -> Result<Vec<Candidate>, Report> {
   let mut found = vec![];
-  let total = graph.get_edges().count();
-  for (done, edge) in graph.get_edges().enumerate() {
+  let total = edges.len();
+  for (done, &pruned) in edges.iter().enumerate() {
     cancel.check()?;
-    let pruned = edge.key();
     progress(&SearchProgress {
       done,
       total,
       candidates: found.len(),
       pruned,
     });
-    if !MoveBatch::prunable(graph, pruned)? {
+    if siblings.skip_pruned(pruned) || !MoveBatch::prunable(graph, pruned)? {
       continue;
     }
-    let placements = Placements::new(graph, lengths, pruned, parts)?;
+    let placements = Placements::with_cache(graph, lengths, pruned, parts, Some(caches), Some(siblings))?;
     let fit = FitSettings {
       fit_above: log_lh + settings.min_gain - settings.fit_margin,
       ..settings.fit
@@ -152,6 +184,10 @@ impl Throttle {
 }
 
 const SEARCH_PROGRESS_EVERY: Duration = Duration::from_secs(10);
+
+/// Graph distance (in edges from the touched nodes of the previous accepted batch) searched first on
+/// rounds after the first within an SPR cycle before falling back to the rest of the tree.
+const LOCAL_PRUNE_RADIUS: usize = 2;
 
 /// The nodes whose neighbourhood a move changes, in the tree before the round, and the root of the moved subtree.
 #[derive(Clone, Debug)]
@@ -336,6 +372,9 @@ pub(crate) struct Round {
   pub(crate) attempts: Vec<Attempt>,
   /// The number of moves applied, none when the round left the tree as it was.
   pub(crate) accepted: Option<usize>,
+  /// How many edges this round searched, and how many edges the tree had.
+  pub(crate) searched_edges: usize,
+  pub(crate) total_edges: usize,
   /// The time spent finding and choosing candidates, and applying batches with their passes.
   pub(crate) search_time: Duration,
   pub(crate) apply_time: Duration,
@@ -368,60 +407,187 @@ impl Refined {
   /// One round: the candidates of every subtree on the messages of the last pass, the compatible ones chosen, and the
   /// batch applied to copies and accepted by `fn accept_by_halving()`. The tree changes only when a batch is accepted,
   /// so a round never leaves it worse than the best move less the tolerance, and a rejected round leaves it as it was.
+  #[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "production loop calls round_near; tests call round directly")
+  )]
   pub(crate) fn round(&mut self, settings: &RoundSettings, cancel: &dyn Cancel) -> Result<Round, Report> {
-    let started = Instant::now();
-    let mut throttle = Throttle::new(SEARCH_PROGRESS_EVERY, started);
-    let do_search = || -> Result<(Vec<Candidate>, Selection), Report> {
-      let found = self.search(settings, cancel, &mut |at| {
-        let now = Instant::now();
-        if throttle.due(now) {
-          debug!(
-            "SPR search: {}/{} prunes, {} candidates, {:.1?}, at edge {}",
-            at.done,
-            at.total,
-            at.candidates,
-            now - started,
-            at.pruned
-          );
-        }
-      })?;
-      let selection = select(&self.graph, &found, settings.margin)?;
-      Ok((found, selection))
+    let (round, _) = self.round_near(settings, None, cancel)?;
+    Ok(round)
+  }
+
+  /// Like [`Self::round`], but when `touched` is `Some`, searches prunes within `LOCAL_PRUNE_RADIUS` edges of
+  /// `touched` first and falls back to the remaining edges of the tree (reusing the same round caches) if the local
+  /// search accepts no moves. Returns the round summary and the nodes touched by the accepted batch.
+  pub(crate) fn round_near(
+    &mut self,
+    settings: &RoundSettings,
+    touched: Option<&BTreeSet<GraphNodeKey>>,
+    cancel: &dyn Cancel,
+  ) -> Result<(Round, BTreeSet<GraphNodeKey>), Report> {
+    let total_edges = self.graph.get_edges().count();
+    let local_set = match touched {
+      Some(seeds) if !seeds.is_empty() => {
+        let near = edges_within_distance(&self.graph, seeds, LOCAL_PRUNE_RADIUS)?;
+        (near.len() < total_edges).then_some(near)
+      },
+      _ => None,
     };
-    let (found, selection) =
-      crate::partition::marginal::sparse::primitive_profile::run_profiled_same_thread(do_search)?;
-    let n_candidates = found.len();
-    let search_time = started.elapsed();
-    let started = Instant::now();
-    let mut result = None;
-    let (attempts, accepted) = accept_by_halving(&selection.chosen, settings.tolerance, |batch| {
-      result = None;
-      let applied = self.applied(batch, cancel)?;
-      let realised = applied.log_lh - self.log_lh;
-      result = Some(applied);
-      Ok(realised)
-    })?;
-    if accepted.is_some()
+
+    let mut search_time = Duration::ZERO;
+    let mut apply_time = Duration::ZERO;
+    let mut searched_edges = 0_usize;
+
+    let (found, final_selection, attempts, accepted, result) = {
+      // Build PathStates, SearchCache, and SiblingEquivalence once so a local-to-full fallback reuses
+      // all cached frames, propagated arms, and polytomy hub products without repeating any edge.
+      let schedule = GraphSchedule::new(&self.graph)?;
+      let states = self
+        .partitions
+        .iter()
+        .map(|part| PathStates::new(&part.partition, &schedule))
+        .collect::<Result<Vec<_>, Report>>()?;
+      let parts = izip!(&self.partitions, &states)
+        .map(|(part, states)| PartitionMessages {
+          partition: &part.partition,
+          states,
+          gtr: &part.gtr,
+          backward: &part.edges.backward,
+          forward: &part.edges.forward,
+        })
+        .collect_vec();
+      let caches: Vec<SearchCache> = parts.iter().map(|_| SearchCache::new()).collect();
+      let siblings = SiblingEquivalence::new(&self.graph, &self.lengths, &parts);
+
+      let mut run_edges = |edges: &[GraphEdgeKey]| -> Result<Vec<Candidate>, Report> {
+        let started = Instant::now();
+        let mut throttle = Throttle::new(SEARCH_PROGRESS_EVERY, started);
+        let found = crate::partition::marginal::sparse::primitive_profile::run_profiled_same_thread(|| {
+          candidates_for_edges(
+            &self.graph,
+            &self.lengths,
+            &parts,
+            &caches,
+            &siblings,
+            edges,
+            self.log_lh,
+            settings,
+            cancel,
+            &mut |at| {
+              let now = Instant::now();
+              if throttle.due(now) {
+                debug!(
+                  "SPR search: {}/{} prunes, {} candidates, {:.1?}, at edge {}",
+                  at.done,
+                  at.total,
+                  at.candidates,
+                  now - started,
+                  at.pruned
+                );
+              }
+            },
+          )
+        })?;
+        search_time += started.elapsed();
+        searched_edges += edges.len();
+        Ok(found)
+      };
+
+      let (first_edges, rest_edges) = match local_set {
+        Some(local) => {
+          let mut first = Vec::with_capacity(local.len());
+          let mut rest = Vec::with_capacity(total_edges.saturating_sub(local.len()));
+          for edge in self.graph.get_edges() {
+            let key = edge.key();
+            if local.contains(&key) {
+              first.push(key);
+            } else {
+              rest.push(key);
+            }
+          }
+          (first, Some(rest))
+        },
+        None => (self.graph.get_edges().map(|edge| edge.key()).collect(), None),
+      };
+
+      let mut found = run_edges(&first_edges)?;
+      let selection = select(&self.graph, &found, settings.margin)?;
+      let started_apply = Instant::now();
+      let mut result = None;
+      let (mut attempts, mut accepted) = accept_by_halving(&selection.chosen, settings.tolerance, |batch| {
+        result = None;
+        let applied = self.applied(batch, cancel)?;
+        let realised = applied.log_lh - self.log_lh;
+        result = Some(applied);
+        Ok(realised)
+      })?;
+      apply_time += started_apply.elapsed();
+      let mut final_selection = selection;
+
+      if accepted.is_none()
+        && let Some(rest) = rest_edges
+        && !rest.is_empty()
+      {
+        let rest_found = run_edges(&rest)?;
+        if !rest_found.is_empty() {
+          found.extend(rest_found);
+          found.sort_by(|a, b| {
+            b.gain
+              .total_cmp(&a.gain)
+              .then_with(|| (a.mv.pruned, a.mv.target).cmp(&(b.mv.pruned, b.mv.target)))
+          });
+          let selection = select(&self.graph, &found, settings.margin)?;
+          let started_apply = Instant::now();
+          let (rest_attempts, rest_accepted) = accept_by_halving(&selection.chosen, settings.tolerance, |batch| {
+            result = None;
+            let applied = self.applied(batch, cancel)?;
+            let realised = applied.log_lh - self.log_lh;
+            result = Some(applied);
+            Ok(realised)
+          })?;
+          apply_time += started_apply.elapsed();
+          attempts.extend(rest_attempts);
+          accepted = rest_accepted;
+          final_selection = selection;
+        }
+      }
+
+      (found, final_selection, attempts, accepted, result)
+    };
+
+    let touched_after = if let Some(count) = accepted
       && let Some(applied) = result
     {
+      let next_touched = touched_after_batch(&self.graph, &applied.graph, &final_selection.chosen[..count])?;
       *self = applied;
-    }
-    Ok(Round {
-      candidates: n_candidates,
-      selection,
-      attempts,
-      accepted,
-      search_time,
-      apply_time: started.elapsed(),
-    })
+      next_touched
+    } else {
+      BTreeSet::new()
+    };
+
+    Ok((
+      Round {
+        candidates: found.len(),
+        selection: final_selection,
+        attempts,
+        accepted,
+        searched_edges,
+        total_edges,
+        search_time,
+        apply_time,
+      },
+      touched_after,
+    ))
   }
 
   /// The candidates of every subtree on the messages of the last pass, best first (`fn candidates()`).
   #[cfg(test)]
-  pub(crate) fn candidates(&self, settings: &RoundSettings) -> Result<Vec<Candidate>, Report> {
+  #[cfg(test)]
+pub(crate) fn candidates(&self, settings: &RoundSettings) -> Result<Vec<Candidate>, Report> {
     self.search(settings, &NoopCancel, &mut |_| {})
   }
 
+  #[cfg(test)]
   pub(crate) fn search(
     &self,
     settings: &RoundSettings,
@@ -457,6 +623,7 @@ impl Refined {
   }
 
   /// Runs `run` on the messages of the last pass, with the path states it needs.
+  #[cfg(test)]
   pub(crate) fn with_messages<T>(
     &self,
     run: impl FnOnce(&[PartitionMessages<'_>]) -> Result<T, Report>,
@@ -521,6 +688,65 @@ impl Refined {
       log_lh,
     })
   }
+}
+
+/// All edges of `graph` with at least one endpoint within `max_dist` edges of `seeds`.
+fn edges_within_distance(
+  graph: &Graph,
+  seeds: &BTreeSet<GraphNodeKey>,
+  max_dist: usize,
+) -> Result<BTreeSet<GraphEdgeKey>, Report> {
+  let mut dist: BTreeMap<GraphNodeKey, usize> = BTreeMap::new();
+  let mut queue: VecDeque<GraphNodeKey> = VecDeque::new();
+  for &seed in seeds {
+    if graph.get_node(seed).is_some() && dist.insert(seed, 0).is_none() {
+      queue.push_back(seed);
+    }
+  }
+  while let Some(node) = queue.pop_front() {
+    let d = dist[&node];
+    if d >= max_dist {
+      continue;
+    }
+    for neighbour in neighbours(graph, node)? {
+      if let std::collections::btree_map::Entry::Vacant(slot) = dist.entry(neighbour) {
+        slot.insert(d + 1);
+        queue.push_back(neighbour);
+      }
+    }
+  }
+  let mut edges = BTreeSet::new();
+  for &node_key in dist.keys() {
+    if let Some(node) = graph.get_node(node_key) {
+      edges.extend(node.inbound().iter().copied());
+      edges.extend(node.outbound().iter().copied());
+    }
+  }
+  Ok(edges)
+}
+
+/// Surviving nodes of the accepted moves' core footprints plus the new attachment vertices in `after`.
+fn touched_after_batch(
+  before: &Graph,
+  after: &Graph,
+  batch: &[Candidate],
+) -> Result<BTreeSet<GraphNodeKey>, Report> {
+  let mut touched = BTreeSet::new();
+  for candidate in batch {
+    let footprint = Footprint::new(before, candidate.mv, 0)?;
+    for node in footprint.core {
+      if after.get_node(node).is_some() {
+        touched.insert(node);
+      }
+    }
+    for edge in [candidate.mv.pruned, candidate.mv.target] {
+      if let Ok((parent, child)) = after.edge_endpoints(edge) {
+        touched.insert(parent);
+        touched.insert(child);
+      }
+    }
+  }
+  Ok(touched)
 }
 
 /// The nodes next to `node`: its parent and its children.

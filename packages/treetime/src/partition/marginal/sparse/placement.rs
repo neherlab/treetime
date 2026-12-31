@@ -32,16 +32,21 @@ pub(crate) use crate::partition::marginal::sparse::vertex::divisor_spread;
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::optimize::sparse::{GroupedSiteContributions, PartitionContribution};
 use crate::partition::storage::observation_ranges::ObservationRanges;
-use crate::partition::storage::sparse::{FitchSeqDistribution, SparseNodeObs, SparseSeqDistribution};
+use crate::partition::storage::sparse::{
+  FitchSeqDistribution, SharedProfiles, SparseNodeObs, SparseSeqDistribution,
+};
 use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use ndarray::{Array1, Array2, aview1};
+use smallvec::SmallVec;
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
-use treetime_graph::key_map::EdgeMap;
+use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, LogLh};
 use treetime_utils::cast::ToF64Exact;
@@ -67,7 +72,7 @@ pub(crate) struct Frame<'a> {
   )]
   pub(crate) gtr: &'a GTR,
   pub(crate) key: GraphNodeKey,
-  obs: SparseNodeObs,
+  obs: Arc<SparseNodeObs>,
 }
 
 impl<'a> Frame<'a> {
@@ -77,7 +82,7 @@ impl<'a> Frame<'a> {
     gtr: &'a GTR,
     key: GraphNodeKey,
   ) -> Result<Self, Report> {
-    let obs = collecting_obs(partition, states, key)?;
+    let obs = Arc::new(collecting_obs(partition, states, key)?);
     Ok(Self {
       partition,
       states,
@@ -85,6 +90,169 @@ impl<'a> Frame<'a> {
       key,
       obs,
     })
+  }
+}
+
+/// Cached propagated message of a fitted arm and its `divisor_spread`.
+type CachedArm = (Arc<SparseSeqDistribution>, f64);
+
+/// Cached polytomy full product (all fitted arms in log space) and its saturation safety margin.
+///
+/// The hub product is clipped at `gap - safety_margin` (or unclipped when `safety_margin` is `f64::INFINITY`),
+/// so any visit whose combined divisor + carried spreads satisfy `s_ex + s_target + s_carried <= safety_margin`
+/// can safely derive `outside` in O(1) factors without losing any non-saturated state.
+struct CachedHub {
+  full: Arc<SparseSeqDistribution>,
+  safety_margin: f64,
+}
+
+/// Per-partition round-level cache shared across all walks of one SPR round.
+///
+/// Every entry depends only on the static tree, branch lengths, and pass messages of the round,
+/// and is populated lazily so local rounds only touch the nodes and edges they visit.
+#[derive(Default)]
+pub(crate) struct SearchCache {
+  frame_obs: RefCell<NodeMap<Arc<SparseNodeObs>>>,
+  prop_backward: RefCell<EdgeMap<CachedArm>>,
+  prop_forward: RefCell<EdgeMap<CachedArm>>,
+  /// Cached `LogProbability` product of all fitted arms at a node with degree >= `division_from`.
+  /// `Some(None)` marks a node where at least one arm has non-finite spread or log-likelihood so
+  /// walks fall back to the direct product path.
+  hub_full: RefCell<NodeMap<Option<CachedHub>>>,
+}
+
+impl SearchCache {
+  pub(crate) fn new() -> Self {
+    Self::default()
+  }
+}
+
+/// Deduplication of observationally identical leaf siblings hanging from the same parent.
+///
+/// Leaf children of the same parent with identical branch length, state changes, missingness,
+/// gaps, and leaf messages produce identical placements both as pruned subtrees and as walk
+/// targets. Because every move pruning or targeting a leaf places its parent in `Footprint::core`
+/// and `Footprint::endpoints`, at most one member of an equivalence class can be selected in a
+/// round, so keeping the smallest-key representative (and the second representative when the first
+/// is pruned) preserves exact move selection while collapsing `O(d²)` identical-leaf pairs to `O(1)`.
+#[derive(Default)]
+pub(crate) struct SiblingEquivalence {
+  skip_as_pruned: BTreeSet<GraphEdgeKey>,
+  always_skip_target: BTreeSet<GraphEdgeKey>,
+  second_rep_for_primary: BTreeMap<GraphEdgeKey, GraphEdgeKey>,
+}
+
+type VariableSig = Vec<(usize, AsciiChar, SmallVec<[u64; 4]>)>;
+
+#[derive(Ord, PartialOrd, Eq, PartialEq)]
+struct PartLeafSig<'a> {
+  parsimony_changes: &'a [(usize, AsciiChar, AsciiChar)],
+  edge_changes: &'a [(usize, AsciiChar, AsciiChar)],
+  child_no_data: &'a [(usize, usize)],
+  gaps: &'a [(usize, usize)],
+  log_lh_bits: u64,
+  variable: VariableSig,
+}
+
+#[derive(Ord, PartialOrd, Eq, PartialEq)]
+struct LeafSig<'a> {
+  length_bits: u64,
+  parts: Vec<PartLeafSig<'a>>,
+}
+
+fn shared_profiles_bit_eq(a: &SharedProfiles, b: &SharedProfiles) -> bool {
+  a.len() == b.len()
+    && izip!(a.iter(), b.iter()).all(|(x, y)| {
+      x.state == y.state
+        && x.dis.len() == y.dis.len()
+        && izip!(&x.dis, &y.dis).all(|(u, v)| u.to_bits() == v.to_bits())
+    })
+}
+
+impl SiblingEquivalence {
+  pub(crate) fn new(graph: &Graph, lengths: &EdgeMap<f64>, parts: &[PartitionMessages<'_>]) -> Self {
+    let mut equiv = Self::default();
+    for node in graph.get_nodes() {
+      if node.degree_out() < 2 {
+        continue;
+      }
+      let mut leaves: Vec<(GraphNodeKey, GraphEdgeKey)> = graph
+        .children_keys_of(node)
+        .filter(|&(child, _)| graph.get_node(child).is_some_and(|n| n.is_leaf()))
+        .collect();
+      if leaves.len() < 2 {
+        continue;
+      }
+      leaves.sort_unstable_by_key(|&(_, edge)| edge);
+
+      let mut buckets: BTreeMap<LeafSig<'_>, Vec<GraphEdgeKey>> = BTreeMap::new();
+      'leaf: for (child, edge) in leaves {
+        let mut part_sigs = Vec::with_capacity(parts.len());
+        for part in parts {
+          let back = &part.backward[&edge];
+          let msg = &back.msg_to_parent;
+          if !msg.shared.ranged.is_empty() {
+            continue 'leaf;
+          }
+          let variable = msg
+            .variable
+            .iter()
+            .map(|(&pos, site)| (pos, site.state, site.dis.iter().map(|v| v.to_bits()).collect()))
+            .collect();
+          part_sigs.push(PartLeafSig {
+            parsimony_changes: part.states.parsimony_changes(child),
+            edge_changes: part.states.edge_changes(child),
+            child_no_data: &back.child_no_data,
+            gaps: &part.partition.obs_nodes()[&child].ranges.gaps,
+            log_lh_bits: msg.log_lh.value().to_bits(),
+            variable,
+          });
+        }
+        let sig = LeafSig {
+          length_bits: lengths[&edge].to_bits(),
+          parts: part_sigs,
+        };
+        let group = buckets.entry(sig).or_default();
+        if let Some(&rep) = group.first() {
+          let defaults_match = parts.iter().all(|part| {
+            shared_profiles_bit_eq(
+              &part.backward[&edge].msg_to_parent.shared.default,
+              &part.backward[&rep].msg_to_parent.shared.default,
+            )
+          });
+          if !defaults_match {
+            continue;
+          }
+        }
+        group.push(edge);
+      }
+
+      for group in buckets.into_values() {
+        if group.len() < 2 {
+          continue;
+        }
+        let primary = group[0];
+        let second = group[1];
+        equiv.skip_as_pruned.extend(&group[1..]);
+        equiv.second_rep_for_primary.insert(second, primary);
+        equiv.always_skip_target.extend(&group[2..]);
+      }
+    }
+    equiv
+  }
+
+  pub(crate) fn skip_pruned(&self, edge: GraphEdgeKey) -> bool {
+    self.skip_as_pruned.contains(&edge)
+  }
+
+  pub(crate) fn skip_target(&self, edge: GraphEdgeKey, pruned: GraphEdgeKey) -> bool {
+    if self.always_skip_target.contains(&edge) {
+      return true;
+    }
+    self
+      .second_rep_for_primary
+      .get(&edge)
+      .is_some_and(|&primary| pruned != primary)
   }
 }
 
@@ -449,7 +617,7 @@ pub(crate) struct ZeroArmAudit {
 
 #[cfg(test)]
 thread_local! {
-  static ZERO_ARM_AUDIT: std::cell::RefCell<Option<ZeroArmAudit>> = const { std::cell::RefCell::new(None) };
+  static ZERO_ARM_AUDIT: RefCell<Option<ZeroArmAudit>> = const { RefCell::new(None) };
 }
 
 /// Runs `run` with the zero-arm audit on and returns what it gathered.
@@ -976,6 +1144,8 @@ impl StayArm {
 /// contributions of all of them. The walks visit the places in the same order, since they share the tree.
 pub(crate) struct Placements<'a> {
   walks: Vec<Walk<'a>>,
+  caches: Option<&'a [SearchCache]>,
+  siblings: Option<&'a SiblingEquivalence>,
 }
 
 /// What one partition brings to a placement: its observations, the states its nodes are read by, its model and its
@@ -994,11 +1164,24 @@ impl<'a> Placements<'a> {
   /// partition shares. The partitions must take one total length, which sets the shortest length a propagation uses,
   /// and every site of each must follow the whole tree: a segment that follows only part of it, as in a network, is
   /// not supported yet.
+  #[cfg(test)]
   pub(crate) fn new(
     graph: &'a Graph,
     lengths: &'a EdgeMap<f64>,
     pruned: GraphEdgeKey,
     parts: &[PartitionMessages<'a>],
+  ) -> Result<Self, Report> {
+    Self::with_cache(graph, lengths, pruned, parts, None, None)
+  }
+
+  /// Like [`Self::new`], sharing round-level caches and optional sibling leaf deduplication across walks.
+  pub(crate) fn with_cache(
+    graph: &'a Graph,
+    lengths: &'a EdgeMap<f64>,
+    pruned: GraphEdgeKey,
+    parts: &[PartitionMessages<'a>],
+    caches: Option<&'a [SearchCache]>,
+    siblings: Option<&'a SiblingEquivalence>,
   ) -> Result<Self, Report> {
     let Some(first) = parts.first() else {
       return Err(make_internal_report!("A placement needs at least one partition"));
@@ -1016,6 +1199,15 @@ impl<'a> Placements<'a> {
         "A placement does not support partitions that follow part of the graph"
       ));
     }
+    if let Some(caches) = caches
+      && caches.len() != parts.len()
+    {
+      return Err(make_internal_report!(
+        "SearchCache count ({}) does not match partition count ({})",
+        caches.len(),
+        parts.len()
+      ));
+    }
     let walks = parts
       .iter()
       .map(|part| Walk {
@@ -1029,7 +1221,11 @@ impl<'a> Placements<'a> {
         pruned,
       })
       .collect();
-    Ok(Self { walks })
+    Ok(Self {
+      walks,
+      caches,
+      siblings,
+    })
   }
 
   /// Every place within the radius, scored at the parsimony split of its substitutions summed over the partitions.
@@ -1120,9 +1316,11 @@ impl<'a> Placements<'a> {
     let gathered = self
       .walks
       .iter()
-      .map(|walk| {
+      .enumerate()
+      .map(|(index, walk)| {
+        let cache = self.caches.map(|c| &c[index]);
         walk
-          .scored_at(radius, &candidates, DIVISION_FROM, &at, true)?
+          .scored_at(radius, &candidates, DIVISION_FROM, &at, true, cache)?
           .into_iter()
           .map(|scored| match scored {
             Scored::Rows {
@@ -1350,7 +1548,7 @@ impl<'a> Placements<'a> {
   fn costs(&self, radius: usize) -> Result<Vec<PlaceCost>, Report> {
     let mut summed: Option<Vec<PlaceCost>> = None;
     for walk in &self.walks {
-      let costs = walk.costs(radius)?;
+      let costs = walk.costs(radius, self.siblings)?;
       match &mut summed {
         None => summed = Some(costs),
         Some(summed) => {
@@ -1415,9 +1613,10 @@ impl<'a> Placements<'a> {
     costs: &[PlaceCost],
   ) -> Result<Vec<Placement>, Report> {
     let mut summed: Option<Vec<Placement>> = None;
-    for walk in &self.walks {
+    for (index, walk) in self.walks.iter().enumerate() {
+      let cache = self.caches.map(|c| &c[index]);
       let scored = walk
-        .scored_at(radius, candidates, division_from, at, false)?
+        .scored_at(radius, candidates, division_from, at, false, cache)?
         .into_iter()
         .map(|scored| match scored {
           Scored::Place(place) => Ok(place),
@@ -1466,6 +1665,30 @@ struct Context<'a> {
   stays: &'a [GraphEdgeKey],
   /// The number of arms besides the subtree from which a node divides each target out of one product.
   division_from: usize,
+  /// Optional round-level cache shared across all walks of one SPR round.
+  cache: Option<&'a SearchCache>,
+}
+
+/// An arm entering a node visit: either owned (for uncached tests or a carried message) or cached.
+enum VisitArm<'a> {
+  Owned(Box<Propagated<'a>>),
+  Cached(Arc<SparseSeqDistribution>, FactorSide<'a>, f64),
+}
+
+impl VisitArm<'_> {
+  fn factor(&self) -> VertexFactor<'_> {
+    match self {
+      Self::Owned(p) => p.factor(),
+      Self::Cached(msg, side, _) => VertexFactor::new(msg, *side),
+    }
+  }
+
+  fn spread(&self) -> f64 {
+    match self {
+      Self::Owned(p) => divisor_spread(&p.message),
+      Self::Cached(_, _, spread) => *spread,
+    }
+  }
 }
 
 /// What one partition gives at a place it reaches: its score, or, for the fit, the rows of its three messages.
@@ -1548,18 +1771,19 @@ impl Walk<'_> {
 
   /// The parsimony cost of every place in the radius, each with the split of its substitutions and the place the walk
   /// crossed to reach its edge. It reads the keys only.
-  fn costs(&self, radius: usize) -> Result<Vec<PlaceCost>, Report> {
+  fn costs(&self, radius: usize, siblings: Option<&SiblingEquivalence>) -> Result<Vec<PlaceCost>, Report> {
     with_context("parsimony", 0, || {
       scope("Parsimony", 1, || {
         let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
         let key = cross_key(&[], up_parsimony_changes(self.states, subtree));
         let mut costs = vec![];
-        self.walk_costs(parent, None, &key, None, radius, &mut costs)?;
+        self.walk_costs(parent, None, &key, None, radius, siblings, &mut costs)?;
         Ok(costs)
       })
     })
   }
 
+  #[expect(clippy::too_many_arguments, reason = "one frame of the parsimony cost walk")]
   fn walk_costs(
     &self,
     node: GraphNodeKey,
@@ -1567,6 +1791,7 @@ impl Walk<'_> {
     key: &[(usize, AsciiChar, AsciiChar)],
     before: Option<usize>,
     radius: usize,
+    siblings: Option<&SiblingEquivalence>,
     costs: &mut Vec<PlaceCost>,
   ) -> Result<(), Report> {
     if radius == 0 {
@@ -1574,6 +1799,9 @@ impl Walk<'_> {
     }
     for target in self.steps(node)? {
       if Some(target) == came_from || target.edge() == self.pruned {
+        continue;
+      }
+      if siblings.is_some_and(|siblings| siblings.skip_target(target.edge(), self.pruned)) {
         continue;
       }
       let crossed = match target {
@@ -1592,7 +1820,7 @@ impl Walk<'_> {
         before,
       });
       let (next, back) = self.across(node, target)?;
-      self.walk_costs(next, Some(back), &next_key, Some(index), radius - 1, costs)?;
+      self.walk_costs(next, Some(back), &next_key, Some(index), radius - 1, siblings, costs)?;
     }
     Ok(())
   }
@@ -1606,6 +1834,7 @@ impl Walk<'_> {
     division_from: usize,
     at: &BTreeMap<GraphEdgeKey, Lengths>,
     collect_rows: bool,
+    cache: Option<&SearchCache>,
   ) -> Result<Vec<Scored>, Report> {
     let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
     let key = cross_key(&[], up_changes(self.states, subtree));
@@ -1616,6 +1845,7 @@ impl Walk<'_> {
       collect_rows,
       stays: &self.stays()?,
       division_from,
+      cache,
     };
     let mut places = vec![];
     self.visit(parent, None, None, &key, &context, radius, &mut places)?;
@@ -1664,38 +1894,152 @@ impl Walk<'_> {
     if !steps.iter().copied().any(is_target) {
       return Ok(());
     }
-    let frame = with_context("walk", 0, || self.frame(node))?;
-    // Every side of the node but the subtree: the side the walk came from, whose message it carries, and the sides
-    // that the fitted tree describes.
-    let mut arms: Vec<(Option<Step>, Propagated<'_>)> = vec![];
-    if let Some(carried) = carried {
-      arms.push((
-        None,
-        with_context("walk", 1, || {
+    let frame = with_context("walk", 0, || self.frame_cached(node, context.cache))?;
+    let targets: Vec<Step> = steps.iter().copied().filter(|&step| is_target(step)).collect();
+    let gap = saturation_gap(self.partition.fold);
+
+    if context.division_from < usize::MAX
+      && steps.len() >= context.division_from
+      && let Some((hub_full, safety_margin)) = self.cached_hub_full(node, &frame, &steps, gap, context.cache)?
+    {
+      let excluded_step = match came_from {
+        Some(from) => from,
+        None => steps
+          .iter()
+          .copied()
+          .find(|step| step.edge() == self.pruned)
+          .ok_or_else(|| make_internal_report!("Pruned edge {} not found at node {node}", self.pruned))?,
+      };
+      let (excluded_msg, excluded_spread) = self.cached_fitted_arm(excluded_step, context.cache);
+      let excluded_side = self.fitted_side(excluded_step);
+      let carried_prop = match carried {
+        Some(carried) => Some(with_context("walk", 1, || {
           Ok::<_, Report>(
             self
               .carried_arm(carried, node, came_from, 1.0)?
               .propagate(self.partition, self.gtr),
           )
-        })?,
+        })?),
+        None => None,
+      };
+      let carried_spread = carried_prop.as_ref().map_or(0.0, |cp| divisor_spread(&cp.message));
+      let target_arms: Vec<(Step, CachedArm)> = targets
+        .iter()
+        .copied()
+        .map(|target| (target, self.cached_fitted_arm(target, context.cache)))
+        .collect();
+      let target_spread = target_arms.iter().map(|(_, (_, s))| *s).fold(0.0, f64::max);
+      if excluded_spread + target_spread + carried_spread <= safety_margin {
+        if target_arms.len() == 1 {
+          let (target, (target_msg, _)) = &target_arms[0];
+          let target = *target;
+          let target_side = self.fitted_side(target);
+          let mut factors = Vec::with_capacity(if carried_prop.is_some() { 4 } else { 3 });
+          factors.push(VertexFactor::new(&hub_full, FactorSide::Vertex).in_log_space());
+          factors.push(VertexFactor::new(&excluded_msg, excluded_side).divided());
+          factors.push(VertexFactor::new(target_msg, target_side).divided());
+          if let Some(cp) = &carried_prop {
+            factors.push(cp.factor());
+          }
+          let outside = walk_phase("division", node.as_usize(), || {
+            with_context("division", factors.len(), || {
+              product(
+                &frame,
+                &factors,
+                None,
+                ProfileSpace::Probability,
+                clip_saturated().then_some(gap),
+              )
+            })
+          })?;
+          self.step_into(node, &frame, target, outside, key, context, radius, places)?;
+        } else {
+          let saturated_below = (target_spread.is_finite() && clip_saturated()).then_some(gap - target_spread);
+          let mut full_factors = Vec::with_capacity(if carried_prop.is_some() { 3 } else { 2 });
+          full_factors.push(VertexFactor::new(&hub_full, FactorSide::Vertex).in_log_space());
+          full_factors.push(VertexFactor::new(&excluded_msg, excluded_side).divided());
+          if let Some(cp) = &carried_prop {
+            full_factors.push(cp.factor());
+          }
+          let mut full = walk_phase("full product", node.as_usize(), || {
+            with_context("full_product", full_factors.len(), || {
+              product(&frame, &full_factors, None, ProfileSpace::LogProbability, saturated_below)
+            })
+          })?;
+          if intern_full_products() {
+            #[cfg(test)]
+            let before = full.shared.ranged.len();
+            with_context("full_product", 0, || {
+              scope("FoldSaturated", full.variable.len(), || {
+                let dropped = fold_saturated_at(
+                  &mut full,
+                  gap - target_spread,
+                  &frame.obs.ranges.non_char,
+                  &ReferenceSeq(self.states.node(node)),
+                  &self.partition.alphabet,
+                );
+                #[cfg(test)]
+                EXPLICIT_AWAY.with(|count| count.set(count.get() + dropped));
+                let _ = dropped;
+              });
+            });
+            #[cfg(test)]
+            SATURATED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.len()));
+          }
+          for (target, (target_msg, _)) in target_arms {
+            let factors = [
+              VertexFactor::new(&full, FactorSide::Vertex).in_log_space(),
+              VertexFactor::new(&target_msg, self.fitted_side(target)).divided(),
+            ];
+            let outside = walk_phase("division", node.as_usize(), || {
+              with_context("division", 2, || {
+                product(&frame, &factors, None, ProfileSpace::Probability, None)
+              })
+            })?;
+            self.step_into(node, &frame, target, outside, key, context, radius, places)?;
+          }
+        }
+        return Ok(());
+      }
+    }
+
+    // Every side of the node but the subtree: the side the walk came from, whose message it carries, and the sides
+    // that the fitted tree describes.
+    let mut arms: Vec<(Option<Step>, VisitArm<'_>)> = vec![];
+    if let Some(carried) = carried {
+      arms.push((
+        None,
+        VisitArm::Owned(Box::new(with_context("walk", 1, || {
+          Ok::<_, Report>(
+            self
+              .carried_arm(carried, node, came_from, 1.0)?
+              .propagate(self.partition, self.gtr),
+          )
+        })?)),
       ));
     }
     for &step in &steps {
       if Some(step) != came_from && step.edge() != self.pruned {
-        arms.push((
-          Some(step),
-          with_context("walk", 1, || self.fitted_arm(step, 1.0).propagate(self.partition, self.gtr)),
-        ));
+        if context.cache.is_some() {
+          let (msg, spread) = self.cached_fitted_arm(step, context.cache);
+          arms.push((Some(step), VisitArm::Cached(msg, self.fitted_side(step), spread)));
+        } else {
+          arms.push((
+            Some(step),
+            VisitArm::Owned(Box::new(with_context("walk", 1, || {
+              self.fitted_arm(step, 1.0).propagate(self.partition, self.gtr)
+            }))),
+          ));
+        }
       }
     }
-    let n_targets = steps.iter().copied().filter(|&step| is_target(step)).count();
-    let gap = saturation_gap(self.partition.fold);
+    let n_targets = targets.len();
     let full = if n_targets > 1 && arms.len() >= context.division_from {
       let factors = arms.iter().map(|(_, arm)| arm.factor()).collect::<Vec<_>>();
       let spread = arms
         .iter()
         .filter(|(step, _)| step.is_some_and(is_target))
-        .map(|(_, arm)| divisor_spread(&arm.message))
+        .map(|(_, arm)| arm.spread())
         .fold(0.0, f64::max);
       let saturated_below = (spread.is_finite() && clip_saturated()).then_some(gap - spread);
       // In log space, no state underflows, so that dividing out any one side is exact.
@@ -1762,50 +2106,65 @@ impl Walk<'_> {
           })
         })?
       };
-      let (next, back) = self.across(node, target)?;
-      // Every message built before the step is keyed through the states of the node the walk reaches.
-      let crossed = self.crossed(node, target);
-      let next_key = cross_key(key, crossed.iter().copied());
-      if context.candidates.scored(target.edge()) && !context.stays.contains(&target.edge()) {
-        let lengths = *context
-          .at
-          .get(&target.edge())
-          .ok_or_else(|| make_internal_report!("A scored place has no lengths"))?;
-        let near_is_above = matches!(target, Step::Down(..));
-        let (near, far) = if near_is_above {
-          (lengths.above, lengths.below)
-        } else {
-          (lengths.below, lengths.above)
-        };
-        places.push(if context.collect_rows {
-          Scored::Rows {
-            target: target.edge(),
-            rows: with_context("rows", 3, || {
-              self.attachment_rows(&frame, &outside, target, key, context)
-            })?,
-            near_is_above,
-          }
-        } else {
-          Scored::Place(Placement {
-            target: target.edge(),
-            lengths,
-            log_lh: walk_phase("attachment", node.as_usize(), || {
-              with_context("attachment", 3, || {
-                self.attachment_log_lh(&frame, &outside, target, key, context, (near, far, lengths.pendant))
-              })
-            })?,
-            cost: 0,
-          })
-        });
-      }
-      let carried = Carried {
-        message: outside,
-        at: node,
-        key: cross_key(&[], crossed),
-      };
-      self.visit(next, Some(back), Some(&carried), &next_key, context, radius - 1, places)?;
+      self.step_into(node, &frame, target, outside, key, context, radius, places)?;
     }
     Ok(())
+  }
+
+  #[expect(clippy::too_many_arguments, reason = "one step transition of the walk")]
+  fn step_into(
+    &self,
+    node: GraphNodeKey,
+    frame: &Frame<'_>,
+    target: Step,
+    outside: SparseSeqDistribution,
+    key: &[(usize, AsciiChar, AsciiChar)],
+    context: &Context<'_>,
+    radius: usize,
+    places: &mut Vec<Scored>,
+  ) -> Result<(), Report> {
+    let (next, back) = self.across(node, target)?;
+    // Every message built before the step is keyed through the states of the node the walk reaches.
+    let crossed = self.crossed(node, target);
+    let next_key = cross_key(key, crossed.iter().copied());
+    if context.candidates.scored(target.edge()) && !context.stays.contains(&target.edge()) {
+      let lengths = *context
+        .at
+        .get(&target.edge())
+        .ok_or_else(|| make_internal_report!("A scored place has no lengths"))?;
+      let near_is_above = matches!(target, Step::Down(..));
+      let (near, far) = if near_is_above {
+        (lengths.above, lengths.below)
+      } else {
+        (lengths.below, lengths.above)
+      };
+      places.push(if context.collect_rows {
+        Scored::Rows {
+          target: target.edge(),
+          rows: with_context("rows", 3, || {
+            self.attachment_rows(frame, &outside, target, key, context)
+          })?,
+          near_is_above,
+        }
+      } else {
+        Scored::Place(Placement {
+          target: target.edge(),
+          lengths,
+          log_lh: walk_phase("attachment", node.as_usize(), || {
+            with_context("attachment", 3, || {
+              self.attachment_log_lh(frame, &outside, target, key, context, (near, far, lengths.pendant))
+            })
+          })?,
+          cost: 0,
+        })
+      });
+    }
+    let carried = Carried {
+      message: outside,
+      at: node,
+      key: cross_key(&[], crossed),
+    };
+    self.visit(next, Some(back), Some(&carried), &next_key, context, radius - 1, places)
   }
 
   /// The log-likelihood of the tree with the subtree attached on the edge of the target, at the lengths from the node,
@@ -1830,14 +2189,22 @@ impl Walk<'_> {
       length: near,
     }
     .propagate(self.partition, self.gtr);
-    let mut beyond = self.fitted_arm(target, 1.0);
-    beyond.length = far;
-    let beyond = beyond.propagate(self.partition, self.gtr);
+    let beyond_cached = (context.cache.is_some() && far.to_bits() == self.lengths[&target.edge()].to_bits())
+      .then(|| self.cached_fitted_arm(target, context.cache).0);
+    let beyond_owned;
+    let beyond_factor = if let Some(cached) = &beyond_cached {
+      VertexFactor::new(cached, self.fitted_side(target))
+    } else {
+      let mut beyond = self.fitted_arm(target, 1.0);
+      beyond.length = far;
+      beyond_owned = beyond.propagate(self.partition, self.gtr);
+      beyond_owned.factor()
+    };
     let pruned_back = &self.backward[&self.pruned];
     let subtree = propagate_message(self.partition, self.gtr, &pruned_back.msg_to_parent, pendant);
     let factors = [
       outside.factor(),
-      beyond.factor(),
+      beyond_factor,
       VertexFactor::new(
         &subtree,
         FactorSide::Remote {
@@ -2103,8 +2470,146 @@ impl Walk<'_> {
     }
   }
 
+  #[cfg(test)]
   fn frame(&self, key: GraphNodeKey) -> Result<Frame<'_>, Report> {
     Frame::new(self.partition, self.states, self.gtr, key)
+  }
+
+  fn frame_cached(&self, key: GraphNodeKey, cache: Option<&SearchCache>) -> Result<Frame<'_>, Report> {
+    if let Some(cache) = cache {
+      if let Some(obs) = cache.frame_obs.borrow().get(key).cloned() {
+        return Ok(Frame {
+          partition: self.partition,
+          states: self.states,
+          gtr: self.gtr,
+          key,
+          obs,
+        });
+      }
+      let obs = Arc::new(collecting_obs(self.partition, self.states, key)?);
+      cache.frame_obs.borrow_mut().insert(key, Arc::clone(&obs));
+      return Ok(Frame {
+        partition: self.partition,
+        states: self.states,
+        gtr: self.gtr,
+        key,
+        obs,
+      });
+    }
+    Frame::new(self.partition, self.states, self.gtr, key)
+  }
+
+  fn fitted_side(&self, step: Step) -> FactorSide<'_> {
+    match step {
+      Step::Up(edge) => FactorSide::Parent { edge },
+      Step::Down(child, edge) => FactorSide::Child {
+        child,
+        edge,
+        no_data: &self.backward[&edge].child_no_data,
+      },
+    }
+  }
+
+  fn cached_fitted_arm(&self, step: Step, cache: Option<&SearchCache>) -> CachedArm {
+    if let Some(cache) = cache {
+      let (map, edge) = match step {
+        Step::Up(edge) => (&cache.prop_forward, edge),
+        Step::Down(_, edge) => (&cache.prop_backward, edge),
+      };
+      if let Some(cached) = map.borrow().get(edge).cloned() {
+        return cached;
+      }
+      let msg = with_context("walk", 1, || {
+        self.fitted_arm(step, 1.0).propagate(self.partition, self.gtr).message
+      });
+      let spread = divisor_spread(&msg);
+      let entry = (Arc::new(msg), spread);
+      map.borrow_mut().insert(edge, (Arc::clone(&entry.0), entry.1));
+      return entry;
+    }
+    let msg = with_context("walk", 1, || {
+      self.fitted_arm(step, 1.0).propagate(self.partition, self.gtr).message
+    });
+    let spread = divisor_spread(&msg);
+    (Arc::new(msg), spread)
+  }
+
+  fn cached_hub_full(
+    &self,
+    node: GraphNodeKey,
+    frame: &Frame<'_>,
+    steps: &[Step],
+    gap: f64,
+    cache: Option<&SearchCache>,
+  ) -> Result<Option<(Arc<SparseSeqDistribution>, f64)>, Report> {
+    let Some(cache) = cache else {
+      return Ok(None);
+    };
+    if let Some(cached) = cache.hub_full.borrow().get(node) {
+      return Ok(cached.as_ref().map(|hub| (Arc::clone(&hub.full), hub.safety_margin)));
+    }
+    let arms: Vec<(Step, CachedArm)> = steps
+      .iter()
+      .copied()
+      .map(|step| (step, self.cached_fitted_arm(step, Some(cache))))
+      .collect();
+    let all_divisible = arms
+      .iter()
+      .all(|(_, (msg, spread))| spread.is_finite() && msg.log_lh.value().is_finite());
+    if !all_divisible {
+      cache.hub_full.borrow_mut().insert(node, None);
+      return Ok(None);
+    }
+    // Two largest spreads among all fitted arms of `node`, plus one extra max spread to cover
+    // a propagated carried arm on visits entering `node` from an adjacent edge.
+    let (mut max1, mut max2) = (0.0_f64, 0.0_f64);
+    for &(_, (_, spread)) in &arms {
+      if spread > max1 {
+        max2 = max1;
+        max1 = spread;
+      } else if spread > max2 {
+        max2 = spread;
+      }
+    }
+    let (safety_margin, saturated_below) = if clip_saturated() {
+      let margin = 2.0 * max1 + max2;
+      (margin, Some(gap - margin))
+    } else {
+      (f64::INFINITY, None)
+    };
+    let factors = arms
+      .iter()
+      .map(|(step, (msg, _))| VertexFactor::new(msg, self.fitted_side(*step)))
+      .collect::<Vec<_>>();
+    let mut full_all = walk_phase("full product", node.as_usize(), || {
+      with_context("full_product", factors.len(), || {
+        product(frame, &factors, None, ProfileSpace::LogProbability, saturated_below)
+      })
+    })?;
+    if intern_full_products()
+      && let Some(threshold) = saturated_below
+    {
+      with_context("full_product", 0, || {
+        scope("FoldSaturated", full_all.variable.len(), || {
+          let _ = fold_saturated_at(
+            &mut full_all,
+            threshold,
+            &frame.obs.ranges.non_char,
+            &ReferenceSeq(self.states.node(node)),
+            &self.partition.alphabet,
+          );
+        });
+      });
+    }
+    let arc = Arc::new(full_all);
+    cache.hub_full.borrow_mut().insert(
+      node,
+      Some(CachedHub {
+        full: Arc::clone(&arc),
+        safety_margin,
+      }),
+    );
+    Ok(Some((arc, safety_margin)))
   }
 
   fn steps(&self, node: GraphNodeKey) -> Result<Vec<Step>, Report> {

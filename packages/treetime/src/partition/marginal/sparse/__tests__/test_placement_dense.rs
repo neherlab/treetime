@@ -8,8 +8,8 @@ mod tests {
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::placement::{
-    Lengths, PartitionMessages, Placement, Placements, Walk, rescoring_fitted, take_explicit_away, take_interned_away,
-    take_saturated_away, without_clipping, without_interning,
+    FitSettings, Lengths, PartitionMessages, Placement, Placements, Walk, rescoring_fitted, take_explicit_away,
+    take_interned_away, take_saturated_away, without_clipping, without_interning,
   };
   use crate::partition::marginal::sparse::regraft::{Move, MoveBatch};
   use crate::partition::marginal::sparse::rounds::{Candidate, Refined, RoundSettings, select};
@@ -1134,6 +1134,160 @@ mod tests {
         .collect_vec()
     };
     assert_eq!(moves(&found), moves(&refined.candidates(&settings)?));
+    Ok(())
+  }
+
+  #[test]
+  fn test_search_cache_and_sibling_equiv_match_uncached_selection() -> Result<(), Report> {
+    // Tree with a 5-way polytomy containing three identical zero-length leaves (L1, L2, L3)
+    // alongside two clades, plus a misplaced tip M that belongs in the distant clade.
+    let newick = "((L1:0.0,L2:0.0,L3:0.0,(A:0.05,M:0.05):0.1):0.1,((B:0.05,C:0.05):0.1,D:0.05):0.1);";
+    let fasta = "\
+>L1\nAAAAAAAAAAAAAAAAAAAA\n\
+>L2\nAAAAAAAAAAAAAAAAAAAA\n\
+>L3\nAAAAAAAAAAAAAAAAAAAA\n\
+>A\nAAACCCCAAAAAAAAAAAAA\n\
+>M\nAAAAAAAAGGGGTTTTTTTT\n\
+>B\nAAAAAAAAGGGGAAAAAAAA\n\
+>C\nAAAAAAAAGGGGCCAAAAAA\n\
+>D\nAAAAAAAAGGGGGGAAAAAA\n";
+    let NwkParse {
+      graph,
+      branch_lengths,
+      names,
+      ..
+    } = nwk_read(newick.as_bytes())?;
+    let lengths: EdgeMap<f64> = branch_lengths
+      .iter()
+      .map(|(key, length)| (key, length.unwrap_or(0.0)))
+      .collect();
+    let records = nuc_records(fasta)?;
+    let gtr = jc69(JC69Params::default())?;
+    let (_, recon) = run_sparse_marginal_with_fold(
+      &graph,
+      &branch_lengths,
+      &names,
+      &records,
+      gtr,
+      FoldTolerance::default(),
+    )?;
+    let refined = Refined::new(graph, lengths, vec![recon], &NoopCancel)?;
+    let settings = RoundSettings::search(10, 0, 1e-4);
+
+    let cached = refined.candidates(&settings)?;
+    let cached_selected = select(&refined.graph, &cached, settings.margin)?;
+
+    // Reference: uncached, non-deduplicated per-edge Placements::new.
+    let mut uncached = vec![];
+    refined.with_messages(|parts| {
+      for edge in refined.graph.get_edges() {
+        let pruned = edge.key();
+        if !MoveBatch::prunable(&refined.graph, pruned)? {
+          continue;
+        }
+        let placements = Placements::new(&refined.graph, &refined.lengths, pruned, parts)?;
+        let fit = FitSettings {
+          fit_above: refined.log_lh + settings.min_gain - settings.fit_margin,
+          ..settings.fit
+        };
+        for place in placements.fitted_with(settings.radius, settings.slack, settings.shortlist, &fit)? {
+          let gain = place.log_lh.value() - refined.log_lh;
+          if gain > settings.min_gain {
+            uncached.push(Candidate {
+              mv: Move {
+                pruned,
+                target: place.target,
+                lengths: place.lengths,
+              },
+              gain,
+            });
+          }
+        }
+      }
+      Ok(())
+    })?;
+    uncached.sort_by(|a, b| {
+      b.gain
+        .total_cmp(&a.gain)
+        .then_with(|| (a.mv.pruned, a.mv.target).cmp(&(b.mv.pruned, b.mv.target)))
+    });
+    let uncached_selected = select(&refined.graph, &uncached, settings.margin)?;
+
+    assert!(!cached_selected.chosen.is_empty(), "expected at least one improving move");
+    assert_eq!(cached_selected.chosen.len(), uncached_selected.chosen.len());
+    for (a, b) in izip!(&cached_selected.chosen, &uncached_selected.chosen) {
+      assert_eq!((a.mv.pruned, a.mv.target), (b.mv.pruned, b.mv.target));
+      assert!(
+        (a.gain - b.gain).abs() < 1e-9,
+        "cached gain {} vs uncached gain {}",
+        a.gain,
+        b.gain
+      );
+    }
+    Ok(())
+  }
+
+  #[test]
+  fn test_local_first_fallback_finds_distant_move() -> Result<(), Report> {
+    // Two well-separated clades (> 2 hops between tip X and misplaced tip M).
+    // The left clade (X, Y, Z, W) is strongly supported by nested synapomorphies so no local move
+    // near X gains likelihood; seeding `touched` at X must fall back to the rest of the tree to move M.
+    let newick =
+      "((((X:0.05,Y:0.05):0.2,Z:0.05):0.2,W:0.05):0.1,(((A:0.05,M:0.05):0.1,B:0.05):0.1,(C:0.05,D:0.05):0.1):0.1);";
+    let fasta = "\
+>X\nCCCCGGGGAAAAAAAAAATTA\n\
+>Y\nCCCCGGGGAAAAAAAAAATTC\n\
+>Z\nCCCCAAAAAAAAAAAAAATTG\n\
+>W\nAAAAAAAAAAAAAAAAAATAA\n\
+>A\nAAAAAAAACCCCAAAAAAAAA\n\
+>B\nAAAAAAAACCAAAAAAAAAAA\n\
+>C\nAAAAAAAAAAAAGGGGAAAAA\n\
+>D\nAAAAAAAAAAAAGGGGTTAAA\n\
+>M\nAAAAAAAAAAAAGGGGTTCCA\n";
+    let NwkParse {
+      graph,
+      branch_lengths,
+      names,
+      ..
+    } = nwk_read(newick.as_bytes())?;
+    let lengths: EdgeMap<f64> = branch_lengths
+      .iter()
+      .map(|(key, length)| (key, length.unwrap_or(0.0)))
+      .collect();
+    let records = nuc_records(fasta)?;
+    let gtr = jc69(JC69Params::default())?;
+    let (_, recon) = run_sparse_marginal_with_fold(
+      &graph,
+      &branch_lengths,
+      &names,
+      &records,
+      gtr,
+      FoldTolerance::default(),
+    )?;
+    let mut refined = Refined::new(graph, lengths, vec![recon], &NoopCancel)?;
+    let settings = RoundSettings::search(3, 0, 1.0);
+
+    let x_key = refined
+      .graph
+      .get_nodes()
+      .map(|node| node.key())
+      .find(|&key| &names[key] == "X")
+      .ok_or_else(|| eyre::eyre!("node X not found"))?;
+    let touched = BTreeSet::from([x_key]);
+    let before = refined.log_lh;
+    let (round, next_touched) = refined.round_near(&settings, Some(&touched), &NoopCancel)?;
+
+    assert_eq!(
+      round.searched_edges, round.total_edges,
+      "fallback should search every remaining edge exactly once; accepted={:?}, chosen={:?}",
+      round.accepted, round.selection.chosen
+    );
+    assert!(
+      round.accepted.is_some_and(|n| n > 0),
+      "fallback should find and accept the distant improving move"
+    );
+    assert!(refined.log_lh > before + 1.0, "expected likelihood gain");
+    assert!(!next_touched.is_empty(), "accepted round should report touched nodes");
     Ok(())
   }
 
