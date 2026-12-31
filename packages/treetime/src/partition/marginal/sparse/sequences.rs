@@ -22,16 +22,19 @@ pub(crate) fn fitch_sequence(
   Ok(Arc::new(sequence))
 }
 
-/// Like [`fitch_sequence`], but walks parent pointers directly on `graph` in O(depth)
-/// instead of building a full `GraphSchedule`.
+/// Like [`fitch_sequence`], but walks parent pointers directly on `graph` in O(depth) instead of
+/// building a full O(N) `GraphSchedule`, then replays ancestral edits onto a cloned root sequence
+/// in O(L) and returns the owned `Seq`.
 pub(crate) fn fitch_sequence_in_graph(
   partition: &PartitionMarginalSparse,
   graph: &Graph,
   key: GraphNodeKey,
-) -> Result<Arc<Seq>, Report> {
+) -> Result<Seq, Report> {
   let inheritance = partition.inheritance();
   let mut edits = Vec::new();
   let mut current = key;
+  let max_steps = graph.num_nodes();
+  let mut steps = 0_usize;
   loop {
     let node = graph
       .get_node(current)
@@ -48,6 +51,10 @@ pub(crate) fn fitch_sequence_in_graph(
       },
       (None, Some(_)) => return make_internal_error!("Node {current} has a second carrying parent but no first"),
     };
+    steps += 1;
+    if steps > max_steps {
+      return make_internal_error!("Cycle detected while walking ancestors of node {key}");
+    }
     if !partition.obs_nodes().contains_key(current) {
       return Err(make_internal_report!("Node {current} has no sequence observation"));
     }
@@ -73,7 +80,7 @@ pub(crate) fn fitch_sequence_in_graph(
   if is_leaf {
     sequence = mark_unknown(sequence, &partition.obs_nodes()[&key], &partition.alphabet);
   }
-  Ok(Arc::new(sequence))
+  Ok(sequence)
 }
 
 pub(crate) fn fitch_states_through_deletions(

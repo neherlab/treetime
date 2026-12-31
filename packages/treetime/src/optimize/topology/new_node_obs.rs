@@ -45,12 +45,7 @@ fn new_node_obs(
   let mut obs = SparseNodeObs::empty(alphabet);
   obs.ranges = ObservationRanges::new(unknown, vec![]);
   let parent_sequence = fitch_sequence_in_graph(partition, graph, graph.get_source_node_key(edge_key)?)?;
-  let sequence = parsimony_seq(
-    (*parent_sequence).clone(),
-    &partition.obs_edges()[&edge_key],
-    &obs,
-    alphabet,
-  );
+  let sequence = parsimony_seq(parent_sequence, &partition.obs_edges()[&edge_key], &obs, alphabet);
   obs.ranges.set_gaps(find_letter_ranges(&sequence, alphabet.gap()));
   obs.composition = Composition::with_seq(&sequence, alphabet);
   Ok(obs)

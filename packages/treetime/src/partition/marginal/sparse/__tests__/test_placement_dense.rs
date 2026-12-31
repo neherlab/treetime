@@ -8,11 +8,11 @@ mod tests {
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::placement::{
-    FitSettings, Lengths, PartitionMessages, Placement, Placements, Walk, rescoring_fitted, take_explicit_away,
-    take_interned_away, take_saturated_away, without_clipping, without_interning,
+    FitSettings, Lengths, PartitionMessages, Placement, Placements, SearchCache, SiblingEquivalence, Walk,
+    rescoring_fitted, take_explicit_away, take_interned_away, take_saturated_away, without_clipping, without_interning,
   };
   use crate::partition::marginal::sparse::regraft::{Move, MoveBatch};
-  use crate::partition::marginal::sparse::rounds::{Candidate, Refined, RoundSettings, select};
+  use crate::partition::marginal::sparse::rounds::{Candidate, Refined, RoundSettings, candidates, select};
   use crate::partition::marginal::sparse::sequences::fitch_sequence;
   use crate::partition::marginal::sparse::vertex::take_saturated_sites;
   use crate::partition::resolve::{PartitionLayout, PartitionOrigin};
@@ -1174,6 +1174,29 @@ mod tests {
     let refined = Refined::new(graph, lengths, vec![recon], &NoopCancel)?;
     let settings = RoundSettings::search(10, 0, 1e-4);
 
+    // Directly verify that SiblingEquivalence deduplicates L2 and L3 while keeping L2 as backup when L1 is pruned.
+    let edge_of = |tip: &str| -> Result<GraphEdgeKey, Report> {
+      refined
+        .graph
+        .get_edges()
+        .map(|edge| edge.key())
+        .find(|&key| refined.graph.edge_endpoints(key).is_ok_and(|(_, child)| &names[child] == tip))
+        .ok_or_else(|| eyre::eyre!("edge for {tip} not found"))
+    };
+    let (e_l1, e_l2, e_l3, e_a) = (edge_of("L1")?, edge_of("L2")?, edge_of("L3")?, edge_of("A")?);
+    refined.with_messages(|parts| {
+      let equiv = SiblingEquivalence::new(&refined.graph, &refined.lengths, parts);
+      assert!(!equiv.skip_pruned(e_l1)?);
+      assert!(equiv.skip_pruned(e_l2)?);
+      assert!(equiv.skip_pruned(e_l3)?);
+      assert!(!equiv.skip_target(e_l1, e_a)?);
+      assert!(equiv.skip_target(e_l2, e_a)?);
+      assert!(equiv.skip_target(e_l3, e_a)?);
+      assert!(!equiv.skip_target(e_l2, e_l1)?, "L2 must stay as backup target when L1 is pruned");
+      assert!(equiv.skip_target(e_l3, e_l1)?);
+      Ok(())
+    })?;
+
     let cached = refined.candidates(&settings)?;
     let cached_selected = select(&refined.graph, &cached, settings.margin)?;
 
@@ -1288,6 +1311,193 @@ mod tests {
     );
     assert!(refined.log_lh > before + 1.0, "expected likelihood gain");
     assert!(!next_touched.is_empty(), "accepted round should report touched nodes");
+    Ok(())
+  }
+
+  #[test]
+  fn test_sibling_classification_rejects_partial_inheritance_without_panicking() -> Result<(), Report> {
+    use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+    use treetime_graph::scope::{EdgeScopes, Inheritance, SiteScope};
+
+    let newick = "(L1:0.05,L2:0.05,C:0.05);";
+    let fasta = ">L1\nACGTACGT\n>L2\nACGTACGT\n>C\nACGTACGT\n";
+    let NwkParse {
+      graph,
+      branch_lengths,
+      names,
+      ..
+    } = nwk_read(newick.as_bytes())?;
+    let lengths: EdgeMap<f64> = branch_lengths
+      .iter()
+      .map(|(key, length)| (key, length.unwrap_or(0.0)))
+      .collect();
+    let records = nuc_records(fasta)?;
+    let gtr = jc69(JC69Params::default())?;
+    let (_, mut recon) = run_sparse_marginal_with_fold(
+      &graph,
+      &branch_lengths,
+      &names,
+      &records,
+      gtr,
+      FoldTolerance::default(),
+    )?;
+
+    // Build a partial inheritance that omits one of the two sibling leaf edges (and its backward entry).
+    let mut scopes = EdgeScopes::new(1);
+    let mut omitted = None;
+    for edge in graph.get_edges() {
+      let key = edge.key();
+      let (_, child) = graph.edge_endpoints(key)?;
+      if &names[child] == "L2" {
+        omitted = Some(key);
+        scopes.set(key, 0, SiteScope::Empty)?;
+      } else {
+        scopes.set(key, 0, SiteScope::Full)?;
+      }
+    }
+    let omitted = omitted.ok_or_else(|| eyre::eyre!("edge for L2 not found"))?;
+    recon.edges.backward.remove(omitted);
+    let mut obs_edges = recon.partition.obs_edges().clone();
+    obs_edges.remove(omitted);
+    let partial_partition = PartitionMarginalSparse::new(
+      recon.partition.alphabet.clone(),
+      recon.partition.length,
+      recon.partition.root_sequence().clone(),
+      recon.partition.obs_nodes().clone(),
+      obs_edges,
+      Inheritance::segment(std::sync::Arc::new(scopes), 0)?,
+    );
+
+    let schedule = GraphSchedule::new(&graph)?;
+    let states = PathStates::new(&partial_partition, &schedule)?;
+    let parts = [PartitionMessages {
+      partition: &partial_partition,
+      states: &states,
+      gtr: &recon.gtr,
+      backward: &recon.edges.backward,
+      forward: &recon.edges.forward,
+    }];
+    let settings = RoundSettings::search(10, 0, 1e-4);
+    let err = candidates(&graph, &lengths, &parts, 0.0, &settings, &NoopCancel, &mut |_| {})
+      .expect_err("partial-inheritance partition must return an error before sibling classification");
+    assert!(
+      err.to_string().contains("part of the graph"),
+      "unexpected error message: {err}"
+    );
+    Ok(())
+  }
+
+  #[test]
+  fn test_cached_hub_scores_match_dense_oracle_and_exercise_fallback() -> Result<(), Report> {
+    // Compare per-placement scores with SearchCache enabled (and sibling filtering off) against uncached
+    // direct placement scores across mixed-rate, indel-bearing, short-branch, and wide-polytomy trees,
+    // verifying both hub reuse and spread-margin fallback paths.
+    let gtrs = mixed_gtrs()?;
+    let mut total_hub_hits = 0_usize;
+    let mut total_fallbacks = 0_usize;
+    for seed in 0..16_u64 {
+      let case = Case::random(seed)?;
+      let run = Partitioned::new(&case, &cuts(seed), &gtrs)?;
+      let states = run.states()?;
+      let parts = run.messages(&states);
+      let caches: Vec<SearchCache> = parts.iter().map(|_| SearchCache::new()).collect();
+      for edge in run.graph.get_edges() {
+        let pruned = edge.key();
+        if !MoveBatch::prunable(&run.graph, pruned)? {
+          continue;
+        }
+        let uncached = Placements::new(&run.graph, &run.lengths, pruned, &parts)?.scores(usize::MAX)?;
+        let cached =
+          Placements::with_cache(&run.graph, &run.lengths, pruned, &parts, Some(&caches), None)?.scores(usize::MAX)?;
+        assert_eq!(cached.len(), uncached.len(), "seed {seed} pruned {pruned}");
+        for (a, b) in izip!(&cached, &uncached) {
+          assert_eq!(a.target, b.target, "seed {seed} pruned {pruned}");
+          assert!(
+            (a.log_lh.value() - b.log_lh.value()).abs() < 1e-8,
+            "seed {seed} pruned {pruned} target {}: cached {} vs uncached {}",
+            a.target,
+            a.log_lh.value(),
+            b.log_lh.value()
+          );
+        }
+      }
+      for cache in &caches {
+        let (hits, fallbacks) = cache.hub_stats();
+        total_hub_hits += hits;
+        total_fallbacks += fallbacks;
+      }
+    }
+    assert!(total_hub_hits > 0, "expected hub cache reuse on polytomy trees");
+
+    // Exercise both hub reuse (normal margin) and spread-margin fallback (capped margin) on a
+    // wide polytomy, verifying exact agreement with uncached scores on both paths.
+    let newick = "((A:0.01,B:0.01):0.01,C:0.2,D:0.2,E:0.2,F:0.2);";
+    let fasta = "\
+>A\nACGTACGTACGTACGTACGT\n\
+>B\nACGGACGTACGTACGTACGT\n\
+>C\nTGCATGCATGCATGCATGCA\n\
+>D\nACGTACGTACGTACGTACGT\n\
+>E\nACGTACGTACGTACGTACGG\n\
+>F\nTGCATGCATGCATGCATGCT\n";
+    let NwkParse {
+      graph,
+      branch_lengths,
+      names,
+      ..
+    } = nwk_read(newick.as_bytes())?;
+    let lengths: EdgeMap<f64> = branch_lengths
+      .iter()
+      .map(|(key, length)| (key, length.unwrap_or(0.0)))
+      .collect();
+    let records = nuc_records(fasta)?;
+    let gtr = make_nonuniform_gtr()?;
+    let (_, recon) = run_sparse_marginal_with_fold(
+      &graph,
+      &branch_lengths,
+      &names,
+      &records,
+      gtr,
+      FoldTolerance::default(),
+    )?;
+    let schedule = GraphSchedule::new(&graph)?;
+    let states = PathStates::new(&recon.partition, &schedule)?;
+    let parts = [PartitionMessages {
+      partition: &recon.partition,
+      states: &states,
+      gtr: &recon.gtr,
+      backward: &recon.edges.backward,
+      forward: &recon.edges.forward,
+    }];
+    let normal_caches = [SearchCache::new()];
+    let capped_caches = [SearchCache::with_safety_margin_cap(0.0)];
+    for edge in graph.get_edges() {
+      let pruned = edge.key();
+      if !MoveBatch::prunable(&graph, pruned)? {
+        continue;
+      }
+      let uncached = Placements::new(&graph, &lengths, pruned, &parts)?.scores(usize::MAX)?;
+      for caches in [&normal_caches, &capped_caches] {
+        let cached = Placements::with_cache(&graph, &lengths, pruned, &parts, Some(caches), None)?.scores(usize::MAX)?;
+        assert_eq!(cached.len(), uncached.len());
+        for (a, b) in izip!(&cached, &uncached) {
+          assert_eq!(a.target, b.target);
+          assert!(
+            (a.log_lh.value() - b.log_lh.value()).abs() < 1e-8,
+            "target {}: cached {} vs uncached {}",
+            a.target,
+            a.log_lh.value(),
+            b.log_lh.value()
+          );
+        }
+      }
+    }
+    let (normal_hits, _) = normal_caches[0].hub_stats();
+    let (_, capped_fallbacks) = capped_caches[0].hub_stats();
+    assert!(normal_hits > 0, "expected hub cache hits at wide polytomy");
+    assert!(
+      total_fallbacks + capped_fallbacks > 0,
+      "expected spread-margin fallback path to be exercised (hits={normal_hits}, fallbacks={capped_fallbacks})"
+    );
     Ok(())
   }
 

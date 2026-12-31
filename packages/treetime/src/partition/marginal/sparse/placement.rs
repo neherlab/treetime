@@ -106,12 +106,16 @@ struct CachedHub {
   safety_margin: f64,
 }
 
+/// Cached per-node incident steps in deterministic order (parent first if any, then children).
+type CachedSteps = Arc<[Step]>;
+
 /// Per-partition round-level cache shared across all walks of one SPR round.
 ///
 /// Every entry depends only on the static tree, branch lengths, and pass messages of the round,
 /// and is populated lazily so local rounds only touch the nodes and edges they visit.
 #[derive(Default)]
 pub(crate) struct SearchCache {
+  node_steps: RefCell<NodeMap<CachedSteps>>,
   frame_obs: RefCell<NodeMap<Arc<SparseNodeObs>>>,
   prop_backward: RefCell<EdgeMap<CachedArm>>,
   prop_forward: RefCell<EdgeMap<CachedArm>>,
@@ -119,27 +123,83 @@ pub(crate) struct SearchCache {
   /// `Some(None)` marks a node where at least one arm has non-finite spread or log-likelihood so
   /// walks fall back to the direct product path.
   hub_full: RefCell<NodeMap<Option<CachedHub>>>,
+  #[cfg(test)]
+  hub_hits: std::cell::Cell<usize>,
+  #[cfg(test)]
+  hub_margin_fallbacks: std::cell::Cell<usize>,
+  #[cfg(test)]
+  safety_margin_cap: Option<f64>,
 }
 
 impl SearchCache {
   pub(crate) fn new() -> Self {
     Self::default()
   }
+
+  #[cfg(test)]
+  pub(crate) fn with_safety_margin_cap(cap: f64) -> Self {
+    Self {
+      safety_margin_cap: Some(cap),
+      ..Self::default()
+    }
+  }
+
+  #[cfg(test)]
+  pub(crate) fn hub_stats(&self) -> (usize, usize) {
+    (self.hub_hits.get(), self.hub_margin_fallbacks.get())
+  }
 }
 
-/// Deduplication of observationally identical leaf siblings hanging from the same parent.
-///
-/// Leaf children of the same parent with identical branch length, state changes, missingness,
-/// gaps, and leaf messages produce identical placements both as pruned subtrees and as walk
-/// targets. Because every move pruning or targeting a leaf places its parent in `Footprint::core`
-/// and `Footprint::endpoints`, at most one member of an equivalence class can be selected in a
-/// round, so keeping the smallest-key representative (and the second representative when the first
-/// is pruned) preserves exact move selection while collapsing `O(d²)` identical-leaf pairs to `O(1)`.
-#[derive(Default)]
-pub(crate) struct SiblingEquivalence {
+/// Validates that `parts` is non-empty, shares one `total_length`, and that every partition follows
+/// the entire graph. Called before sibling classification or placement walks so partial-inheritance
+/// graphs return a clean error rather than indexing missing edge/node observations.
+pub(crate) fn validate_placement_partitions(parts: &[PartitionMessages<'_>]) -> Result<(), Report> {
+  let Some(first) = parts.first() else {
+    return Err(make_internal_report!("A placement needs at least one partition"));
+  };
+  if parts
+    .iter()
+    .any(|part| part.partition.total_length != first.partition.total_length)
+  {
+    return Err(make_internal_report!(
+      "The partitions of one placement take different total lengths"
+    ));
+  }
+  if parts.iter().any(|part| !part.partition.inheritance().is_all()) {
+    return Err(make_internal_report!(
+      "A placement does not support partitions that follow part of the graph"
+    ));
+  }
+  Ok(())
+}
+
+/// Per-parent equivalence plan for observationally identical leaf siblings.
+#[derive(Clone)]
+struct ParentSiblings {
+  /// Duplicate leaf edges `[e_2, ..., e_k]` skipped as `pruned` in `candidates_for_edges`.
   skip_as_pruned: BTreeSet<GraphEdgeKey>,
-  always_skip_target: BTreeSet<GraphEdgeKey>,
-  second_rep_for_primary: BTreeMap<GraphEdgeKey, GraphEdgeKey>,
+  /// All incident steps of this parent with duplicate leaf targets `[e_2, ..., e_k]` removed.
+  primary_targets: CachedSteps,
+  /// For each primary representative `e_1` of a class of size >= 2, its second representative step
+  /// `Step::Down(child_2, e_2)`, visited only when `pruned == e_1`.
+  backup_for_primary: BTreeMap<GraphEdgeKey, Step>,
+}
+
+/// Lazy per-parent deduplication of observationally identical leaf siblings hanging from the same parent.
+///
+/// Leaf children of the same parent with identical branch length, state changes, missingness, gaps,
+/// and leaf messages have identical individual placement scores both as pruned subtrees and as walk
+/// targets, and share their parent in `Footprint::core`/`endpoints` so at most one can be selected
+/// in a round.
+///
+/// Under a bounded `shortlist`, omitting duplicate equivalent targets is an intentional search-diversity
+/// heuristic: rather than letting identical copies of one tree fill multiple shortlist slots, it frees
+/// those slots for distinct candidate placements to reach length fitting.
+pub(crate) struct SiblingEquivalence<'a> {
+  graph: &'a Graph,
+  lengths: &'a EdgeMap<f64>,
+  parts: &'a [PartitionMessages<'a>],
+  by_parent: RefCell<NodeMap<Arc<ParentSiblings>>>,
 }
 
 type VariableSig = Vec<(usize, AsciiChar, SmallVec<[u64; 4]>)>;
@@ -169,27 +229,59 @@ fn shared_profiles_bit_eq(a: &SharedProfiles, b: &SharedProfiles) -> bool {
     })
 }
 
-impl SiblingEquivalence {
-  pub(crate) fn new(graph: &Graph, lengths: &EdgeMap<f64>, parts: &[PartitionMessages<'_>]) -> Self {
-    let mut equiv = Self::default();
-    for node in graph.get_nodes() {
-      if node.degree_out() < 2 {
-        continue;
-      }
-      let mut leaves: Vec<(GraphNodeKey, GraphEdgeKey)> = graph
-        .children_keys_of(node)
-        .filter(|&(child, _)| graph.get_node(child).is_some_and(|n| n.is_leaf()))
-        .collect();
-      if leaves.len() < 2 {
-        continue;
-      }
-      leaves.sort_unstable_by_key(|&(_, edge)| edge);
+fn node_steps_of(graph: &Graph, node_key: GraphNodeKey) -> Result<CachedSteps, Report> {
+  let mut steps = vec![];
+  if let Some((_, edge)) = graph.node_parent(node_key)? {
+    steps.push(Step::Up(edge));
+  }
+  let node = graph
+    .get_node(node_key)
+    .ok_or_else(|| make_internal_report!("Node {node_key} is not in the graph"))?;
+  steps.extend(
+    graph
+      .children_keys_of(node)
+      .map(|(child, edge)| Step::Down(child, edge)),
+  );
+  Ok(Arc::from(steps))
+}
 
-      let mut buckets: BTreeMap<LeafSig<'_>, Vec<GraphEdgeKey>> = BTreeMap::new();
+impl<'a> SiblingEquivalence<'a> {
+  pub(crate) fn new(graph: &'a Graph, lengths: &'a EdgeMap<f64>, parts: &'a [PartitionMessages<'a>]) -> Self {
+    Self {
+      graph,
+      lengths,
+      parts,
+      by_parent: RefCell::new(NodeMap::new()),
+    }
+  }
+
+  fn parent_plan(&self, parent: GraphNodeKey) -> Result<Arc<ParentSiblings>, Report> {
+    if let Some(cached) = self.by_parent.borrow().get(parent) {
+      return Ok(Arc::clone(cached));
+    }
+    let all_steps = node_steps_of(self.graph, parent)?;
+    let mut leaves: Vec<(GraphNodeKey, GraphEdgeKey)> = all_steps
+      .iter()
+      .filter_map(|&step| match step {
+        Step::Down(child, edge) if self.graph.get_node(child).is_some_and(|n| n.is_leaf()) => Some((child, edge)),
+        _ => None,
+      })
+      .collect();
+
+    let mut skip_as_pruned = BTreeSet::new();
+    let mut backup_for_primary = BTreeMap::new();
+    if leaves.len() >= 2 {
+      leaves.sort_unstable_by_key(|&(_, edge)| edge);
+      let mut buckets: BTreeMap<LeafSig<'_>, Vec<(GraphNodeKey, GraphEdgeKey)>> = BTreeMap::new();
       'leaf: for (child, edge) in leaves {
-        let mut part_sigs = Vec::with_capacity(parts.len());
-        for part in parts {
-          let back = &part.backward[&edge];
+        let Some(&length) = self.lengths.get(edge) else {
+          continue;
+        };
+        let mut part_sigs = Vec::with_capacity(self.parts.len());
+        for part in self.parts {
+          let (Some(back), Some(obs)) = (part.backward.get(edge), part.partition.obs_nodes().get(child)) else {
+            continue 'leaf;
+          };
           let msg = &back.msg_to_parent;
           if !msg.shared.ranged.is_empty() {
             continue 'leaf;
@@ -203,18 +295,18 @@ impl SiblingEquivalence {
             parsimony_changes: part.states.parsimony_changes(child),
             edge_changes: part.states.edge_changes(child),
             child_no_data: &back.child_no_data,
-            gaps: &part.partition.obs_nodes()[&child].ranges.gaps,
+            gaps: &obs.ranges.gaps,
             log_lh_bits: msg.log_lh.value().to_bits(),
             variable,
           });
         }
         let sig = LeafSig {
-          length_bits: lengths[&edge].to_bits(),
+          length_bits: length.to_bits(),
           parts: part_sigs,
         };
         let group = buckets.entry(sig).or_default();
-        if let Some(&rep) = group.first() {
-          let defaults_match = parts.iter().all(|part| {
+        if let Some(&(_, rep)) = group.first() {
+          let defaults_match = self.parts.iter().all(|part| {
             shared_profiles_bit_eq(
               &part.backward[&edge].msg_to_parent.shared.default,
               &part.backward[&rep].msg_to_parent.shared.default,
@@ -224,35 +316,71 @@ impl SiblingEquivalence {
             continue;
           }
         }
-        group.push(edge);
+        group.push((child, edge));
       }
 
       for group in buckets.into_values() {
         if group.len() < 2 {
           continue;
         }
-        let primary = group[0];
-        let second = group[1];
-        equiv.skip_as_pruned.extend(&group[1..]);
-        equiv.second_rep_for_primary.insert(second, primary);
-        equiv.always_skip_target.extend(&group[2..]);
+        let (_, primary) = group[0];
+        let (second_child, second_edge) = group[1];
+        skip_as_pruned.extend(group[1..].iter().map(|&(_, edge)| edge));
+        backup_for_primary.insert(primary, Step::Down(second_child, second_edge));
       }
     }
-    equiv
+
+    let primary_targets = if skip_as_pruned.is_empty() {
+      all_steps
+    } else {
+      Arc::from(
+        all_steps
+          .iter()
+          .copied()
+          .filter(|step| !skip_as_pruned.contains(&step.edge()))
+          .collect::<Vec<_>>(),
+      )
+    };
+    let plan = Arc::new(ParentSiblings {
+      skip_as_pruned,
+      primary_targets,
+      backup_for_primary,
+    });
+    self.by_parent.borrow_mut().insert(parent, Arc::clone(&plan));
+    Ok(plan)
   }
 
-  pub(crate) fn skip_pruned(&self, edge: GraphEdgeKey) -> bool {
-    self.skip_as_pruned.contains(&edge)
-  }
-
-  pub(crate) fn skip_target(&self, edge: GraphEdgeKey, pruned: GraphEdgeKey) -> bool {
-    if self.always_skip_target.contains(&edge) {
-      return true;
+  pub(crate) fn skip_pruned(&self, edge: GraphEdgeKey) -> Result<bool, Report> {
+    let Ok((parent, child)) = self.graph.edge_endpoints(edge) else {
+      return Ok(false);
+    };
+    if !self.graph.get_node(child).is_some_and(|n| n.is_leaf()) {
+      return Ok(false);
     }
-    self
-      .second_rep_for_primary
-      .get(&edge)
-      .is_some_and(|&primary| pruned != primary)
+    Ok(self.parent_plan(parent)?.skip_as_pruned.contains(&edge))
+  }
+
+  /// Representative incident steps of `node` for `walk_costs`, omitting duplicate leaf siblings
+  /// (and substituting the second representative when `pruned` is a primary representative).
+  fn target_steps(&self, node: GraphNodeKey, pruned: GraphEdgeKey) -> Result<(CachedSteps, Option<Step>), Report> {
+    let plan = self.parent_plan(node)?;
+    let backup = plan.backup_for_primary.get(&pruned).copied();
+    Ok((Arc::clone(&plan.primary_targets), backup))
+  }
+
+  #[cfg(test)]
+  pub(crate) fn skip_target(&self, edge: GraphEdgeKey, pruned: GraphEdgeKey) -> Result<bool, Report> {
+    let Ok((parent, child)) = self.graph.edge_endpoints(edge) else {
+      return Ok(false);
+    };
+    if !self.graph.get_node(child).is_some_and(|n| n.is_leaf()) {
+      return Ok(false);
+    }
+    let plan = self.parent_plan(parent)?;
+    if !plan.skip_as_pruned.contains(&edge) {
+      return Ok(false);
+    }
+    Ok(plan.backup_for_primary.get(&pruned).is_none_or(|step| step.edge() != edge))
   }
 }
 
@@ -1145,7 +1273,7 @@ impl StayArm {
 pub(crate) struct Placements<'a> {
   walks: Vec<Walk<'a>>,
   caches: Option<&'a [SearchCache]>,
-  siblings: Option<&'a SiblingEquivalence>,
+  siblings: Option<&'a SiblingEquivalence<'a>>,
 }
 
 /// What one partition brings to a placement: its observations, the states its nodes are read by, its model and its
@@ -1181,24 +1309,9 @@ impl<'a> Placements<'a> {
     pruned: GraphEdgeKey,
     parts: &[PartitionMessages<'a>],
     caches: Option<&'a [SearchCache]>,
-    siblings: Option<&'a SiblingEquivalence>,
+    siblings: Option<&'a SiblingEquivalence<'a>>,
   ) -> Result<Self, Report> {
-    let Some(first) = parts.first() else {
-      return Err(make_internal_report!("A placement needs at least one partition"));
-    };
-    if parts
-      .iter()
-      .any(|part| part.partition.total_length != first.partition.total_length)
-    {
-      return Err(make_internal_report!(
-        "The partitions of one placement take different total lengths"
-      ));
-    }
-    if parts.iter().any(|part| !part.partition.inheritance().is_all()) {
-      return Err(make_internal_report!(
-        "A placement does not support partitions that follow part of the graph"
-      ));
-    }
+    validate_placement_partitions(parts)?;
     if let Some(caches) = caches
       && caches.len() != parts.len()
     {
@@ -1547,8 +1660,9 @@ impl<'a> Placements<'a> {
   /// The parsimony costs and splits of every place in the radius, summed over the partitions.
   fn costs(&self, radius: usize) -> Result<Vec<PlaceCost>, Report> {
     let mut summed: Option<Vec<PlaceCost>> = None;
-    for walk in &self.walks {
-      let costs = walk.costs(radius, self.siblings)?;
+    for (index, walk) in self.walks.iter().enumerate() {
+      let cache = self.caches.map(|c| &c[index]);
+      let costs = walk.costs(radius, self.siblings, cache)?;
       match &mut summed {
         None => summed = Some(costs),
         Some(summed) => {
@@ -1572,7 +1686,7 @@ impl<'a> Placements<'a> {
 
   /// The candidates within `slack` of the cheapest move by summed cost, and the paths that reach them.
   fn within_slack(&self, costs: &[PlaceCost], slack: usize) -> Result<Option<Candidates>, Report> {
-    let stays = self.walks[0].stays()?;
+    let stays = self.walks[0].stays(self.caches.map(|c| &c[0]))?;
     let moves = || costs.iter().filter(|place| !stays.contains(&place.edge));
     let Some(best) = moves().map(|place| place.cost).min() else {
       return Ok(None);
@@ -1771,13 +1885,18 @@ impl Walk<'_> {
 
   /// The parsimony cost of every place in the radius, each with the split of its substitutions and the place the walk
   /// crossed to reach its edge. It reads the keys only.
-  fn costs(&self, radius: usize, siblings: Option<&SiblingEquivalence>) -> Result<Vec<PlaceCost>, Report> {
+  fn costs(
+    &self,
+    radius: usize,
+    siblings: Option<&SiblingEquivalence<'_>>,
+    cache: Option<&SearchCache>,
+  ) -> Result<Vec<PlaceCost>, Report> {
     with_context("parsimony", 0, || {
       scope("Parsimony", 1, || {
         let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
         let key = cross_key(&[], up_parsimony_changes(self.states, subtree));
         let mut costs = vec![];
-        self.walk_costs(parent, None, &key, None, radius, siblings, &mut costs)?;
+        self.walk_costs(parent, None, &key, None, radius, siblings, cache, &mut costs)?;
         Ok(costs)
       })
     })
@@ -1791,17 +1910,19 @@ impl Walk<'_> {
     key: &[(usize, AsciiChar, AsciiChar)],
     before: Option<usize>,
     radius: usize,
-    siblings: Option<&SiblingEquivalence>,
+    siblings: Option<&SiblingEquivalence<'_>>,
+    cache: Option<&SearchCache>,
     costs: &mut Vec<PlaceCost>,
   ) -> Result<(), Report> {
     if radius == 0 {
       return Ok(());
     }
-    for target in self.steps(node)? {
+    let (steps, backup) = match siblings {
+      Some(siblings) => siblings.target_steps(node, self.pruned)?,
+      None => (self.steps_cached(node, cache)?, None),
+    };
+    for target in steps.iter().copied().chain(backup) {
       if Some(target) == came_from || target.edge() == self.pruned {
-        continue;
-      }
-      if siblings.is_some_and(|siblings| siblings.skip_target(target.edge(), self.pruned)) {
         continue;
       }
       let crossed = match target {
@@ -1820,7 +1941,7 @@ impl Walk<'_> {
         before,
       });
       let (next, back) = self.across(node, target)?;
-      self.walk_costs(next, Some(back), &next_key, Some(index), radius - 1, siblings, costs)?;
+      self.walk_costs(next, Some(back), &next_key, Some(index), radius - 1, siblings, cache, costs)?;
     }
     Ok(())
   }
@@ -1843,7 +1964,7 @@ impl Walk<'_> {
       candidates,
       at,
       collect_rows,
-      stays: &self.stays()?,
+      stays: &self.stays(cache)?,
       division_from,
       cache,
     };
@@ -1888,7 +2009,7 @@ impl Walk<'_> {
     if radius == 0 {
       return Ok(());
     }
-    let steps = self.steps(node)?;
+    let steps = self.steps_cached(node, context.cache)?;
     let is_target =
       |step: Step| Some(step) != came_from && step.edge() != self.pruned && context.candidates.crossed(step.edge());
     if !steps.iter().copied().any(is_target) {
@@ -1897,6 +2018,16 @@ impl Walk<'_> {
     let frame = with_context("walk", 0, || self.frame_cached(node, context.cache))?;
     let targets: Vec<Step> = steps.iter().copied().filter(|&step| is_target(step)).collect();
     let gap = saturation_gap(self.partition.fold);
+    let carried_prop = match carried {
+      Some(carried) => Some(with_context("walk", 1, || {
+        Ok::<_, Report>(
+          self
+            .carried_arm(carried, node, came_from, 1.0)?
+            .propagate(self.partition, self.gtr),
+        )
+      })?),
+      None => None,
+    };
 
     if context.division_from < usize::MAX
       && steps.len() >= context.division_from
@@ -1912,16 +2043,6 @@ impl Walk<'_> {
       };
       let (excluded_msg, excluded_spread) = self.cached_fitted_arm(excluded_step, context.cache);
       let excluded_side = self.fitted_side(excluded_step);
-      let carried_prop = match carried {
-        Some(carried) => Some(with_context("walk", 1, || {
-          Ok::<_, Report>(
-            self
-              .carried_arm(carried, node, came_from, 1.0)?
-              .propagate(self.partition, self.gtr),
-          )
-        })?),
-        None => None,
-      };
       let carried_spread = carried_prop.as_ref().map_or(0.0, |cp| divisor_spread(&cp.message));
       let target_arms: Vec<(Step, CachedArm)> = targets
         .iter()
@@ -1930,6 +2051,10 @@ impl Walk<'_> {
         .collect();
       let target_spread = target_arms.iter().map(|(_, (_, s))| *s).fold(0.0, f64::max);
       if excluded_spread + target_spread + carried_spread <= safety_margin {
+        #[cfg(test)]
+        if let Some(cache) = context.cache {
+          cache.hub_hits.set(cache.hub_hits.get() + 1);
+        }
         if target_arms.len() == 1 {
           let (target, (target_msg, _)) = &target_arms[0];
           let target = *target;
@@ -1966,26 +2091,7 @@ impl Walk<'_> {
               product(&frame, &full_factors, None, ProfileSpace::LogProbability, saturated_below)
             })
           })?;
-          if intern_full_products() {
-            #[cfg(test)]
-            let before = full.shared.ranged.len();
-            with_context("full_product", 0, || {
-              scope("FoldSaturated", full.variable.len(), || {
-                let dropped = fold_saturated_at(
-                  &mut full,
-                  gap - target_spread,
-                  &frame.obs.ranges.non_char,
-                  &ReferenceSeq(self.states.node(node)),
-                  &self.partition.alphabet,
-                );
-                #[cfg(test)]
-                EXPLICIT_AWAY.with(|count| count.set(count.get() + dropped));
-                let _ = dropped;
-              });
-            });
-            #[cfg(test)]
-            SATURATED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.len()));
-          }
+          self.fold_full_product(node, &frame, &mut full, gap - target_spread);
           for (target, (target_msg, _)) in target_arms {
             let factors = [
               VertexFactor::new(&full, FactorSide::Vertex).in_log_space(),
@@ -2001,24 +2107,19 @@ impl Walk<'_> {
         }
         return Ok(());
       }
+      #[cfg(test)]
+      if let Some(cache) = context.cache {
+        cache.hub_margin_fallbacks.set(cache.hub_margin_fallbacks.get() + 1);
+      }
     }
 
     // Every side of the node but the subtree: the side the walk came from, whose message it carries, and the sides
     // that the fitted tree describes.
     let mut arms: Vec<(Option<Step>, VisitArm<'_>)> = vec![];
-    if let Some(carried) = carried {
-      arms.push((
-        None,
-        VisitArm::Owned(Box::new(with_context("walk", 1, || {
-          Ok::<_, Report>(
-            self
-              .carried_arm(carried, node, came_from, 1.0)?
-              .propagate(self.partition, self.gtr),
-          )
-        })?)),
-      ));
+    if let Some(cp) = carried_prop {
+      arms.push((None, VisitArm::Owned(Box::new(cp))));
     }
-    for &step in &steps {
+    for &step in steps.iter() {
       if Some(step) != came_from && step.edge() != self.pruned {
         if context.cache.is_some() {
           let (msg, spread) = self.cached_fitted_arm(step, context.cache);
@@ -2048,26 +2149,7 @@ impl Walk<'_> {
           product(&frame, &factors, None, ProfileSpace::LogProbability, saturated_below)
         })
       })?;
-      if intern_full_products() {
-        #[cfg(test)]
-        let before = full.shared.ranged.len();
-        with_context("full_product", 0, || {
-          scope("FoldSaturated", full.variable.len(), || {
-            let dropped = fold_saturated_at(
-              &mut full,
-              gap - spread,
-              &frame.obs.ranges.non_char,
-              &ReferenceSeq(self.states.node(node)),
-              &self.partition.alphabet,
-            );
-            #[cfg(test)]
-            EXPLICIT_AWAY.with(|count| count.set(count.get() + dropped));
-            let _ = dropped;
-          });
-        });
-        #[cfg(test)]
-        SATURATED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.len()));
-      }
+      self.fold_full_product(node, &frame, &mut full, gap - spread);
       Some(full)
     } else {
       None
@@ -2109,6 +2191,36 @@ impl Walk<'_> {
       self.step_into(node, &frame, target, outside, key, context, radius, places)?;
     }
     Ok(())
+  }
+
+  fn fold_full_product(
+    &self,
+    node: GraphNodeKey,
+    frame: &Frame<'_>,
+    full: &mut SparseSeqDistribution,
+    threshold: f64,
+  ) {
+    if !intern_full_products() {
+      return;
+    }
+    #[cfg(test)]
+    let before = full.shared.ranged.len();
+    with_context("full_product", 0, || {
+      scope("FoldSaturated", full.variable.len(), || {
+        let dropped = fold_saturated_at(
+          full,
+          threshold,
+          &frame.obs.ranges.non_char,
+          &ReferenceSeq(self.states.node(node)),
+          &self.partition.alphabet,
+        );
+        #[cfg(test)]
+        EXPLICIT_AWAY.with(|count| count.set(count.get() + dropped));
+        let _ = dropped;
+      });
+    });
+    #[cfg(test)]
+    SATURATED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.len()));
   }
 
   #[expect(clippy::too_many_arguments, reason = "one step transition of the walk")]
@@ -2237,7 +2349,8 @@ impl Walk<'_> {
     let (parent, _) = self.graph.edge_endpoints(self.pruned)?;
     let arms = self
       .steps(parent)?
-      .into_iter()
+      .iter()
+      .copied()
       .map(|step| self.fitted_arm(step, 1.0))
       .collect::<Vec<_>>();
     vertex_log_lh(&self.frame(parent)?, &arms)
@@ -2248,21 +2361,26 @@ impl Walk<'_> {
   /// edge of the tree without the subtree, and attaching anywhere on it restores the topology; the length fitting of
   /// the stay covers these places. Below a binary root the subtree hangs from the other child, through the edge into
   /// it, which is a stay itself.
-  fn stays(&self) -> Result<Vec<GraphEdgeKey>, Report> {
+  fn stays(&self, cache: Option<&SearchCache>) -> Result<Vec<GraphEdgeKey>, Report> {
     let (parent, _) = self.graph.edge_endpoints(self.pruned)?;
-    let (hub, mut stays) = match self.root_partner(parent, self.pruned)? {
+    let (hub, mut stays) = match self.root_partner(parent, self.pruned, cache)? {
       Some((other, edge)) => (other, vec![edge]),
       None => (parent, vec![]),
     };
+    let hub_steps = self.steps_cached(hub, cache)?;
+    // At a polytomy (degree >= 4) removing one side always leaves >= 3 sides, so no incident edge forms a stay.
+    if hub_steps.len() > 3 {
+      return Ok(stays);
+    }
     let mut sides = vec![];
-    for step in self.steps(hub)? {
+    for &step in hub_steps.iter() {
       match step {
         Step::Down(_, edge) if edge == self.pruned => {},
         // Below a binary root, the edge up leads back to the subtree.
         Step::Up(_) if hub != parent => {},
         Step::Up(edge) => {
           let (above, _) = self.graph.edge_endpoints(edge)?;
-          match self.root_partner(above, edge)? {
+          match self.root_partner(above, edge, cache)? {
             Some((_, other)) => sides.push(vec![edge, other]),
             None => sides.push(vec![edge]),
           }
@@ -2281,12 +2399,13 @@ impl Walk<'_> {
     &self,
     node: GraphNodeKey,
     edge: GraphEdgeKey,
+    cache: Option<&SearchCache>,
   ) -> Result<Option<(GraphNodeKey, GraphEdgeKey)>, Report> {
-    let steps = self.steps(node)?;
+    let steps = self.steps_cached(node, cache)?;
     if steps.len() != 2 || steps.iter().any(|step| matches!(step, Step::Up(_))) {
       return Ok(None);
     }
-    Ok(steps.into_iter().find_map(|step| match step {
+    Ok(steps.iter().copied().find_map(|step| match step {
       Step::Down(child, other) if other != edge => Some((child, other)),
       _ => None,
     }))
@@ -2337,7 +2456,7 @@ impl Walk<'_> {
   fn stay_sides(&self) -> Result<(GraphNodeKey, Vec<Side>), Report> {
     let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
     let partner = self
-      .root_partner(parent, self.pruned)?
+      .root_partner(parent, self.pruned, None)?
       .filter(|&(other, _)| !self.is_leaf(other));
     let hub = partner.map_or(parent, |(other, _)| other);
     let mut sides = vec![];
@@ -2356,13 +2475,13 @@ impl Walk<'_> {
       },
       None => sides.push(Side::Fitted(Step::Down(subtree, self.pruned))),
     }
-    for step in self.steps(hub)? {
+    for &step in self.steps(hub)?.iter() {
       match step {
         Step::Down(_, edge) if edge == self.pruned => {},
         Step::Up(_) if partner.is_some() => {},
         Step::Up(edge) => {
           let (above, _) = self.graph.edge_endpoints(edge)?;
-          match self.root_partner(above, edge)? {
+          match self.root_partner(above, edge, None)? {
             Some((remote, remote_edge)) => {
               let key = cross_key(
                 &cross_key(&[], up_changes(self.states, remote)),
@@ -2573,6 +2692,8 @@ impl Walk<'_> {
     }
     let (safety_margin, saturated_below) = if clip_saturated() {
       let margin = 2.0 * max1 + max2;
+      #[cfg(test)]
+      let margin = cache.safety_margin_cap.map_or(margin, |cap| margin.min(cap));
       (margin, Some(gap - margin))
     } else {
       (f64::INFINITY, None)
@@ -2612,22 +2733,21 @@ impl Walk<'_> {
     Ok(Some((arc, safety_margin)))
   }
 
-  fn steps(&self, node: GraphNodeKey) -> Result<Vec<Step>, Report> {
-    let mut steps = vec![];
-    if let Some((_, edge)) = self.graph.node_parent(node)? {
-      steps.push(Step::Up(edge));
+  fn steps_cached(&self, node: GraphNodeKey, cache: Option<&SearchCache>) -> Result<CachedSteps, Report> {
+    if let Some(cache) = cache {
+      if let Some(cached) = cache.node_steps.borrow().get(node) {
+        return Ok(Arc::clone(cached));
+      }
+      let steps = node_steps_of(self.graph, node)?;
+      cache.node_steps.borrow_mut().insert(node, Arc::clone(&steps));
+      return Ok(steps);
     }
-    let node = self
-      .graph
-      .get_node(node)
-      .ok_or_else(|| make_internal_report!("Node {node} is not in the graph"))?;
-    steps.extend(
-      self
-        .graph
-        .children_keys_of(node)
-        .map(|(child, edge)| Step::Down(child, edge)),
-    );
-    Ok(steps)
+    node_steps_of(self.graph, node)
+  }
+
+  #[cfg(test)]
+  fn steps(&self, node: GraphNodeKey) -> Result<CachedSteps, Report> {
+    node_steps_of(self.graph, node)
   }
 
   /// The message of the side the step leads to, as the fitted tree holds it.

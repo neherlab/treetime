@@ -209,8 +209,20 @@ fn fit_sequence(
 }
 
 fn check_spr_supported(graph: &Graph, partitions: &PartitionSet) -> Result<(), Report> {
-  if matches!(partitions, PartitionSet::Dense(_)) {
+  let PartitionSet::Sparse(parts) = partitions else {
     return make_error!("SPR refinement requires the sparse sequence representation");
+  };
+  let Some(first) = parts.first() else {
+    return make_error!("SPR refinement requires at least one sequence partition");
+  };
+  if parts
+    .iter()
+    .any(|part| part.partition.total_length != first.partition.total_length)
+  {
+    return make_error!("SPR refinement requires every partition to share one total sequence length");
+  }
+  if parts.iter().any(|part| !part.partition.inheritance().is_all()) {
+    return make_error!("SPR refinement does not support partitions that follow only part of the graph");
   }
   let schedule = GraphSchedule::new(graph)?;
   if schedule.preorder().iter().any(|&key| schedule.parents(key).len() > 1) {

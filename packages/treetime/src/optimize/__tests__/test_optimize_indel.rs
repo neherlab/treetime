@@ -49,6 +49,8 @@ pub(super) mod tests {
       },
       ReconstructionMut::Sparse(sparse) => {
         sparse.partition.obs_edges_mut().get_mut(first_edge_key).unwrap().indels = indels.to_vec();
+        let schedule = treetime_graph::schedule::GraphSchedule::new(graph).unwrap();
+        sparse.partition.composition_index(&schedule).unwrap();
       },
     }
     first_edge_key
@@ -404,12 +406,12 @@ pub(super) mod tests {
     }
 
     let first_edge_key = graph.get_edges().collect::<Vec<_>>()[0].key();
-    sparse_reconstruction_mut(&mut reconstruction)
+    let sparse = sparse_reconstruction_mut(&mut reconstruction);
+    sparse.partition.obs_edges_mut().get_mut(first_edge_key).unwrap().indels =
+      vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
+    sparse
       .partition
-      .obs_edges_mut()
-      .get_mut(first_edge_key)
-      .unwrap()
-      .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
+      .composition_index(&treetime_graph::schedule::GraphSchedule::new(&graph)?)?;
 
     let total_length = reconstruction.total_length();
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;

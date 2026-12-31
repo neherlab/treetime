@@ -159,12 +159,11 @@ pub(super) mod tests {
         .map(|i| deletion((i * 3, i * 3 + 3), Seq::try_from_str("ACG").unwrap()))
         .collect();
 
-      sparse_reconstruction_mut(&mut reconstruction)
+      let sparse = sparse_reconstruction_mut(&mut reconstruction);
+      sparse.partition.obs_edges_mut().get_mut(first_edge_key).unwrap().indels = indels;
+      sparse
         .partition
-        .obs_edges_mut()
-        .get_mut(first_edge_key)
-        .unwrap()
-        .indels = indels;
+        .composition_index(&treetime_graph::schedule::GraphSchedule::new(graph)?)?;
 
       let indel_rate = IndelPolicy::Include
         .edge_indels(graph, &reconstruction, branch_lengths)?
