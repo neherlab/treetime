@@ -11,8 +11,12 @@ use crate::partition::marginal::sparse::message::{
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{PathStates, ReferenceSeq};
+use crate::partition::marginal::sparse::primitive_profile::{scope, with_context};
 use crate::partition::marginal::sparse::reconstruct::shared_map_changes;
-use crate::partition::marginal::sparse::vertex::{FactorSide, ReadThrough, Vertex, VertexFactor, vertex_product};
+use crate::partition::marginal::sparse::vertex::{
+  FactorSide, ReadThrough, Vertex, VertexFactor, divisor_spread, fold_saturated_at, pass_saturation_enabled,
+  saturation_gap, vertex_product, vertex_product_saturated,
+};
 use crate::partition::storage::composition_index::{CompositionIndex, CompositionMode};
 use crate::partition::storage::sparse::{
   MissingRows, ProfileDict, ProfileMatch, RangedTables, SharedProfiles, SharedTables, SiteProfile, SparseEdgeBackward,
@@ -152,10 +156,12 @@ impl SparseForwardPass<'_> {
   /// The message from a child propagated to its parent.
   fn propagated_child(&self, edge: GraphEdgeKey) -> SparseSeqDistribution {
     let branch_length = fix_branch_length(self.partition.total_length, self.branch_lengths[&edge]);
-    propagate_raw(
-      &self.gtr.expQt(branch_length).t().to_owned(),
-      &self.backward[&edge].msg_to_parent,
-    )
+    with_context("forward", 1, || {
+      propagate_raw(
+        &self.gtr.expQt(branch_length).t().to_owned(),
+        &self.backward[&edge].msg_to_parent,
+      )
+    })
   }
 
   /// The messages of the children propagated to the node, and at polytomies the product of all messages arriving at
@@ -189,13 +195,35 @@ impl SparseForwardPass<'_> {
         factors.push(VertexFactor::new(message, FactorSide::Parent { edge: *edge }));
       }
       factors.extend(propagated.iter().map(|entry| child_factor(entry, self.backward)));
+      let vertex = self.vertex(key, node, read_through);
+      let gap = saturation_gap(self.partition.fold);
+      let spread = if pass_saturation_enabled() {
+        propagated
+          .iter()
+          .map(|(_, _, message)| divisor_spread(message))
+          .fold(0.0, f64::max)
+      } else {
+        f64::INFINITY
+      };
+      let saturated_below = spread.is_finite().then_some(gap - spread);
       // In log space, no state underflows, so that dividing out any one child is exact.
-      Some(vertex_product(
-        &self.vertex(key, node, read_through),
-        &factors,
-        None,
-        ProfileSpace::LogProbability,
-      )?)
+      let mut full = with_context("forward_full", factors.len(), || {
+        vertex_product_saturated(&vertex, &factors, None, ProfileSpace::LogProbability, saturated_below)
+      })?;
+      if spread.is_finite() {
+        with_context("forward_full", 0, || {
+          scope("FoldSaturated", full.variable.len(), || {
+            let _ = fold_saturated_at(
+              &mut full,
+              gap - spread,
+              &vertex.obs.ranges.non_char,
+              &ReferenceSeq(self.states.node(key)),
+              &self.partition.alphabet,
+            );
+          });
+        });
+      }
+      Some(full)
     };
     Ok(Siblings {
       propagated,
@@ -227,66 +255,74 @@ impl SparseForwardPass<'_> {
     if node.no_data.is_empty() {
       return Ok(Inherited::default());
     }
-    let alphabet = &self.partition.alphabet;
-    let mut log_lh = LogLh::ZERO;
-    if let Some(message) = from_parent {
-      let mut variable = VarPosMap::default();
-      let mut listed = Vec::new();
-      for &(start, end) in node.no_data.iter() {
-        for (pos, site) in message.variable.profiles_in_range(start, end) {
-          listed.push(pos);
-          let mut dis = SiteProfile::from(site.dis);
-          let normalization = normalize_1d_inplace(aview_mut1(&mut dis), 1.0);
+    with_context("forward", 0, || {
+      scope("Inherited", node.no_data.len(), || {
+        let alphabet = &self.partition.alphabet;
+        let mut log_lh = LogLh::ZERO;
+        if let Some(message) = from_parent {
+          let mut variable = VarPosMap::default();
+          let mut listed = Vec::new();
+          for &(start, end) in node.no_data.iter() {
+            for (pos, site) in message.variable.profiles_in_range(start, end) {
+              listed.push(pos);
+              let mut dis = SiteProfile::from(site.dis);
+              let normalization = normalize_1d_inplace(aview_mut1(&mut dis), 1.0);
+              log_lh = forward_log_lh_add_normalization(log_lh, normalization);
+              variable.insert(pos, site.state, &dis);
+            }
+          }
+          let (default_ranges, table_ranges) = message.shared.ranged.partition_domain(&node.no_data);
+          // Use exact bit-identical sharing only in the inherited intermediate so approximate folding happens at most once
+          // against the final representative in `msg_to_child` (prevents chained 2*eps drift).
+          let mut dict = ProfileDict::new(ProfileMatch::ExactBits);
+          let mut out_spans: Vec<(usize, usize, usize)> = Vec::new();
+          let node_seq = self.states.node(key);
+          let mut normalize_piece = |ranges: &[(usize, usize)], src: &SharedProfiles| -> Result<(), Report> {
+            if ranges.is_empty() {
+              return Ok(());
+            }
+            let counts = scope("Counts", ranges.len(), || {
+              node_seq.count_ancestral_states(alphabet, ranges, &listed)
+            })?;
+            let mut profiles = SharedProfiles::default();
+            for entry in src.iter() {
+              let count = alphabet
+                .canonical()
+                .position(|c| c == entry.state)
+                .map_or(0, |index| counts[index]);
+              let mut dis = entry.dis.clone();
+              let normalization = normalize_1d_inplace(aview_mut1(&mut dis), count.to_f64_exact());
+              log_lh = forward_log_lh_add_normalization(log_lh, normalization);
+              profiles.insert(entry.state, dis);
+            }
+            let (id, _) = dict.find_or_insert(profiles);
+            for &(start, end) in ranges {
+              out_spans.push((start, end, id));
+            }
+            Ok(())
+          };
+          normalize_piece(&default_ranges, &message.shared.default)?;
+          for (id, ranges) in &table_ranges {
+            normalize_piece(ranges, message.shared.ranged.profile(*id))?;
+          }
+          let rows = MissingRows {
+            variable,
+            ranged: RangedTables::from_unsorted_spans(dict.into_profiles(), out_spans),
+          };
+          Ok(Inherited { rows, log_lh })
+        } else {
+          let mut uniform: SiteProfile = smallvec![1.0; self.gtr.pi().len()];
+          let counts = scope("Counts", node.no_data.len(), || {
+            self.states.node(key).count_ancestral_states(alphabet, &node.no_data, &[])
+          })?;
+          let total: usize = counts.iter().sum();
+          let normalization = normalize_1d_inplace(aview_mut1(&mut uniform), total.to_f64_exact());
           log_lh = forward_log_lh_add_normalization(log_lh, normalization);
-          variable.insert(pos, site.state, &dis);
+          let rows = MissingRows::uniform(&node.no_data, &uniform, alphabet);
+          Ok(Inherited { rows, log_lh })
         }
-      }
-      let (default_ranges, table_ranges) = message.shared.ranged.partition_domain(&node.no_data);
-      // Use exact bit-identical sharing only in the inherited intermediate so approximate folding happens at most once
-      // against the final representative in `msg_to_child` (prevents chained 2*eps drift).
-      let mut dict = ProfileDict::new(ProfileMatch::ExactBits);
-      let mut out_spans: Vec<(usize, usize, usize)> = Vec::new();
-      let node_seq = self.states.node(key);
-      let mut normalize_piece = |ranges: &[(usize, usize)], src: &SharedProfiles| -> Result<(), Report> {
-        if ranges.is_empty() {
-          return Ok(());
-        }
-        let counts = node_seq.count_ancestral_states(alphabet, ranges, &listed)?;
-        let mut profiles = SharedProfiles::default();
-        for entry in src.iter() {
-          let count = alphabet
-            .canonical()
-            .position(|c| c == entry.state)
-            .map_or(0, |index| counts[index]);
-          let mut dis = entry.dis.clone();
-          let normalization = normalize_1d_inplace(aview_mut1(&mut dis), count.to_f64_exact());
-          log_lh = forward_log_lh_add_normalization(log_lh, normalization);
-          profiles.insert(entry.state, dis);
-        }
-        let (id, _) = dict.find_or_insert(profiles);
-        for &(start, end) in ranges {
-          out_spans.push((start, end, id));
-        }
-        Ok(())
-      };
-      normalize_piece(&default_ranges, &message.shared.default)?;
-      for (id, ranges) in &table_ranges {
-        normalize_piece(ranges, message.shared.ranged.profile(*id))?;
-      }
-      let rows = MissingRows {
-        variable,
-        ranged: RangedTables::from_unsorted_spans(dict.into_profiles(), out_spans),
-      };
-      Ok(Inherited { rows, log_lh })
-    } else {
-      let mut uniform: SiteProfile = smallvec![1.0; self.gtr.pi().len()];
-      let counts = self.states.node(key).count_ancestral_states(alphabet, &node.no_data, &[])?;
-      let total: usize = counts.iter().sum();
-      let normalization = normalize_1d_inplace(aview_mut1(&mut uniform), total.to_f64_exact());
-      log_lh = forward_log_lh_add_normalization(log_lh, normalization);
-      let rows = MissingRows::uniform(&node.no_data, &uniform, alphabet);
-      Ok(Inherited { rows, log_lh })
-    }
+      })
+    })
   }
 
   /// The conditional likelihood of the data outside the subtree of the child, at the parent and without the prior:
@@ -303,12 +339,31 @@ impl SparseForwardPass<'_> {
     let factors = message
       .siblings
       .factors(edge_key, message.from_parent.as_ref(), self.backward)?;
-    let mut msg = vertex_product(
-      &self.vertex(parent_key, parent, &message.read_through),
-      &factors,
-      None,
-      ProfileSpace::Probability,
-    )?;
+    let kind = if message.siblings.full.is_some() {
+      "forward_div"
+    } else {
+      "forward_direct"
+    };
+    let saturated_below = (message.siblings.full.is_none() && factors.len() >= 2 && pass_saturation_enabled())
+      .then(|| saturation_gap(self.partition.fold));
+    let mut msg = with_context(kind, factors.len(), || {
+      if saturated_below.is_some() {
+        vertex_product_saturated(
+          &self.vertex(parent_key, parent, &message.read_through),
+          &factors,
+          None,
+          ProfileSpace::Probability,
+          saturated_below,
+        )
+      } else {
+        vertex_product(
+          &self.vertex(parent_key, parent, &message.read_through),
+          &factors,
+          None,
+          ProfileSpace::Probability,
+        )
+      }
+    })?;
     // Where the parent has no state, a row stands for the state of the child.
     msg.variable.relabel(|pos, state| {
       if range_contains(&obs.ranges.non_char, pos) {
@@ -393,52 +448,53 @@ impl SparseForwardPass<'_> {
     let likelihood_obs = read_through.obs(obs);
     let mut sites = events.finish();
     sites.relabel(|pos, state| own_state(alphabet, likelihood_obs, pos, state));
-    let points = sites
+    let points: Vec<usize> = sites
       .iter()
       .filter(|&(pos, _, _)| range_contains(read_through.ranges(), pos))
-      .map(|(pos, _, _)| (pos, pos + 1))
-      .collect_vec();
+      .map(|(pos, _, _)| pos)
+      .collect();
     if !points.is_empty() {
-      let mut read = Vec::with_capacity(points.len());
-      self
-        .states
-        .node(key)
-        .for_each_ancestral_state(&points, &mut |pos, state| read.push((pos, state)));
-      let mut read = read.into_iter().peekable();
-      sites.relabel(|pos, state| {
-        while read.next_if(|&(at, _)| at < pos).is_some() {}
-        read.next_if(|&(at, _)| at == pos).map_or(state, |(_, found)| found)
+      sites.relabel_sorted_points(&points, |pts, visit| {
+        self.states.node(key).for_each_ancestral_point(pts, visit);
       });
     }
     let own = self.states.node(key);
 
     let branch_length = fix_branch_length(partition.total_length, self.branch_lengths[&edge_key]);
     let transition = gtr.expQt(branch_length);
-    let msg_from_parent = propagate_raw(&transition.t().to_owned(), &msg_to_child);
+    let msg_from_parent = with_context("forward_edge", 1, || {
+      propagate_raw(&transition.t().to_owned(), &msg_to_child)
+    });
     let messages = [&msg_from_parent, &backward.msg_to_parent];
     let layers = messages.map(|message| &message.shared.ranged);
     let operands = messages.map(Operand::multiply);
-    let specs = group_specs(&layers, &[&[], &[]], &backward.child_no_data);
-    node.profile = combine_messages(
-      &likelihood_obs.composition,
-      &operands,
-      &sites,
-      alphabet,
-      Some(gtr.pi()),
-      &ReferenceSeq(self.states.node(key)),
-      specs,
-      partition.fold,
-      ProfileSpace::Probability,
-    )?;
+    node.profile = with_context("forward_edge", 2, || {
+      let specs = group_specs(&layers, &[&[], &[]], &backward.child_no_data);
+      combine_messages(
+        &likelihood_obs.composition,
+        &operands,
+        &sites,
+        alphabet,
+        Some(gtr.pi()),
+        &ReferenceSeq(self.states.node(key)),
+        specs,
+        partition.fold,
+        ProfileSpace::Probability,
+      )
+    })?;
     let composition = partition.cached_composition_index()?;
-    node.profile.log_lh += unobserved_log_lh(
-      &msg_to_child,
-      &backward.child_no_data,
-      gtr.pi(),
-      alphabet,
-      &composition,
-      parent_key,
-    )?;
+    node.profile.log_lh += with_context("forward_edge", 0, || {
+      scope("Unobserved", backward.child_no_data.len(), || {
+        unobserved_log_lh(
+          &msg_to_child,
+          &backward.child_no_data,
+          gtr.pi(),
+          alphabet,
+          &composition,
+          parent_key,
+        )
+      })
+    })?;
 
     node.map_changes = shared_map_changes(node, &own, partition)?;
     let subs_ml = compute_ml_subs_for_nodes(alphabet, &side, parent, parent_obs, node, edge_obs, backward)?;

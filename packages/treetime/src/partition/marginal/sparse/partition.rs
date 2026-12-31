@@ -206,6 +206,27 @@ impl PartitionMarginalSparse {
     Ok(built)
   }
 
+  /// Like [`Self::composition_index`], reusing already-extracted `SparseTreeSources` on a cache miss.
+  pub(crate) fn composition_index_with_sources(
+    &self,
+    schedule: &GraphSchedule<'_>,
+    sources: &crate::partition::marginal::sparse::path_states::SparseTreeSources,
+  ) -> Result<Arc<CompositionIndex>, Report> {
+    let fp = topology_fingerprint(self, schedule);
+    if let Some(cached) = self.composition.get_matching(fp) {
+      return Ok(cached);
+    }
+    let built = Arc::new(CompositionIndex::new_ancestral_from_sources(
+      self,
+      &sources.preorder,
+      &sources.parents,
+      &sources.sources,
+      fp,
+    )?);
+    self.composition.set(Arc::clone(&built));
+    Ok(built)
+  }
+
   /// Upgrades the cached composition index when a nonroot `States` or `Reference` query arrives without a
   /// `GraphSchedule`.
   pub(crate) fn cache_composition_index(&self, index: Arc<CompositionIndex>) {

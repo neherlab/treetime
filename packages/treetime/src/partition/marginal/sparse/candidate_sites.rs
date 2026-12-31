@@ -101,6 +101,28 @@ impl CandidateSites {
     }
   }
 
+  /// Updates the labels of sorted `points` in place as `visit` streams `(pos, state)` in ascending position order.
+  pub(crate) fn relabel_sorted_points(
+    &mut self,
+    points: &[usize],
+    visit: impl FnOnce(&[usize], &mut dyn FnMut(usize, AsciiChar)),
+  ) {
+    if points.is_empty() {
+      return;
+    }
+    let mut cursor = 0_usize;
+    let sites = &mut self.sites;
+    visit(points, &mut |pos, found| {
+      while cursor < sites.len() && sites[cursor].0 < pos {
+        cursor += 1;
+      }
+      if cursor < sites.len() && sites[cursor].0 == pos {
+        sites[cursor].1 = found;
+        cursor += 1;
+      }
+    });
+  }
+
   pub(crate) fn fill_missing_references(&mut self, fill: impl Fn(usize, usize, AsciiChar) -> AsciiChar) {
     let n = self.n_messages;
     for (index, &(pos, state)) in self.sites.iter().enumerate() {

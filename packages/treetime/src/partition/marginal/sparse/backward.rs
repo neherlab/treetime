@@ -7,7 +7,10 @@ use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, S
 use crate::partition::marginal::sparse::message::{Operand, ProfileSpace, combine_messages, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::PathStates;
-use crate::partition::marginal::sparse::vertex::{FactorSide, ReadThrough, Vertex, VertexFactor, vertex_product};
+use crate::partition::marginal::sparse::primitive_profile::with_context;
+use crate::partition::marginal::sparse::vertex::{
+  FactorSide, ReadThrough, Vertex, VertexFactor, pass_saturation_enabled, saturation_gap, vertex_product_saturated,
+};
 use crate::partition::storage::sparse::{
   SharedProfiles, SharedTables, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
   SparseSeqDistribution,
@@ -119,19 +122,26 @@ impl SparseBackwardPass<'_> {
         read_through: read_through.ranges(),
       };
       let is_root = inheritance.parent(self.schedule, key).is_none();
-      let msg = vertex_product(
-        &vertex,
-        &factors,
-        is_root.then_some(gtr.pi()),
-        ProfileSpace::Probability,
-      )?;
+      let saturated_below =
+        (factors.len() >= 2 && pass_saturation_enabled()).then(|| saturation_gap(partition.fold));
+      let msg = with_context("backward", factors.len(), || {
+        vertex_product_saturated(
+          &vertex,
+          &factors,
+          is_root.then_some(gtr.pi()),
+          ProfileSpace::Probability,
+          saturated_below,
+        )
+      })?;
       (msg, no_data)
     };
 
     let (profile, parent_message, from_child) = match (inheritance.parent(self.schedule, key), edge_obs) {
       (Some((_, _, edge_key)), Some(_)) => {
         let branch_length = fix_branch_length(partition.total_length, self.branch_lengths[&edge_key]);
-        let from_child = propagate_raw(&gtr.expQt(branch_length).t().to_owned(), &msg_to_parent);
+        let from_child = with_context("backward", 1, || {
+          propagate_raw(&gtr.expQt(branch_length).t().to_owned(), &msg_to_parent)
+        });
         (
           SparseSeqDistribution::default(),
           smallvec![SparseEdgeBackward {

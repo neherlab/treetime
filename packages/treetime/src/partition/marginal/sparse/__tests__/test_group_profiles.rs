@@ -937,4 +937,225 @@ mod tests {
       profile.iter().map(|p| p.to_bits()).collect()
     }
   }
+
+  #[test]
+  fn test_combine_messages_log_lh_is_bit_identical_and_borrowed_log_tables_match() -> Result<(), Report> {
+    use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
+    use crate::partition::marginal::sparse::message::{
+      Operand, Operation, ProfileSpace, combine_messages, combine_messages_log_lh, group_specs,
+    };
+    use crate::partition::storage::sparse::{SharedProfiles, SharedTable, SharedTables, SparseSeqDistribution};
+    use crate::partition::storage::var_pos_map::VarPosMap;
+    use crate::seq::composition::Composition;
+    use ndarray::arr1;
+    use smallvec::smallvec;
+
+    let alphabet = &*NUC_ALPHABET;
+    let seq = Seq::try_from_str("ACGTACGTAAACCCGGGTTTACGTACGTAC")?;
+    let comp = Composition::with_seq(&seq, alphabet);
+    let make_table = |rows: [[f64; 4]; 4]| {
+      let mut profiles = SharedProfiles::default();
+      for (idx, state) in alphabet.canonical().enumerate() {
+        profiles.insert(state, smallvec![rows[idx][0], rows[idx][1], rows[idx][2], rows[idx][3]]);
+      }
+      profiles
+    };
+    let mut msg_a = SparseSeqDistribution {
+      shared: SharedTables::new(
+        make_table([
+          [0.8, 0.1, 0.05, 0.05],
+          [0.1, 0.7, 0.1, 0.1],
+          [0.05, 0.1, 0.8, 0.05],
+          [0.05, 0.05, 0.1, 0.8],
+        ]),
+        [SharedTable {
+          ranges: vec![(2, 10), (18, 24)].into(),
+          profiles: make_table([
+            [0.5, 0.3, 0.1, 0.1],
+            [0.2, 0.6, 0.1, 0.1],
+            [0.1, 0.1, 0.7, 0.1],
+            [0.1, 0.2, 0.2, 0.5],
+          ]),
+        }],
+      ),
+      variable: VarPosMap::default(),
+      log_lh: LogLh::new(-12.345),
+    };
+    msg_a.variable.insert(5, seq[5], &[0.1, 0.6, 0.2, 0.1]);
+    msg_a.variable.insert(21, seq[21], &[0.25, 0.25, 0.25, 0.25]);
+
+    let mut msg_b = SparseSeqDistribution {
+      shared: SharedTables::new(
+        make_table([
+          [0.7, 0.1, 0.1, 0.1],
+          [0.1, 0.7, 0.1, 0.1],
+          [0.1, 0.1, 0.7, 0.1],
+          [0.1, 0.1, 0.1, 0.7],
+        ]),
+        [SharedTable {
+          ranges: vec![(6, 15)].into(),
+          profiles: make_table([
+            [0.4, 0.4, 0.1, 0.1],
+            [0.3, 0.5, 0.1, 0.1],
+            [0.1, 0.2, 0.6, 0.1],
+            [0.2, 0.1, 0.2, 0.5],
+          ]),
+        }],
+      ),
+      variable: VarPosMap::default(),
+      log_lh: LogLh::new(-7.89),
+    };
+    msg_b.variable.insert(5, seq[5], &[0.05, 0.8, 0.1, 0.05]);
+    msg_b.variable.insert(14, seq[14], &[0.4, 0.3, 0.2, 0.1]);
+
+    let mut events = CandidateSiteEvents::with_capacity(2, 6);
+    for pos in [5, 14, 21] {
+      events.insert(pos, SiteSlot::State, seq[pos]);
+    }
+    let sites = events.finish();
+    let pi = arr1(&[0.3, 0.2, 0.2, 0.3]);
+    let operands = [Operand::multiply(&msg_a), Operand::multiply(&msg_b)];
+    let layers = [&msg_a.shared.ranged, &msg_b.shared.ranged];
+
+    let full = combine_messages(
+      &comp,
+      &operands,
+      &sites,
+      alphabet,
+      Some(&pi),
+      &seq,
+      group_specs(&layers, &[&[], &[(15, 18)]], &[]),
+      FoldTolerance::default(),
+      ProfileSpace::Probability,
+    )?;
+    let scalar = combine_messages_log_lh(
+      &comp,
+      &operands,
+      &sites,
+      alphabet,
+      Some(&pi),
+      &seq,
+      group_specs(&layers, &[&[], &[(15, 18)]], &[]),
+    )?;
+    assert_eq!(
+      scalar.value().to_bits(),
+      full.log_lh.value().to_bits(),
+      "combine_messages_log_lh must be bit-identical to combine_messages().log_lh"
+    );
+
+    // Also verify LogProbability Multiply (zero-copy Borrowed LogTables) + Divide recovers msg_a accurately.
+    let log_full = combine_messages(
+      &comp,
+      &operands,
+      &sites,
+      alphabet,
+      None,
+      &seq,
+      group_specs(&layers, &[&[], &[]], &[]),
+      FoldTolerance::default(),
+      ProfileSpace::LogProbability,
+    )?;
+    let div_operands = [
+      Operand {
+        message: &log_full,
+        space: ProfileSpace::LogProbability,
+        operation: Operation::Multiply,
+      },
+      Operand {
+        message: &msg_b,
+        space: ProfileSpace::Probability,
+        operation: Operation::Divide,
+      },
+    ];
+    let div_layers = [&log_full.shared.ranged, &msg_b.shared.ranged];
+    let recovered = combine_messages(
+      &comp,
+      &div_operands,
+      &sites,
+      alphabet,
+      None,
+      &seq,
+      group_specs(&div_layers, &[&[], &[]], &[]),
+      FoldTolerance::default(),
+      ProfileSpace::Probability,
+    )?;
+    let scalar_div = combine_messages_log_lh(
+      &comp,
+      &div_operands,
+      &sites,
+      alphabet,
+      None,
+      &seq,
+      group_specs(&div_layers, &[&[], &[]], &[]),
+    )?;
+    assert_eq!(scalar_div.value().to_bits(), recovered.log_lh.value().to_bits());
+    pretty_assert_abs_diff_eq!(recovered.log_lh.value(), msg_a.log_lh.value(), epsilon = 1e-10);
+    Ok(())
+  }
+
+  #[test]
+  fn test_polytomy_pass_saturation_matches_dense_and_unclipped_with_unknowns() -> Result<(), Report> {
+    use crate::partition::marginal::sparse::vertex::with_saturation_config;
+    use std::fmt::Write as _;
+    use treetime_utils::interval::range::range_contains;
+
+    let model = make_nonuniform_gtr()?;
+    // 20-child polytomy with very short branches (triggers -50 saturation easily), overlapping N/- spans, and
+    // per-child mutations, plus a sibling clade so the polytomy is an internal node with both parent & children.
+    let children = (0..20)
+      .map(|i| format!("c{i}:{}", if i % 5 == 0 { "0.02" } else { "0.0001" }))
+      .join(",");
+    let tree = format!("(({children})poly:0.01,(o1:0.05,o2:0.05)out:0.05)root;");
+    let mut alignment = String::new();
+    for i in 0..20 {
+      let seq: String = (0..120)
+        .map(|pos| {
+          if (pos + i * 7) % 53 < 12 {
+            'N'
+          } else if (pos + i * 11) % 71 < 8 {
+            '-'
+          } else if pos == (i * 5 + 3) % 120 {
+            'C'
+          } else {
+            'A'
+          }
+        })
+        .collect();
+      writeln!(alignment, ">c{i}\n{seq}")?;
+    }
+    let out_seq = "A".repeat(120);
+    writeln!(alignment, ">o1\n{out_seq}\n>o2\n{out_seq}")?;
+
+    let (dense_lh, dense) = run_dense_marginal_with_newick(&tree, &alignment, &model)?;
+    let (sat_lh, sat) = run_sparse_marginal_with_newick(&tree, &alignment, &model)?;
+    let (no_sat_lh, no_sat) = with_saturation_config(Some(-750.0), false, || {
+      run_sparse_marginal_with_newick(&tree, &alignment, &model)
+    })?;
+    pretty_assert_abs_diff_eq!(sat_lh, dense_lh, epsilon = 1e-7);
+    pretty_assert_abs_diff_eq!(sat_lh, no_sat_lh, epsilon = 1e-8);
+
+    // Compare every node's posterior probabilities across all observed sites against both dense and unclipped sparse.
+    let parsed = nwk_read(tree.as_bytes())?;
+    let alphabet = &*NUC_ALPHABET;
+    let keys = sat.likelihood_keys(&parsed.graph)?;
+    for node in parsed.graph.get_nodes() {
+      let key = node.key();
+      let no_data = &sat.node_states[&key].no_data;
+      for pos in 0..120 {
+        if range_contains(no_data, pos) {
+          continue;
+        }
+        let state = keys[&key][pos];
+        if !alphabet.is_canonical(state) {
+          continue;
+        }
+        let sat_p = sat.node_states[&key].profile.profile_at(pos, state).unwrap();
+        let no_sat_p = no_sat.node_states[&key].profile.profile_at(pos, state).unwrap();
+        let dense_p = dense.node_states[&key].profile.dis.row(pos);
+        pretty_assert_abs_diff_eq!(aview1(sat_p), aview1(no_sat_p), epsilon = 1e-7);
+        pretty_assert_abs_diff_eq!(aview1(sat_p), dense_p, epsilon = 1e-7);
+      }
+    }
+    Ok(())
+  }
 }

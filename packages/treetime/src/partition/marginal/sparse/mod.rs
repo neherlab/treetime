@@ -10,6 +10,7 @@ pub(crate) mod message;
 pub mod partition;
 pub(crate) mod path_states;
 pub(crate) mod placement;
+pub(crate) mod primitive_profile;
 pub(crate) mod reconstruct;
 pub(crate) mod regraft;
 pub(crate) mod reroot;

@@ -195,56 +195,27 @@ impl MissingRows {
         ranged: RangedTables::default(),
       };
     }
-    let src_spans = message.shared.ranged.spans();
-    let src_profiles = message.shared.ranged.profiles();
-    let mut out_profiles: Vec<SharedProfiles> = Vec::new();
-    let mut remap: Vec<Option<usize>> = vec![None; src_profiles.len()];
-    let mut default_id: Option<usize> = None;
+    let (default_ranges, table_ranges) = message.shared.ranged.partition_domain(&remaining);
+    let mut out_profiles: Vec<SharedProfiles> =
+      Vec::with_capacity(usize::from(!default_ranges.is_empty()) + table_ranges.len());
     let mut out_spans: Vec<(usize, usize, usize)> = Vec::new();
-
-    let mut span_idx = 0;
-    for &(mut cur, end) in &remaining {
-      while span_idx < src_spans.len() && src_spans[span_idx].1 <= cur {
-        span_idx += 1;
+    if !default_ranges.is_empty() {
+      let id = out_profiles.len();
+      out_profiles.push(message.shared.default.clone());
+      for (start, end) in default_ranges {
+        out_spans.push((start, end, id));
       }
-      while cur < end {
-        while span_idx < src_spans.len() && src_spans[span_idx].1 <= cur {
-          span_idx += 1;
-        }
-        if let Some(&(s_start, s_end, s_id)) = src_spans.get(span_idx)
-          && s_start < end
-        {
-          if cur < s_start {
-            let id = *default_id.get_or_insert_with(|| {
-              let id = out_profiles.len();
-              out_profiles.push(message.shared.default.clone());
-              id
-            });
-            out_spans.push((cur, s_start, id));
-            cur = s_start;
-          }
-          let seg_end = end.min(s_end);
-          let id = *remap[s_id].get_or_insert_with(|| {
-            let id = out_profiles.len();
-            out_profiles.push(src_profiles[s_id].clone());
-            id
-          });
-          out_spans.push((cur, seg_end, id));
-          cur = seg_end;
-        } else {
-          let id = *default_id.get_or_insert_with(|| {
-            let id = out_profiles.len();
-            out_profiles.push(message.shared.default.clone());
-            id
-          });
-          out_spans.push((cur, end, id));
-          cur = end;
-        }
+    }
+    for (src_id, ranges) in table_ranges {
+      let id = out_profiles.len();
+      out_profiles.push(message.shared.ranged.profile(src_id).clone());
+      for (start, end) in ranges {
+        out_spans.push((start, end, id));
       }
     }
     Self {
       variable,
-      ranged: RangedTables::from_sorted_spans(out_profiles, out_spans),
+      ranged: RangedTables::from_unsorted_spans(out_profiles, out_spans),
     }
   }
 

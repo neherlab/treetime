@@ -7,6 +7,7 @@
 //! message of `s` keeps the states of `s` as its reference, translated by the key: the positions where the states of
 //! `s` and `a` differ.
 
+#[cfg(test)]
 use crate::alphabet::alphabet::Alphabet;
 use crate::gtr::expanding_bracket::{SearchRange, minimize_with_expanding_bracket};
 use crate::gtr::gtr::GTR;
@@ -17,16 +18,21 @@ use crate::partition::marginal::sparse::message::{ProfileSpace, propagate_raw, w
 use crate::partition::marginal::sparse::message::{SiteRow, SiteRows};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::PathStates;
-use crate::partition::marginal::sparse::path_states::{NodeSeq, ReferenceSeq};
+#[cfg(test)]
+use crate::partition::marginal::sparse::path_states::NodeSeq;
+use crate::partition::marginal::sparse::path_states::ReferenceSeq;
+use crate::partition::marginal::sparse::primitive_profile::{detail_scope, scope, with_context};
 use crate::partition::marginal::sparse::vertex::{
-  FactorSide, Vertex, VertexFactor, vertex_product_with_sequence, vertex_site_rows,
+  FactorSide, Vertex, VertexFactor, fold_saturated_at, inherited_composition, saturation_gap,
+  vertex_log_lh_with_sequence, vertex_product_with_sequence, vertex_site_rows,
 };
+#[cfg(test)]
+use crate::partition::marginal::sparse::vertex::EXACT_UNDERFLOW_GAP;
+pub(crate) use crate::partition::marginal::sparse::vertex::divisor_spread;
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::optimize::sparse::{GroupedSiteContributions, PartitionContribution};
 use crate::partition::storage::observation_ranges::ObservationRanges;
-use crate::partition::storage::sparse::{
-  FitchSeqDistribution, SharedProfiles, SparseNodeObs, SparseSeqDistribution,
-};
+use crate::partition::storage::sparse::{FitchSeqDistribution, SparseNodeObs, SparseSeqDistribution};
 use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward};
 use eyre::Report;
 use itertools::{Itertools, izip};
@@ -40,7 +46,6 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, LogLh};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
-use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::make_internal_report;
 
 /// A message arriving at the vertex of an attachment, with its side and the length that separates it from the vertex.
@@ -184,29 +189,15 @@ fn collecting_obs(
   states: &PathStates<'_>,
   key: GraphNodeKey,
 ) -> Result<SparseNodeObs, Report> {
-  let alphabet = &partition.alphabet;
   let own = &partition.obs_nodes()[&key];
-  let mut composition = own.composition.clone();
-  let (gained, inherited) = if own.ranges.non_char.is_empty() {
-    (vec![], vec![])
-  } else {
-    let node = states.node(key);
-    let gained = node.ancestral_gaps(&own.ranges.non_char);
-    let inherited = range_difference(&own.ranges.non_char, &gained);
-    (gained, inherited)
-  };
-  if !inherited.is_empty() {
-    for (state, count) in alphabet
-      .canonical()
-      .zip(states.node(key).count_ancestral_states(alphabet, &inherited, &[])?)
-    {
-      composition.adjust_count(state, isize::try_from(count)?);
-    }
-  }
-  Ok(SparseNodeObs {
-    ranges: ObservationRanges::new(vec![], gained),
-    composition,
-    fitch: FitchSeqDistribution::default(),
+  scope("ReadThrough", own.ranges.non_char.len(), || {
+    let (composition, gained, _inherited) =
+      inherited_composition(partition, states, key, own, &own.ranges.non_char)?;
+    Ok(SparseNodeObs {
+      ranges: ObservationRanges::new(vec![], gained),
+      composition,
+      fitch: FitchSeqDistribution::default(),
+    })
   })
 }
 
@@ -539,82 +530,20 @@ pub(crate) fn take_saturated_away() -> usize {
   SATURATED_AWAY.with(|count| count.replace(0))
 }
 
-const UNDERFLOW_GAP: f64 = -750.0;
-
-pub(crate) fn divisor_spread(message: &SparseSeqDistribution) -> f64 {
-  let spread = |row: &[f64]| {
-    let (min, max) = row.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), &v| {
-      (min.min(v), max.max(v))
-    });
-    if min > 0.0 && max.is_finite() {
-      max.ln() - min.ln()
-    } else {
-      f64::INFINITY
-    }
-  };
-  message
-    .shared
-    .tables()
-    .flat_map(SharedProfiles::iter)
-    .map(|profile| spread(&profile.dis))
-    .chain(message.variable.iter().map(|(_, site)| spread(site.dis)))
-    .fold(0.0, f64::max)
-}
-
+#[cfg(test)]
 pub(crate) fn saturated_winner(row: &[f64], spread: f64) -> Option<usize> {
-  let winner = row.iter().position(|&v| v == 0.0)?;
-  let threshold = UNDERFLOW_GAP - spread;
-  row
-    .iter()
-    .enumerate()
-    .all(|(index, &v)| index == winner || v < threshold)
-    .then_some(winner)
+  crate::partition::marginal::sparse::vertex::saturated_winner_at(row, EXACT_UNDERFLOW_GAP - spread)
 }
 
+#[cfg(test)]
 pub(crate) fn fold_saturated(
   full: &mut SparseSeqDistribution,
   spread: f64,
   sequence: &dyn NodeSeq,
   alphabet: &Alphabet,
 ) {
-  if !spread.is_finite() {
-    return;
-  }
-  let default_winner = |state: AsciiChar, shared: &SharedProfiles| {
-    shared
-      .get(state)
-      .and_then(|profile| saturated_winner(&profile.dis, spread))
-  };
-  if !full.shared.ranged.is_empty() {
-    let default = &full.shared.default;
-    let foldable = |profiles: &SharedProfiles| {
-      profiles.iter().all(|profile| {
-        saturated_winner(&profile.dis, spread)
-          .is_some_and(|winner| default_winner(profile.state, default) == Some(winner))
-      })
-    };
-    let ranged = std::mem::take(&mut full.shared.ranged);
-    full.shared.ranged = ranged.retained(|profiles| !foldable(profiles));
-  }
-  let positions = full.variable.iter().map(|(&pos, _)| (pos, pos + 1)).collect_vec();
-  if positions.is_empty() {
-    return;
-  }
-  let mut references = Vec::with_capacity(positions.len());
-  sequence.for_each_state(&positions, &mut |pos, state| references.push((pos, state)));
-  let shared = &full.shared;
-  #[cfg(test)]
-  let before = full.variable.iter().count();
-  full.variable.retain(|pos, label, dis| {
-    let readable = references
-      .binary_search_by_key(&pos, |&(at, _)| at)
-      .is_ok_and(|index| references[index].1 == label && alphabet.is_canonical(label));
-    let foldable = readable
-      && saturated_winner(dis, spread).is_some_and(|winner| default_winner(label, shared.at(pos)) == Some(winner));
-    !foldable
-  });
-  #[cfg(test)]
-  EXPLICIT_AWAY.with(|count| count.set(count.get() + before - full.variable.iter().count()));
+  let dropped = fold_saturated_at(full, EXACT_UNDERFLOW_GAP - spread, &[], sequence, alphabet);
+  EXPLICIT_AWAY.with(|count| count.set(count.get() + dropped));
 }
 
 #[cfg(test)]
@@ -740,114 +669,126 @@ fn fit_lengths(
   minimum: &[f64],
   settings: &FitSettings,
 ) -> Result<Vec<Option<f64>>, Report> {
-  let Some(first) = parts.first() else {
-    return Ok(start.to_vec());
-  };
-  let total_length = first.partition.total_length;
-  let transition = |gtr: &GTR, length: f64| gtr.expQt(fix_branch_length(total_length, length)).t().to_owned();
-  let transitions_at = |lengths: &[Option<f64>]| {
-    parts
-      .iter()
-      .map(|part| {
-        lengths
-          .iter()
-          .map(|length| length.map(|length| transition(part.gtr, length)))
-          .collect::<Vec<_>>()
-      })
-      .collect::<Vec<_>>()
-  };
-  // The summed log-likelihood, with the transitions of some arms overridden in every partition.
-  let score_of = |transitions: &[Vec<Option<Array2<f64>>>], overrides: &[Vec<(usize, Array2<f64>)>]| -> f64 {
-    izip!(parts, transitions, overrides)
-      .map(|(part, transitions, overrides)| {
-        let overrides = overrides
-          .iter()
-          .map(|(arm, transition)| (*arm, transition))
-          .collect::<Vec<_>>();
-        rows_log_lh(part.gtr, part.rows, transitions, &overrides)
-      })
-      .sum()
-  };
-  let unchanged = parts.iter().map(|_| vec![]).collect::<Vec<_>>();
-  let mut lengths = start.to_vec();
-  let mut transitions = transitions_at(&lengths);
-  let mut score = score_of(&transitions, &unchanged);
-  let mut best = (score, lengths.clone());
-  for _ in 0..settings.rounds {
-    for &arm in free {
-      let contributions = izip!(parts, &transitions)
-        .map(|(part, transitions)| {
-          let mut grouped = GroupedSiteContributions::with_capacity(part.rows.rows.len());
-          for row in &part.rows.rows {
-            let mut outside = part.gtr.pi().clone();
-            for (other, (profile, transition)) in izip!(&row.profiles, transitions).enumerate() {
-              if other != arm {
-                outside *= &propagated(transition.as_ref(), profile);
-              }
-            }
-            grouped.add(
-              row.count,
-              aview1(&row.profiles[arm]).dot(part.gtr.v()) * outside.dot(&part.gtr.v_inv().t()),
-            );
-          }
-          OptimizationContribution::Sparse(PartitionContribution::new(grouped.into_vec(), part.gtr))
-        })
-        .collect::<Vec<_>>();
-      let length = optimal_branch_length(&contributions, lengths[arm].unwrap_or(0.0), total_length)?.max(minimum[arm]);
-      lengths[arm] = Some(length);
-      for (part, transitions) in izip!(parts, &mut transitions) {
-        transitions[arm] = Some(transition(part.gtr, length));
-      }
-    }
-    for (a, b) in free.iter().copied().tuple_combinations() {
-      let (Some(length_a), Some(length_b)) = (lengths[a], lengths[b]) else {
-        continue;
+  with_context("fit", free.len(), || {
+    scope("Fit", free.len(), || {
+      let Some(first) = parts.first() else {
+        return Ok(start.to_vec());
       };
-      let sum = length_a + length_b;
-      if sum <= 0.0 || minimum[a] + minimum[b] >= sum {
-        continue;
-      }
-      let split = |fraction: f64| {
+      let total_length = first.partition.total_length;
+      let transition = |gtr: &GTR, length: f64| gtr.expQt(fix_branch_length(total_length, length)).t().to_owned();
+      let transitions_at = |lengths: &[Option<f64>]| {
         parts
           .iter()
           .map(|part| {
-            vec![
-              (a, transition(part.gtr, sum * fraction)),
-              (b, transition(part.gtr, sum * (1.0 - fraction))),
-            ]
+            lengths
+              .iter()
+              .map(|length| length.map(|length| transition(part.gtr, length)))
+              .collect::<Vec<_>>()
           })
           .collect::<Vec<_>>()
       };
-      let range = SearchRange {
-        lower: minimum[a] / sum,
-        upper: 1.0 - minimum[b] / sum,
-        step: RIDGE_STEP,
-        abs_tol: settings.ridge_tolerance,
+      // The summed log-likelihood, with the transitions of some arms overridden in every partition.
+      let score_of = |transitions: &[Vec<Option<Array2<f64>>>], overrides: &[Vec<(usize, Array2<f64>)>]| -> f64 {
+        detail_scope("Trials", parts.iter().map(|p| p.rows.rows.len()).sum(), || {
+          izip!(parts, transitions, overrides)
+            .map(|(part, transitions, overrides)| {
+              let overrides = overrides
+                .iter()
+                .map(|(arm, transition)| (*arm, transition))
+                .collect::<Vec<_>>();
+              rows_log_lh(part.gtr, part.rows, transitions, &overrides)
+            })
+            .sum()
+        })
       };
-      let found = minimize_with_expanding_bracket(&range, length_a / sum, |fraction| {
-        Ok(-score_of(&transitions, &split(fraction)))
-      })?;
-      if -found.cost > score_of(&transitions, &unchanged) {
-        lengths[a] = Some(sum * found.x);
-        lengths[b] = Some(sum * (1.0 - found.x));
-        for (transitions, overrides) in izip!(&mut transitions, split(found.x)) {
-          for (arm, transition) in overrides {
-            transitions[arm] = Some(transition);
+      let unchanged = parts.iter().map(|_| vec![]).collect::<Vec<_>>();
+      let mut lengths = start.to_vec();
+      let mut transitions = transitions_at(&lengths);
+      let mut score = score_of(&transitions, &unchanged);
+      let mut best = (score, lengths.clone());
+      for _ in 0..settings.rounds {
+        for &arm in free {
+          let contributions = detail_scope("Contributions", parts.len(), || {
+            izip!(parts, &transitions)
+              .map(|(part, transitions)| {
+                let mut grouped = GroupedSiteContributions::with_capacity(part.rows.rows.len());
+                for row in &part.rows.rows {
+                  let mut outside = part.gtr.pi().clone();
+                  for (other, (profile, transition)) in izip!(&row.profiles, transitions).enumerate() {
+                    if other != arm {
+                      outside *= &propagated(transition.as_ref(), profile);
+                    }
+                  }
+                  grouped.add(
+                    row.count,
+                    aview1(&row.profiles[arm]).dot(part.gtr.v()) * outside.dot(&part.gtr.v_inv().t()),
+                  );
+                }
+                OptimizationContribution::Sparse(PartitionContribution::new(grouped.into_vec(), part.gtr))
+              })
+              .collect::<Vec<_>>()
+          });
+          let length =
+            optimal_branch_length(&contributions, lengths[arm].unwrap_or(0.0), total_length)?.max(minimum[arm]);
+          lengths[arm] = Some(length);
+          for (part, transitions) in izip!(parts, &mut transitions) {
+            transitions[arm] = Some(transition(part.gtr, length));
           }
         }
+        for (a, b) in free.iter().copied().tuple_combinations() {
+          let (Some(length_a), Some(length_b)) = (lengths[a], lengths[b]) else {
+            continue;
+          };
+          let sum = length_a + length_b;
+          if sum <= 0.0 || minimum[a] + minimum[b] >= sum {
+            continue;
+          }
+          detail_scope("Ridge", parts.iter().map(|p| p.rows.rows.len()).sum(), || {
+            let split = |fraction: f64| {
+              parts
+                .iter()
+                .map(|part| {
+                  vec![
+                    (a, transition(part.gtr, sum * fraction)),
+                    (b, transition(part.gtr, sum * (1.0 - fraction))),
+                  ]
+                })
+                .collect::<Vec<_>>()
+            };
+            let range = SearchRange {
+              lower: minimum[a] / sum,
+              upper: 1.0 - minimum[b] / sum,
+              step: RIDGE_STEP,
+              abs_tol: settings.ridge_tolerance,
+            };
+            let found = minimize_with_expanding_bracket(&range, length_a / sum, |fraction| {
+              Ok(-score_of(&transitions, &split(fraction)))
+            })?;
+            if -found.cost > score_of(&transitions, &unchanged) {
+              lengths[a] = Some(sum * found.x);
+              lengths[b] = Some(sum * (1.0 - found.x));
+              for (transitions, overrides) in izip!(&mut transitions, split(found.x)) {
+                for (arm, transition) in overrides {
+                  transitions[arm] = Some(transition);
+                }
+              }
+            }
+            Ok::<_, Report>(())
+          })?;
+        }
+        let next = score_of(&transitions, &unchanged);
+        if next > best.0 {
+          best = (next, lengths.clone());
+        }
+        let gain = next - score;
+        score = next;
+        if gain < settings.tolerance {
+          break;
+        }
       }
-    }
-    let next = score_of(&transitions, &unchanged);
-    if next > best.0 {
-      best = (next, lengths.clone());
-    }
-    let gain = next - score;
-    score = next;
-    if gain < settings.tolerance {
-      break;
-    }
-  }
-  Ok(best.1)
+      Ok(best.1)
+    })
+  })
 }
 
 /// The first step and the tolerance of the position of the vertex along a split edge, as fractions of its length.
@@ -1608,11 +1549,15 @@ impl Walk<'_> {
   /// The parsimony cost of every place in the radius, each with the split of its substitutions and the place the walk
   /// crossed to reach its edge. It reads the keys only.
   fn costs(&self, radius: usize) -> Result<Vec<PlaceCost>, Report> {
-    let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
-    let key = cross_key(&[], up_parsimony_changes(self.states, subtree));
-    let mut costs = vec![];
-    self.walk_costs(parent, None, &key, None, radius, &mut costs)?;
-    Ok(costs)
+    with_context("parsimony", 0, || {
+      scope("Parsimony", 1, || {
+        let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
+        let key = cross_key(&[], up_parsimony_changes(self.states, subtree));
+        let mut costs = vec![];
+        self.walk_costs(parent, None, &key, None, radius, &mut costs)?;
+        Ok(costs)
+      })
+    })
   }
 
   fn walk_costs(
@@ -1719,27 +1664,32 @@ impl Walk<'_> {
     if !steps.iter().copied().any(is_target) {
       return Ok(());
     }
-    let frame = self.frame(node)?;
+    let frame = with_context("walk", 0, || self.frame(node))?;
     // Every side of the node but the subtree: the side the walk came from, whose message it carries, and the sides
     // that the fitted tree describes.
     let mut arms: Vec<(Option<Step>, Propagated<'_>)> = vec![];
     if let Some(carried) = carried {
       arms.push((
         None,
-        self
-          .carried_arm(carried, node, came_from, 1.0)?
-          .propagate(self.partition, self.gtr),
+        with_context("walk", 1, || {
+          Ok::<_, Report>(
+            self
+              .carried_arm(carried, node, came_from, 1.0)?
+              .propagate(self.partition, self.gtr),
+          )
+        })?,
       ));
     }
     for &step in &steps {
       if Some(step) != came_from && step.edge() != self.pruned {
         arms.push((
           Some(step),
-          self.fitted_arm(step, 1.0).propagate(self.partition, self.gtr),
+          with_context("walk", 1, || self.fitted_arm(step, 1.0).propagate(self.partition, self.gtr)),
         ));
       }
     }
     let n_targets = steps.iter().copied().filter(|&step| is_target(step)).count();
+    let gap = saturation_gap(self.partition.fold);
     let full = if n_targets > 1 && arms.len() >= context.division_from {
       let factors = arms.iter().map(|(_, arm)| arm.factor()).collect::<Vec<_>>();
       let spread = arms
@@ -1747,20 +1697,30 @@ impl Walk<'_> {
         .filter(|(step, _)| step.is_some_and(is_target))
         .map(|(_, arm)| divisor_spread(&arm.message))
         .fold(0.0, f64::max);
-      let saturated_below = (spread.is_finite() && clip_saturated()).then_some(UNDERFLOW_GAP - spread);
+      let saturated_below = (spread.is_finite() && clip_saturated()).then_some(gap - spread);
       // In log space, no state underflows, so that dividing out any one side is exact.
       let mut full = walk_phase("full product", node.as_usize(), || {
-        product(&frame, &factors, None, ProfileSpace::LogProbability, saturated_below)
+        with_context("full_product", factors.len(), || {
+          product(&frame, &factors, None, ProfileSpace::LogProbability, saturated_below)
+        })
       })?;
       if intern_full_products() {
         #[cfg(test)]
         let before = full.shared.ranged.len();
-        fold_saturated(
-          &mut full,
-          spread,
-          &ReferenceSeq(self.states.node(node)),
-          &self.partition.alphabet,
-        );
+        with_context("full_product", 0, || {
+          scope("FoldSaturated", full.variable.len(), || {
+            let dropped = fold_saturated_at(
+              &mut full,
+              gap - spread,
+              &frame.obs.ranges.non_char,
+              &ReferenceSeq(self.states.node(node)),
+              &self.partition.alphabet,
+            );
+            #[cfg(test)]
+            EXPLICIT_AWAY.with(|count| count.set(count.get() + dropped));
+            let _ = dropped;
+          });
+        });
         #[cfg(test)]
         SATURATED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.len()));
       }
@@ -1779,7 +1739,9 @@ impl Walk<'_> {
           arms[position].1.factor().divided(),
         ];
         walk_phase("division", node.as_usize(), || {
-          product(&frame, &factors, None, ProfileSpace::Probability, None)
+          with_context("division", 2, || {
+            product(&frame, &factors, None, ProfileSpace::Probability, None)
+          })
         })?
       } else {
         let factors = arms
@@ -1789,13 +1751,15 @@ impl Walk<'_> {
           .map(|(_, (_, arm))| arm.factor())
           .collect::<Vec<_>>();
         walk_phase("narrow product", node.as_usize(), || {
-          product(
-            &frame,
-            &factors,
-            None,
-            ProfileSpace::Probability,
-            clip_saturated().then_some(UNDERFLOW_GAP),
-          )
+          with_context("narrow_product", factors.len(), || {
+            product(
+              &frame,
+              &factors,
+              None,
+              ProfileSpace::Probability,
+              clip_saturated().then_some(gap),
+            )
+          })
         })?
       };
       let (next, back) = self.across(node, target)?;
@@ -1816,7 +1780,9 @@ impl Walk<'_> {
         places.push(if context.collect_rows {
           Scored::Rows {
             target: target.edge(),
-            rows: self.attachment_rows(&frame, &outside, target, key, context)?,
+            rows: with_context("rows", 3, || {
+              self.attachment_rows(&frame, &outside, target, key, context)
+            })?,
             near_is_above,
           }
         } else {
@@ -1824,7 +1790,9 @@ impl Walk<'_> {
             target: target.edge(),
             lengths,
             log_lh: walk_phase("attachment", node.as_usize(), || {
-              self.attachment_log_lh(&frame, &outside, target, key, context, (near, far, lengths.pendant))
+              with_context("attachment", 3, || {
+                self.attachment_log_lh(&frame, &outside, target, key, context, (near, far, lengths.pendant))
+              })
             })?,
             cost: 0,
           })
@@ -1879,7 +1847,20 @@ impl Walk<'_> {
         },
       ),
     ];
-    Ok(product(frame, &factors, Some(self.gtr.pi()), ProfileSpace::Probability, None)?.log_lh)
+    let vertex = Vertex {
+      partition: frame.partition,
+      states: frame.states,
+      key: frame.key,
+      obs: &frame.obs,
+      no_data: &[],
+      read_through: &[],
+    };
+    vertex_log_lh_with_sequence(
+      &vertex,
+      &ReferenceSeq(frame.states.node(frame.key)),
+      &factors,
+      Some(self.gtr.pi()),
+    )
   }
 
   /// The log-likelihood of the tree as it is, which every move is weighed against: the product at the parent of the

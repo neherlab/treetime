@@ -136,6 +136,18 @@ impl CompositionIndex {
     Self::build_modes(partition, schedule, false)
   }
 
+  /// Builds an immutable composition index with `Ancestral` (and root `States`/`Reference`) from pre-extracted
+  /// partition sources, avoiding recomputing `SparseTreeSources::new`.
+  pub(crate) fn new_ancestral_from_sources(
+    partition: &PartitionMarginalSparse,
+    preorder: &[GraphNodeKey],
+    parents: &NodeMap<(GraphNodeKey, GraphEdgeKey)>,
+    sources: &NodeMap<Vec<((usize, usize), InsertionSource)>>,
+    fingerprint: u64,
+  ) -> Result<Self, Report> {
+    Self::build_from_sources(partition, preorder, parents, sources, fingerprint, false)
+  }
+
   /// Builds an immutable composition index with all three reading modes from pre-extracted partition sources.
   pub(crate) fn new_from_sources(
     partition: &PartitionMarginalSparse,
@@ -143,6 +155,17 @@ impl CompositionIndex {
     parents: &NodeMap<(GraphNodeKey, GraphEdgeKey)>,
     sources: &NodeMap<Vec<((usize, usize), InsertionSource)>>,
     fingerprint: u64,
+  ) -> Result<Self, Report> {
+    Self::build_from_sources(partition, preorder, parents, sources, fingerprint, true)
+  }
+
+  fn build_from_sources(
+    partition: &PartitionMarginalSparse,
+    preorder: &[GraphNodeKey],
+    parents: &NodeMap<(GraphNodeKey, GraphEdgeKey)>,
+    sources: &NodeMap<Vec<((usize, usize), InsertionSource)>>,
+    fingerprint: u64,
+    include_observed: bool,
   ) -> Result<Self, Report> {
     let length = partition.length;
     let _ = u32::try_from(length)
@@ -155,7 +178,15 @@ impl CompositionIndex {
     }
     let (n_states, table) = canonical_table(&partition.alphabet)?;
     let storage = if n_states == 4 {
-      Storage::Dna4(Snapshot::build(Dna4, partition, preorder, parents, sources, &table, true)?)
+      Storage::Dna4(Snapshot::build(
+        Dna4,
+        partition,
+        preorder,
+        parents,
+        sources,
+        &table,
+        include_observed,
+      )?)
     } else {
       Storage::Generic(Snapshot::build(
         Generic { n_states },
@@ -164,14 +195,14 @@ impl CompositionIndex {
         parents,
         sources,
         &table,
-        true,
+        include_observed,
       )?)
     };
     Ok(Self {
       length,
       n_states,
       fingerprint,
-      has_observed: true,
+      has_observed: include_observed,
       storage,
     })
   }
@@ -322,6 +353,149 @@ impl CompositionIndex {
       Storage::Generic(snapshot) => snapshot.state_at(key, mode, pos)?,
     };
     Ok(state.and_then(|s| alphabet.canonical().nth(usize::from(s))))
+  }
+
+  /// Returns sorted, disjoint, coalesced sub-ranges of `ranges` where `key` has no canonical state in `Ancestral`
+  /// mode (always present in every `CompositionIndex`). Out-of-partition nodes treat all positions as non-canonical.
+  pub(crate) fn ancestral_non_canonical_ranges(&self, key: GraphNodeKey, ranges: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    if ranges.is_empty() {
+      return Vec::new();
+    }
+    let normalized = normalize_ranges_for_query(ranges);
+    if normalized.is_empty() {
+      return Vec::new();
+    }
+    match &self.storage {
+      Storage::Dna4(snapshot) => snapshot.ancestral_non_canonical_ranges(key, &normalized),
+      Storage::Generic(snapshot) => snapshot.ancestral_non_canonical_ranges(key, &normalized),
+    }
+  }
+
+  /// Mode-checked version of `ancestral_non_canonical_ranges` for any [`CompositionMode`].
+  #[cfg(test)]
+  pub(crate) fn non_canonical_ranges(
+    &self,
+    key: GraphNodeKey,
+    mode: CompositionMode,
+    ranges: &[(usize, usize)],
+  ) -> Result<Vec<(usize, usize)>, Report> {
+    if !self.supports(key, mode) {
+      return Err(make_internal_report!(
+        "CompositionIndex does not hold {:?} mode for node {key}",
+        mode
+      ));
+    }
+    if ranges.is_empty() {
+      return Ok(Vec::new());
+    }
+    let normalized = normalize_ranges_for_query(ranges);
+    if normalized.is_empty() {
+      return Ok(Vec::new());
+    }
+    match &self.storage {
+      Storage::Dna4(snapshot) => snapshot.non_canonical_ranges(key, mode, &normalized),
+      Storage::Generic(snapshot) => snapshot.non_canonical_ranges(key, mode, &normalized),
+    }
+  }
+
+  /// Visits every sorted position in `points` in `Ancestral` mode in one descent of the persistent arena, passing
+  /// `Some(canonical_char)` or `None` when the position has no canonical state.
+  pub(crate) fn for_each_ancestral_point(
+    &self,
+    alphabet: &Alphabet,
+    key: GraphNodeKey,
+    points: &[usize],
+    visit: &mut dyn FnMut(usize, Option<AsciiChar>),
+  ) {
+    if points.is_empty() {
+      return;
+    }
+    debug_assert!(points.is_sorted(), "point queries must be sorted ascending");
+    let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
+    match &self.storage {
+      Storage::Dna4(snapshot) => snapshot.for_each_ancestral_point(key, points, &canonical, visit),
+      Storage::Generic(snapshot) => snapshot.for_each_ancestral_point(key, points, &canonical, visit),
+    }
+  }
+
+  /// Visits every position in `ranges` in `Ancestral` mode in ascending position order, passing `Some(canonical_char)`
+  /// or `None` when the position has no canonical state.
+  pub(crate) fn for_each_ancestral_range(
+    &self,
+    alphabet: &Alphabet,
+    key: GraphNodeKey,
+    ranges: &[(usize, usize)],
+    visit: &mut dyn FnMut(usize, Option<AsciiChar>),
+  ) {
+    if ranges.is_empty() {
+      return;
+    }
+    let normalized = normalize_ranges_for_query(ranges);
+    if normalized.is_empty() {
+      return;
+    }
+    let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
+    match &self.storage {
+      Storage::Dna4(snapshot) => snapshot.for_each_ancestral_range(key, &normalized, &canonical, visit),
+      Storage::Generic(snapshot) => snapshot.for_each_ancestral_range(key, &normalized, &canonical, visit),
+    }
+  }
+
+  /// Mode-checked version of `for_each_ancestral_point` for any [`CompositionMode`].
+  #[cfg(test)]
+  pub(crate) fn for_each_point_state(
+    &self,
+    alphabet: &Alphabet,
+    key: GraphNodeKey,
+    mode: CompositionMode,
+    points: &[usize],
+    visit: &mut dyn FnMut(usize, Option<AsciiChar>),
+  ) -> Result<(), Report> {
+    if !self.supports(key, mode) {
+      return Err(make_internal_report!(
+        "CompositionIndex does not hold {:?} mode for node {key}",
+        mode
+      ));
+    }
+    if points.is_empty() {
+      return Ok(());
+    }
+    debug_assert!(points.is_sorted(), "point queries must be sorted ascending");
+    let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
+    match &self.storage {
+      Storage::Dna4(snapshot) => snapshot.for_each_point_state(key, mode, points, &canonical, visit),
+      Storage::Generic(snapshot) => snapshot.for_each_point_state(key, mode, points, &canonical, visit),
+    }
+  }
+
+  /// Mode-checked version of `for_each_ancestral_range` for any [`CompositionMode`].
+  #[cfg(test)]
+  pub(crate) fn for_each_range_state(
+    &self,
+    alphabet: &Alphabet,
+    key: GraphNodeKey,
+    mode: CompositionMode,
+    ranges: &[(usize, usize)],
+    visit: &mut dyn FnMut(usize, Option<AsciiChar>),
+  ) -> Result<(), Report> {
+    if !self.supports(key, mode) {
+      return Err(make_internal_report!(
+        "CompositionIndex does not hold {:?} mode for node {key}",
+        mode
+      ));
+    }
+    if ranges.is_empty() {
+      return Ok(());
+    }
+    let normalized = normalize_ranges_for_query(ranges);
+    if normalized.is_empty() {
+      return Ok(());
+    }
+    let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
+    match &self.storage {
+      Storage::Dna4(snapshot) => snapshot.for_each_range_state(key, mode, &normalized, &canonical, visit),
+      Storage::Generic(snapshot) => snapshot.for_each_range_state(key, mode, &normalized, &canonical, visit),
+    }
   }
 
   /// Counts canonical states on `ranges` (clamping endpoints to `self.length`), returning `Err` if `mode` is not
@@ -537,6 +711,7 @@ trait Repr: Copy + std::fmt::Debug {
   fn zero_leaf(self) -> Self::LeafMasks;
   fn fill_leaf(self, state: u8, len: usize) -> Self::LeafMasks;
   fn leaf_is_empty(self, leaf: &Self::LeafMasks) -> bool;
+  fn leaf_any_mask(self, leaf: &Self::LeafMasks) -> u64;
   fn leaf_counts(self, leaf: &Self::LeafMasks, mask: u64, dst: &mut [u32]);
   fn leaf_state_at(self, leaf: &Self::LeafMasks, bit: usize) -> Option<u8>;
   fn leaf_clear_mask(self, leaf: &mut Self::LeafMasks, mask: u64);
@@ -549,6 +724,14 @@ trait Repr: Copy + std::fmt::Debug {
   #[cfg(test)]
   fn literal_bytes(self, lit: &Self::Literal) -> usize;
   fn literal_count_range(self, lit: &Self::Literal, start: usize, end: usize, dst: &mut [u32]);
+  fn literal_non_canonical_ranges(
+    self,
+    lit: &Self::Literal,
+    start: usize,
+    end: usize,
+    base_pos: usize,
+    out: &mut Vec<(usize, usize)>,
+  );
   fn literal_state_at(self, lit: &Self::Literal, pos: usize) -> Option<u8>;
   fn literal_extract_block(self, lit: &Self::Literal, src_offset: usize, len: usize) -> Self::LeafMasks;
   fn literal_copy_into_leaf(
@@ -604,7 +787,12 @@ impl Repr for Dna4 {
 
   #[inline]
   fn leaf_is_empty(self, leaf: &[u64; 4]) -> bool {
-    (leaf[0] | leaf[1] | leaf[2] | leaf[3]) == 0
+    self.leaf_any_mask(leaf) == 0
+  }
+
+  #[inline]
+  fn leaf_any_mask(self, leaf: &[u64; 4]) -> u64 {
+    leaf[0] | leaf[1] | leaf[2] | leaf[3]
   }
 
   #[inline]
@@ -714,6 +902,65 @@ impl Repr for Dna4 {
     self.leaf_counts(&lit.masks[last_blk], hi_mask, dst);
   }
 
+  fn literal_non_canonical_ranges(
+    self,
+    lit: &DnaLiteral,
+    start: usize,
+    end: usize,
+    base_pos: usize,
+    out: &mut Vec<(usize, usize)>,
+  ) {
+    if start >= end {
+      return;
+    }
+    debug_assert!(end <= lit.len);
+    let first_blk = start >> BLOCK_SHIFT;
+    let last_blk = (end - 1) >> BLOCK_SHIFT;
+    if first_blk == last_blk {
+      let s_bit = start & BLOCK_MASK;
+      let e_bit = ((end - 1) & BLOCK_MASK) + 1;
+      let qmask = bit_mask(s_bit, e_bit);
+      let empty = !self.leaf_any_mask(&lit.masks[first_blk]) & qmask;
+      if empty != 0 {
+        emit_bit_runs(empty, base_pos - s_bit, out);
+      }
+      return;
+    }
+    let s_bit = start & BLOCK_MASK;
+    let lo_mask = bit_mask(s_bit, BLOCK_LEN);
+    let lo_empty = !self.leaf_any_mask(&lit.masks[first_blk]) & lo_mask;
+    if lo_empty != 0 {
+      emit_bit_runs(lo_empty, base_pos - s_bit, out);
+    }
+    if first_blk + 1 < last_blk {
+      let below = &lit.cumulative[first_blk + 1];
+      let above = &lit.cumulative[last_blk];
+      let canonical_total: usize = (0..4)
+        .map(|s| usize::try_from(above[s] - below[s]).unwrap_or(0))
+        .sum();
+      let expected = (last_blk - (first_blk + 1)) << BLOCK_SHIFT;
+      if canonical_total == 0 {
+        let int_start = base_pos + (((first_blk + 1) << BLOCK_SHIFT) - start);
+        push_coalesced(out, int_start, int_start + expected);
+      } else if canonical_total < expected {
+        for blk in (first_blk + 1)..last_blk {
+          let empty = !self.leaf_any_mask(&lit.masks[blk]);
+          if empty != 0 {
+            let blk_pos = base_pos + ((blk << BLOCK_SHIFT) - start);
+            emit_bit_runs(empty, blk_pos, out);
+          }
+        }
+      }
+    }
+    let e_bit = ((end - 1) & BLOCK_MASK) + 1;
+    let hi_mask = bit_mask(0, e_bit);
+    let hi_empty = !self.leaf_any_mask(&lit.masks[last_blk]) & hi_mask;
+    if hi_empty != 0 {
+      let blk_pos = base_pos + ((last_blk << BLOCK_SHIFT) - start);
+      emit_bit_runs(hi_empty, blk_pos, out);
+    }
+  }
+
   #[inline]
   fn literal_state_at(self, lit: &DnaLiteral, pos: usize) -> Option<u8> {
     let blk = &lit.masks[pos >> BLOCK_SHIFT];
@@ -811,7 +1058,11 @@ impl Repr for Generic {
   }
 
   fn leaf_is_empty(self, leaf: &Box<[u64]>) -> bool {
-    leaf.iter().all(|&word| word == 0)
+    self.leaf_any_mask(leaf) == 0
+  }
+
+  fn leaf_any_mask(self, leaf: &Box<[u64]>) -> u64 {
+    leaf.iter().fold(0_u64, |acc, &word| acc | word)
   }
 
   fn leaf_counts(self, leaf: &Box<[u64]>, mask: u64, dst: &mut [u32]) {
@@ -918,6 +1169,70 @@ impl Repr for Generic {
     let hi_base = last_blk * n;
     for (s, slot) in dst.iter_mut().enumerate() {
       *slot += (lit.masks[hi_base + s] & hi_mask).count_ones();
+    }
+  }
+
+  fn literal_non_canonical_ranges(
+    self,
+    lit: &GenericLiteral,
+    start: usize,
+    end: usize,
+    base_pos: usize,
+    out: &mut Vec<(usize, usize)>,
+  ) {
+    if start >= end {
+      return;
+    }
+    debug_assert!(end <= lit.len);
+    let n = lit.n_states;
+    let block_any = |blk: usize| -> u64 {
+      let base = blk * n;
+      lit.masks[base..base + n].iter().fold(0_u64, |acc, &w| acc | w)
+    };
+    let first_blk = start >> BLOCK_SHIFT;
+    let last_blk = (end - 1) >> BLOCK_SHIFT;
+    if first_blk == last_blk {
+      let s_bit = start & BLOCK_MASK;
+      let e_bit = ((end - 1) & BLOCK_MASK) + 1;
+      let qmask = bit_mask(s_bit, e_bit);
+      let empty = !block_any(first_blk) & qmask;
+      if empty != 0 {
+        emit_bit_runs(empty, base_pos - s_bit, out);
+      }
+      return;
+    }
+    let s_bit = start & BLOCK_MASK;
+    let lo_mask = bit_mask(s_bit, BLOCK_LEN);
+    let lo_empty = !block_any(first_blk) & lo_mask;
+    if lo_empty != 0 {
+      emit_bit_runs(lo_empty, base_pos - s_bit, out);
+    }
+    if first_blk + 1 < last_blk {
+      let below = (first_blk + 1) * n;
+      let above = last_blk * n;
+      let canonical_total: usize = (0..n)
+        .map(|s| usize::try_from(lit.cumulative[above + s] - lit.cumulative[below + s]).unwrap_or(0))
+        .sum();
+      let expected = (last_blk - (first_blk + 1)) << BLOCK_SHIFT;
+      if canonical_total == 0 {
+        let int_start = base_pos + (((first_blk + 1) << BLOCK_SHIFT) - start);
+        push_coalesced(out, int_start, int_start + expected);
+      } else if canonical_total < expected {
+        for blk in (first_blk + 1)..last_blk {
+          let empty = !block_any(blk);
+          if empty != 0 {
+            let blk_pos = base_pos + ((blk << BLOCK_SHIFT) - start);
+            emit_bit_runs(empty, blk_pos, out);
+          }
+        }
+      }
+    }
+    let e_bit = ((end - 1) & BLOCK_MASK) + 1;
+    let hi_mask = bit_mask(0, e_bit);
+    let hi_empty = !block_any(last_blk) & hi_mask;
+    if hi_empty != 0 {
+      let blk_pos = base_pos + ((last_blk << BLOCK_SHIFT) - start);
+      emit_bit_runs(hi_empty, blk_pos, out);
     }
   }
 
@@ -1202,6 +1517,185 @@ impl<R: Repr> Snapshot<R> {
       .get(mode)
       .ok_or_else(|| make_internal_report!("CompositionIndex does not hold {:?} mode for node {key}", mode))?;
     Ok(query_point(self.repr, &self.arena, root, 0, self.n_blocks, pos))
+  }
+
+  fn ancestral_non_canonical_ranges(&self, key: GraphNodeKey, ranges: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    let Some(versions) = self.versions.get(key) else {
+      return ranges.to_vec();
+    };
+    self.non_canonical_from_root(versions.ancestral, ranges)
+  }
+
+  #[cfg(test)]
+  fn non_canonical_ranges(
+    &self,
+    key: GraphNodeKey,
+    mode: CompositionMode,
+    ranges: &[(usize, usize)],
+  ) -> Result<Vec<(usize, usize)>, Report> {
+    let Some(versions) = self.versions.get(key) else {
+      return Ok(ranges.to_vec());
+    };
+    let root = versions
+      .get(mode)
+      .ok_or_else(|| make_internal_report!("CompositionIndex does not hold {:?} mode for node {key}", mode))?;
+    Ok(self.non_canonical_from_root(root, ranges))
+  }
+
+  fn non_canonical_from_root(&self, root: NodeId, ranges: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    if self.length > 0 {
+      collect_non_canonical_node(
+        self.repr,
+        &self.arena,
+        root,
+        0,
+        self.n_blocks,
+        self.length,
+        ranges,
+        &mut out,
+      );
+    }
+    for &(start, end) in ranges {
+      if end > self.length {
+        push_coalesced(&mut out, start.max(self.length), end);
+      }
+    }
+    out
+  }
+
+  fn for_each_ancestral_point(
+    &self,
+    key: GraphNodeKey,
+    points: &[usize],
+    canonical: &[AsciiChar],
+    visit: &mut dyn FnMut(usize, Option<AsciiChar>),
+  ) {
+    let Some(versions) = self.versions.get(key) else {
+      for &pos in points {
+        visit(pos, None);
+      }
+      return;
+    };
+    self.for_each_point_from_root(versions.ancestral, points, canonical, visit);
+  }
+
+  #[cfg(test)]
+  fn for_each_point_state(
+    &self,
+    key: GraphNodeKey,
+    mode: CompositionMode,
+    points: &[usize],
+    canonical: &[AsciiChar],
+    visit: &mut dyn FnMut(usize, Option<AsciiChar>),
+  ) -> Result<(), Report> {
+    let Some(versions) = self.versions.get(key) else {
+      for &pos in points {
+        visit(pos, None);
+      }
+      return Ok(());
+    };
+    let root = versions
+      .get(mode)
+      .ok_or_else(|| make_internal_report!("CompositionIndex does not hold {:?} mode for node {key}", mode))?;
+    self.for_each_point_from_root(root, points, canonical, visit);
+    Ok(())
+  }
+
+  fn for_each_point_from_root(
+    &self,
+    root: NodeId,
+    points: &[usize],
+    canonical: &[AsciiChar],
+    visit: &mut dyn FnMut(usize, Option<AsciiChar>),
+  ) {
+    let in_bounds = points.partition_point(|&pos| pos < self.length);
+    if in_bounds > 0 {
+      visit_points_node(
+        self.repr,
+        &self.arena,
+        root,
+        0,
+        self.n_blocks,
+        &points[..in_bounds],
+        canonical,
+        visit,
+      );
+    }
+    for &pos in &points[in_bounds..] {
+      visit(pos, None);
+    }
+  }
+
+  fn for_each_ancestral_range(
+    &self,
+    key: GraphNodeKey,
+    ranges: &[(usize, usize)],
+    canonical: &[AsciiChar],
+    visit: &mut dyn FnMut(usize, Option<AsciiChar>),
+  ) {
+    let Some(versions) = self.versions.get(key) else {
+      for &(start, end) in ranges {
+        for pos in start..end {
+          visit(pos, None);
+        }
+      }
+      return;
+    };
+    self.for_each_range_from_root(versions.ancestral, ranges, canonical, visit);
+  }
+
+  #[cfg(test)]
+  fn for_each_range_state(
+    &self,
+    key: GraphNodeKey,
+    mode: CompositionMode,
+    ranges: &[(usize, usize)],
+    canonical: &[AsciiChar],
+    visit: &mut dyn FnMut(usize, Option<AsciiChar>),
+  ) -> Result<(), Report> {
+    let Some(versions) = self.versions.get(key) else {
+      for &(start, end) in ranges {
+        for pos in start..end {
+          visit(pos, None);
+        }
+      }
+      return Ok(());
+    };
+    let root = versions
+      .get(mode)
+      .ok_or_else(|| make_internal_report!("CompositionIndex does not hold {:?} mode for node {key}", mode))?;
+    self.for_each_range_from_root(root, ranges, canonical, visit);
+    Ok(())
+  }
+
+  fn for_each_range_from_root(
+    &self,
+    root: NodeId,
+    ranges: &[(usize, usize)],
+    canonical: &[AsciiChar],
+    visit: &mut dyn FnMut(usize, Option<AsciiChar>),
+  ) {
+    if self.length > 0 {
+      visit_ranges_node(
+        self.repr,
+        &self.arena,
+        root,
+        0,
+        self.n_blocks,
+        self.length,
+        ranges,
+        canonical,
+        visit,
+      );
+    }
+    for &(start, end) in ranges {
+      if end > self.length {
+        for pos in start.max(self.length)..end {
+          visit(pos, None);
+        }
+      }
+    }
   }
 
   fn count(
@@ -2293,6 +2787,277 @@ fn push_coalesced(out: &mut Vec<(usize, usize)>, start: usize, end: usize) {
   match out.last_mut() {
     Some(last) if last.1 == start => last.1 = end,
     _ => out.push((start, end)),
+  }
+}
+
+fn emit_bit_runs(mut bits: u64, base_pos: usize, out: &mut Vec<(usize, usize)>) {
+  while bits != 0 {
+    let run_start = usize::try_from(bits.trailing_zeros()).unwrap_or(0);
+    let shifted = bits >> run_start;
+    let run_len = usize::try_from(shifted.trailing_ones()).unwrap_or(0);
+    push_coalesced(out, base_pos + run_start, base_pos + run_start + run_len);
+    bits &= !bit_mask(run_start, run_start + run_len);
+  }
+}
+
+fn normalize_ranges_for_query(ranges: &[(usize, usize)]) -> std::borrow::Cow<'_, [(usize, usize)]> {
+  let is_clean = ranges.iter().all(|&(start, end)| start < end) && ranges.is_sorted_by(|a, b| a.1 < b.0);
+  if is_clean {
+    return std::borrow::Cow::Borrowed(ranges);
+  }
+  let valid: Vec<(usize, usize)> = ranges.iter().copied().filter(|&(start, end)| start < end).collect();
+  if valid.is_empty() {
+    return std::borrow::Cow::Owned(Vec::new());
+  }
+  std::borrow::Cow::Owned(range_union(&[valid]))
+}
+
+#[expect(clippy::too_many_arguments, reason = "recursive non-canonical range collection")]
+fn collect_non_canonical_node<R: Repr>(
+  repr: R,
+  arena: &Arena<R>,
+  node_id: NodeId,
+  lo_block: usize,
+  hi_block: usize,
+  seq_len: usize,
+  ranges: &[(usize, usize)],
+  out: &mut Vec<(usize, usize)>,
+) {
+  if ranges.is_empty() {
+    return;
+  }
+  let lo_pos = lo_block << BLOCK_SHIFT;
+  let hi_pos = (hi_block << BLOCK_SHIFT).min(seq_len);
+  match arena.node(node_id) {
+    TreeNode::Empty => {
+      for &(rs, re) in ranges {
+        let s = rs.max(lo_pos);
+        let e = re.min(hi_pos);
+        if s < e {
+          push_coalesced(out, s, e);
+        }
+      }
+    },
+    TreeNode::Fill(_) => {},
+    TreeNode::LiteralSlice { lit, offset } => {
+      let literal = arena.literal(*lit);
+      let off = usize::try_from(*offset).unwrap_or(0);
+      for &(rs, re) in ranges {
+        let s = rs.max(lo_pos);
+        let e = re.min(hi_pos);
+        if s < e {
+          repr.literal_non_canonical_ranges(literal, off + (s - lo_pos), off + (e - lo_pos), s, out);
+        }
+      }
+    },
+    TreeNode::Leaf(leaf_id) => {
+      let mut qmask = 0_u64;
+      for &(rs, re) in ranges {
+        let s = rs.max(lo_pos);
+        let e = re.min(hi_pos);
+        if s < e {
+          qmask |= bit_mask(s - lo_pos, e - lo_pos);
+        }
+      }
+      let empty = !repr.leaf_any_mask(arena.leaf(*leaf_id)) & qmask;
+      if empty != 0 {
+        emit_bit_runs(empty, lo_pos, out);
+      }
+    },
+    TreeNode::Branch { left, right, totals } => {
+      let total_canonical: u32 = totals.as_ref().iter().copied().sum();
+      let span = checked_u32(hi_pos - lo_pos);
+      if total_canonical == span {
+        return;
+      }
+      if total_canonical == 0 {
+        for &(rs, re) in ranges {
+          let s = rs.max(lo_pos);
+          let e = re.min(hi_pos);
+          if s < e {
+            push_coalesced(out, s, e);
+          }
+        }
+        return;
+      }
+      let mid_block = lo_block + ((hi_block - lo_block) >> 1);
+      let mid_pos = mid_block << BLOCK_SHIFT;
+      let left_end = ranges.partition_point(|&(s, _)| s < mid_pos);
+      let right_start = ranges.partition_point(|&(_, e)| e <= mid_pos);
+      if left_end > 0 {
+        collect_non_canonical_node(repr, arena, *left, lo_block, mid_block, seq_len, &ranges[..left_end], out);
+      }
+      if right_start < ranges.len() {
+        collect_non_canonical_node(
+          repr,
+          arena,
+          *right,
+          mid_block,
+          hi_block,
+          seq_len,
+          &ranges[right_start..],
+          out,
+        );
+      }
+    },
+  }
+}
+
+#[expect(clippy::too_many_arguments, reason = "recursive sorted point state traversal")]
+fn visit_points_node<R: Repr>(
+  repr: R,
+  arena: &Arena<R>,
+  node_id: NodeId,
+  lo_block: usize,
+  hi_block: usize,
+  points: &[usize],
+  canonical: &[AsciiChar],
+  visit: &mut dyn FnMut(usize, Option<AsciiChar>),
+) {
+  debug_assert!(!points.is_empty());
+  let lo_pos = lo_block << BLOCK_SHIFT;
+  match arena.node(node_id) {
+    TreeNode::Empty => {
+      for &pos in points {
+        visit(pos, None);
+      }
+    },
+    TreeNode::Fill(state) => {
+      let ch = canonical[usize::from(*state)];
+      for &pos in points {
+        visit(pos, Some(ch));
+      }
+    },
+    TreeNode::LiteralSlice { lit, offset } => {
+      let literal = arena.literal(*lit);
+      let off = usize::try_from(*offset).unwrap_or(0);
+      for &pos in points {
+        let ch = repr
+          .literal_state_at(literal, off + (pos - lo_pos))
+          .map(|s| canonical[usize::from(s)]);
+        visit(pos, ch);
+      }
+    },
+    TreeNode::Leaf(leaf_id) => {
+      let leaf = arena.leaf(*leaf_id);
+      for &pos in points {
+        let ch = repr
+          .leaf_state_at(leaf, pos - lo_pos)
+          .map(|s| canonical[usize::from(s)]);
+        visit(pos, ch);
+      }
+    },
+    TreeNode::Branch { left, right, .. } => {
+      let mid_block = lo_block + ((hi_block - lo_block) >> 1);
+      let mid_pos = mid_block << BLOCK_SHIFT;
+      let split = points.partition_point(|&pos| pos < mid_pos);
+      if split > 0 {
+        visit_points_node(repr, arena, *left, lo_block, mid_block, &points[..split], canonical, visit);
+      }
+      if split < points.len() {
+        visit_points_node(
+          repr,
+          arena,
+          *right,
+          mid_block,
+          hi_block,
+          &points[split..],
+          canonical,
+          visit,
+        );
+      }
+    },
+  }
+}
+
+#[expect(clippy::too_many_arguments, reason = "recursive range state traversal")]
+fn visit_ranges_node<R: Repr>(
+  repr: R,
+  arena: &Arena<R>,
+  node_id: NodeId,
+  lo_block: usize,
+  hi_block: usize,
+  seq_len: usize,
+  ranges: &[(usize, usize)],
+  canonical: &[AsciiChar],
+  visit: &mut dyn FnMut(usize, Option<AsciiChar>),
+) {
+  if ranges.is_empty() {
+    return;
+  }
+  let lo_pos = lo_block << BLOCK_SHIFT;
+  let hi_pos = (hi_block << BLOCK_SHIFT).min(seq_len);
+  match arena.node(node_id) {
+    TreeNode::Empty => {
+      for &(rs, re) in ranges {
+        for pos in rs.max(lo_pos)..re.min(hi_pos) {
+          visit(pos, None);
+        }
+      }
+    },
+    TreeNode::Fill(state) => {
+      let ch = canonical[usize::from(*state)];
+      for &(rs, re) in ranges {
+        for pos in rs.max(lo_pos)..re.min(hi_pos) {
+          visit(pos, Some(ch));
+        }
+      }
+    },
+    TreeNode::LiteralSlice { lit, offset } => {
+      let literal = arena.literal(*lit);
+      let off = usize::try_from(*offset).unwrap_or(0);
+      for &(rs, re) in ranges {
+        for pos in rs.max(lo_pos)..re.min(hi_pos) {
+          let ch = repr
+            .literal_state_at(literal, off + (pos - lo_pos))
+            .map(|s| canonical[usize::from(s)]);
+          visit(pos, ch);
+        }
+      }
+    },
+    TreeNode::Leaf(leaf_id) => {
+      let leaf = arena.leaf(*leaf_id);
+      for &(rs, re) in ranges {
+        for pos in rs.max(lo_pos)..re.min(hi_pos) {
+          let ch = repr
+            .leaf_state_at(leaf, pos - lo_pos)
+            .map(|s| canonical[usize::from(s)]);
+          visit(pos, ch);
+        }
+      }
+    },
+    TreeNode::Branch { left, right, .. } => {
+      let mid_block = lo_block + ((hi_block - lo_block) >> 1);
+      let mid_pos = mid_block << BLOCK_SHIFT;
+      let left_end = ranges.partition_point(|&(s, _)| s < mid_pos);
+      let right_start = ranges.partition_point(|&(_, e)| e <= mid_pos);
+      if left_end > 0 {
+        visit_ranges_node(
+          repr,
+          arena,
+          *left,
+          lo_block,
+          mid_block,
+          seq_len,
+          &ranges[..left_end],
+          canonical,
+          visit,
+        );
+      }
+      if right_start < ranges.len() {
+        visit_ranges_node(
+          repr,
+          arena,
+          *right,
+          mid_block,
+          hi_block,
+          seq_len,
+          &ranges[right_start..],
+          canonical,
+          visit,
+        );
+      }
+    },
   }
 }
 

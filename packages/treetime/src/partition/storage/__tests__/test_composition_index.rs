@@ -1378,4 +1378,187 @@ mod tests {
     );
     Ok(())
   }
+
+  #[test]
+  fn test_non_canonical_ranges_and_state_traversals_match_oracle_across_alphabets() -> Result<(), Report> {
+    let alphabets = [AlphabetName::Nuc, AlphabetName::Aa, AlphabetName::AaNoStop];
+    for (idx, name) in alphabets.into_iter().enumerate() {
+      let alphabet = Alphabet::new(name)?;
+      let canonical: Vec<AsciiChar> = alphabet.canonical().collect();
+      let gap = alphabet.gap();
+      let unk = alphabet.unknown();
+      let mut rng = get_random_number_generator(42 + u64::try_from(idx).unwrap_or(0));
+      let len = 300;
+      let mut s = Vec::with_capacity(len);
+      for i in 0..len {
+        if (30..55).contains(&i) {
+          s.push(gap);
+        } else if (120..135).contains(&i) {
+          s.push(unk);
+        } else {
+          s.push(canonical[rng.random_range(0..canonical.len())]);
+        }
+      }
+      let root_seq = Seq::from_iter(s);
+      let NwkParse { graph, names, .. } = nwk_read(&b"((A:0.1,B:0.1)X:0.1,(C:0.1,D:0.1)Y:0.1)R;"[..])?;
+      let schedule = GraphSchedule::new(&graph)?;
+      let mut obs_nodes = NodeMap::new();
+      let mut obs_edges = EdgeMap::new();
+      for node in graph.get_nodes() {
+        let mut seq = root_seq.clone();
+        if &names[node.key()] == "B" {
+          for ch in &mut seq.as_mut_slice()[70..95] {
+            *ch = unk;
+          }
+        }
+        obs_nodes.insert(node.key(), SparseNodeObs::new(&seq, &alphabet));
+      }
+      for edge in graph.get_edges() {
+        let mut indels = Vec::new();
+        let mut subs = Vec::new();
+        if &names[edge.target()] == "A" {
+          // Insert canonical sequence across a root gap.
+          let ins_seq: Seq = (0..25).map(|i| canonical[i % canonical.len()]).collect();
+          indels.push(InDel {
+            kind: InDelKind::Insertion,
+            range: (30, 55),
+            seq: ins_seq,
+            split_from: None,
+          });
+          subs.push(Sub::new(root_seq[10], 10_usize, canonical[0])?);
+        } else if &names[edge.target()] == "C" {
+          // Delete a canonical range.
+          let del_seq: Seq = root_seq.as_slice()[150..230].iter().copied().collect();
+          indels.push(InDel {
+            kind: InDelKind::Deletion,
+            range: (150, 230),
+            seq: del_seq,
+            split_from: None,
+          });
+        }
+        obs_edges.insert(edge.key(), SparseEdgeObs::new(subs, indels));
+      }
+      let partition = PartitionMarginalSparse::new(
+        alphabet.clone(),
+        len,
+        root_seq,
+        obs_nodes,
+        obs_edges,
+        Inheritance::ALL,
+      );
+      let index = CompositionIndex::new(&partition, &schedule)?;
+      let query_ranges = [(0, 60), (65, 140), (145, 250), (260, len)];
+      let query_points: Vec<usize> = (0..len).step_by(3).collect();
+
+      for &key in schedule.preorder() {
+        for mode in [
+          CompositionMode::States,
+          CompositionMode::Reference,
+          CompositionMode::Ancestral,
+        ] {
+          let mut expected_all = Vec::with_capacity(len);
+          for pos in 0..len {
+            expected_all.push(index.state_at(&alphabet, key, mode, pos)?);
+          }
+          // Check for_each_point_state
+          let mut got_points = Vec::new();
+          index.for_each_point_state(&alphabet, key, mode, &query_points, &mut |pos, st| {
+            got_points.push((pos, st));
+          })?;
+          let exp_points: Vec<(usize, Option<AsciiChar>)> =
+            query_points.iter().map(|&p| (p, expected_all[p])).collect();
+          assert_eq!(got_points, exp_points, "point mismatch for {name:?} node {key} mode {mode:?}");
+
+          // Check for_each_range_state
+          let mut got_ranges = Vec::new();
+          index.for_each_range_state(&alphabet, key, mode, &query_ranges, &mut |pos, st| {
+            got_ranges.push((pos, st));
+          })?;
+          let exp_ranges: Vec<(usize, Option<AsciiChar>)> = query_ranges
+            .iter()
+            .flat_map(|&(s, e)| (s..e).map(|p| (p, expected_all[p])))
+            .collect();
+          assert_eq!(got_ranges, exp_ranges, "range mismatch for {name:?} node {key} mode {mode:?}");
+
+          // Check non_canonical_ranges
+          let got_non_canon = index.non_canonical_ranges(key, mode, &query_ranges)?;
+          let mut exp_non_canon: Vec<(usize, usize)> = Vec::new();
+          for &(s, e) in &query_ranges {
+            for pos in s..e {
+              if expected_all[pos].is_none() {
+                match exp_non_canon.last_mut() {
+                  Some(last) if last.1 == pos => last.1 = pos + 1,
+                  _ => exp_non_canon.push((pos, pos + 1)),
+                }
+              }
+            }
+          }
+          assert_eq!(
+            got_non_canon, exp_non_canon,
+            "non_canonical_ranges mismatch for {name:?} node {key} mode {mode:?}"
+          );
+        }
+      }
+    }
+    Ok(())
+  }
+
+  #[test]
+  fn test_non_canonical_ranges_fast_on_million_bp_indel() -> Result<(), Report> {
+    let alphabet = Alphabet::default();
+    let width = 1_000_000;
+    let total_len = width + 16;
+    let mut root_bytes = vec![b'-'; total_len];
+    root_bytes[..8].fill(b'A');
+    root_bytes[total_len - 8..].fill(b'C');
+    let root_seq: Seq = root_bytes.into_iter().map(AsciiChar::from_byte_unchecked).collect();
+
+    let NwkParse { graph, names, .. } = nwk_read(&b"(A:0.1,B:0.1)R;"[..])?;
+    let schedule = GraphSchedule::new(&graph)?;
+    let mut obs_nodes = NodeMap::new();
+    let mut obs_edges = EdgeMap::new();
+    for node in graph.get_nodes() {
+      obs_nodes.insert(node.key(), SparseNodeObs::new(&root_seq, &alphabet));
+    }
+    let ins_seq: Seq = (0..width)
+      .map(|i| AsciiChar::from_byte_unchecked(b"ACGT"[i % 4]))
+      .collect();
+    for edge in graph.get_edges() {
+      let indels = if &names[edge.target()] == "A" {
+        vec![InDel {
+          kind: InDelKind::Insertion,
+          range: (8, 8 + width),
+          seq: ins_seq.clone(),
+          split_from: None,
+        }]
+      } else {
+        vec![]
+      };
+      obs_edges.insert(edge.key(), SparseEdgeObs::new(vec![], indels));
+    }
+    let partition = PartitionMarginalSparse::new(
+      alphabet,
+      total_len,
+      root_seq,
+      obs_nodes,
+      obs_edges,
+      Inheritance::ALL,
+    );
+    let states = PathStates::new(&partition, &schedule)?;
+    let root_key = graph.get_nodes().find(|n| &names[n.key()] == "R").unwrap().key();
+    let b_key = graph.get_nodes().find(|n| &names[n.key()] == "B").unwrap().key();
+
+    // Root inherits the 1M-bp insertion source in Ancestral mode -> zero gaps across the entire 1M-bp range!
+    let t0 = Instant::now();
+    for _ in 0..100 {
+      assert!(states.node(root_key).ancestral_gaps(&[(8, 8 + width)]).is_empty());
+      assert!(states.node(b_key).ancestral_gaps(&[(8, 8 + width)]).is_empty());
+    }
+    assert!(
+      t0.elapsed().as_millis() < 200,
+      "200 ancestral_gaps queries over a 1M-bp indel took {:?} (expected O(1) prefix-sum skip)",
+      t0.elapsed()
+    );
+    Ok(())
+  }
 }

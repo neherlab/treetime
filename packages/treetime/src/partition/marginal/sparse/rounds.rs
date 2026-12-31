@@ -371,20 +371,25 @@ impl Refined {
   pub(crate) fn round(&mut self, settings: &RoundSettings, cancel: &dyn Cancel) -> Result<Round, Report> {
     let started = Instant::now();
     let mut throttle = Throttle::new(SEARCH_PROGRESS_EVERY, started);
-    let found = self.search(settings, cancel, &mut |at| {
-      let now = Instant::now();
-      if throttle.due(now) {
-        debug!(
-          "SPR search: {}/{} prunes, {} candidates, {:.1?}, at edge {}",
-          at.done,
-          at.total,
-          at.candidates,
-          now - started,
-          at.pruned
-        );
-      }
-    })?;
-    let selection = select(&self.graph, &found, settings.margin)?;
+    let do_search = || -> Result<(Vec<Candidate>, Selection), Report> {
+      let found = self.search(settings, cancel, &mut |at| {
+        let now = Instant::now();
+        if throttle.due(now) {
+          debug!(
+            "SPR search: {}/{} prunes, {} candidates, {:.1?}, at edge {}",
+            at.done,
+            at.total,
+            at.candidates,
+            now - started,
+            at.pruned
+          );
+        }
+      })?;
+      let selection = select(&self.graph, &found, settings.margin)?;
+      Ok((found, selection))
+    };
+    let (found, selection) =
+      crate::partition::marginal::sparse::primitive_profile::run_profiled_same_thread(do_search)?;
     let n_candidates = found.len();
     let search_time = started.elapsed();
     let started = Instant::now();

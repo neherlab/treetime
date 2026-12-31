@@ -45,6 +45,12 @@ impl NodeSeq for Seq {
       }
     }
   }
+
+  fn for_each_point_state(&self, points: &[usize], visit: &mut dyn FnMut(usize, AsciiChar)) {
+    for &pos in points {
+      visit(pos, self[pos]);
+    }
+  }
 }
 
 pub(crate) trait NodeSeq {
@@ -66,6 +72,12 @@ pub(crate) trait NodeSeq {
   ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report>;
 
   fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar));
+
+  /// Visits every sorted position in `points` with the node's state there.
+  fn for_each_point_state(&self, points: &[usize], visit: &mut dyn FnMut(usize, AsciiChar)) {
+    let ranges: Vec<(usize, usize)> = points.iter().map(|&pos| (pos, pos + 1)).collect();
+    self.for_each_state(&ranges, visit);
+  }
 }
 
 pub(crate) fn count_states(
@@ -206,7 +218,8 @@ pub(crate) struct PathStates<'a> {
   spans: EdgeMap<(usize, usize)>,
   roots: NodeMap<()>,
   sources: NodeMap<Vec<((usize, usize), Source)>>,
-  readable: NodeMap<Arc<[((usize, usize), Source)]>>,
+  #[cfg(test)]
+  readable: OnceLock<NodeMap<Arc<[((usize, usize), Source)]>>>,
   gained: EdgeMap<Vec<Change>>,
   changes: EdgeMap<Vec<Change>>,
   parsimony: OnceLock<EdgeMap<Vec<Change>>>,
@@ -218,13 +231,14 @@ pub(crate) struct PathStates<'a> {
 
 impl<'a> PathStates<'a> {
   pub(crate) fn new(partition: &'a PartitionMarginalSparse, schedule: &GraphSchedule<'_>) -> Result<Self, Report> {
+    let tree = SparseTreeSources::new(partition, schedule)?;
+    let composition = partition.composition_index_with_sources(schedule, &tree)?;
     let SparseTreeSources {
       preorder,
       roots: root_keys,
       parents,
       sources,
-    } = SparseTreeSources::new(partition, schedule)?;
-    let composition = partition.composition_index(schedule)?;
+    } = tree;
     let mut sorted_subs = EdgeMap::new();
     let mut spans = EdgeMap::new();
     let mut roots = NodeMap::new();
@@ -259,7 +273,8 @@ impl<'a> PathStates<'a> {
       spans,
       roots,
       sources,
-      readable: NodeMap::new(),
+      #[cfg(test)]
+      readable: OnceLock::new(),
       gained: EdgeMap::new(),
       changes: EdgeMap::new(),
       parsimony: OnceLock::new(),
@@ -268,7 +283,6 @@ impl<'a> PathStates<'a> {
       #[cfg(test)]
       legacy_root_counts: OnceLock::new(),
     };
-    states.readable = states.collect_readable(schedule);
     let (gained, changes) = states.collect_changes();
     states.gained = gained;
     states.changes = changes;
@@ -296,12 +310,13 @@ impl<'a> PathStates<'a> {
       .map_err(|msg| make_internal_report!("Failed to upgrade composition index to full modes: {msg}"))
   }
 
-  fn collect_readable(&self, schedule: &GraphSchedule<'_>) -> NodeMap<Arc<[((usize, usize), Source)]>> {
+  #[cfg(test)]
+  fn collect_readable(&self) -> NodeMap<Arc<[((usize, usize), Source)]>> {
     let mut readable: NodeMap<Arc<[((usize, usize), Source)]>> = NodeMap::new();
     if self.sources.is_empty() {
       return readable;
     }
-    for &key in schedule.preorder() {
+    for &key in &self.preorder {
       let own = self.sources.get(key).map_or(&[][..], Vec::as_slice);
       let inherited = self
         .parents
@@ -330,6 +345,7 @@ impl<'a> PathStates<'a> {
     readable
   }
 
+  #[cfg(test)]
   fn source_slice(&self, (edge, index): Source, (start, end): (usize, usize)) -> &[AsciiChar] {
     let indel = &self.partition.obs_edges()[&edge].indels[index];
     &indel.seq[start - indel.range.0..end - indel.range.0]
@@ -548,8 +564,9 @@ impl<'a> PathStates<'a> {
         };
       }
       if self.roots.contains_key(key) {
+        #[cfg(test)]
         if reading == Reading::Ancestral
-          && let Some(entries) = self.readable.get(origin)
+          && let Some(entries) = self.readable.get_or_init(|| self.collect_readable()).get(origin)
         {
           let mut hits = vec![];
           let mut next = 0;
@@ -565,6 +582,7 @@ impl<'a> PathStates<'a> {
             remaining = range_difference(&remaining, &hits);
           }
         }
+        let _ = origin;
         return Overrides {
           base: Some(key),
           remaining,
@@ -654,6 +672,10 @@ impl NodeSeq for ReferenceSeq<'_, '_> {
   fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
     self.0.for_each_ancestral_state(ranges, visit);
   }
+
+  fn for_each_point_state(&self, points: &[usize], visit: &mut dyn FnMut(usize, AsciiChar)) {
+    self.0.for_each_ancestral_point(points, visit);
+  }
 }
 
 pub(crate) struct PathSeq<'s, 'a> {
@@ -701,34 +723,7 @@ impl PathSeq<'_, '_> {
   /// The parts of the ranges where the node has no canonical state even read through deletions: sequence that an
   /// insertion below gained, and unknown ancestral states.
   pub(crate) fn ancestral_gaps(&self, ranges: &[(usize, usize)]) -> Vec<(usize, usize)> {
-    let alphabet = &self.states.partition.alphabet;
-    let Overrides { base, remaining, parts } = self.states.overrides(self.key, ranges, Reading::Ancestral);
-    let mut gaps = vec![];
-    // The sequence of an indel is a stretch of states; only a filled stretch can lack one.
-    for ((start, end), part) in parts {
-      match part {
-        Part::Fill(state) => {
-          if !alphabet.is_canonical(state) {
-            gaps.push((start, end));
-          }
-        },
-        Part::Slice(states) => {
-          gaps.extend(
-            (start..end)
-              .filter(|&pos| !alphabet.is_canonical(states[pos - start]))
-              .map(|pos| (pos, pos + 1)),
-          );
-        },
-      }
-    }
-    match base {
-      Some(base) => gaps.extend(range_intersection(&[
-        remaining,
-        self.states.partition.obs_nodes()[&base].ranges.non_char.clone(),
-      ])),
-      None => gaps.extend(remaining),
-    }
-    range_union(&[gaps])
+    self.states.composition.ancestral_non_canonical_ranges(self.key, ranges)
   }
 
   fn count(
@@ -801,7 +796,44 @@ impl PathSeq<'_, '_> {
 
   /// The states of the node on the ranges, read through deletions, as `fn count_ancestral_states()` counts them.
   pub(crate) fn for_each_ancestral_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
-    self.for_each(ranges, Reading::Ancestral, visit);
+    let alphabet = &self.states.partition.alphabet;
+    let in_partition = self.states.partition.obs_nodes().contains_key(self.key);
+    let root_seq = self.states.partition.root_sequence();
+    let unknown = alphabet.unknown();
+    self
+      .states
+      .composition
+      .for_each_ancestral_range(alphabet, self.key, ranges, &mut |pos, state| {
+        let ch = state.unwrap_or_else(|| {
+          if in_partition && pos < root_seq.len() && !alphabet.is_canonical(root_seq[pos]) {
+            root_seq[pos]
+          } else {
+            unknown
+          }
+        });
+        visit(pos, ch);
+      });
+  }
+
+  /// Visits every sorted position in `points` in `Ancestral` mode in one descent of `CompositionIndex`.
+  pub(crate) fn for_each_ancestral_point(&self, points: &[usize], visit: &mut dyn FnMut(usize, AsciiChar)) {
+    let alphabet = &self.states.partition.alphabet;
+    let in_partition = self.states.partition.obs_nodes().contains_key(self.key);
+    let root_seq = self.states.partition.root_sequence();
+    let unknown = alphabet.unknown();
+    self
+      .states
+      .composition
+      .for_each_ancestral_point(alphabet, self.key, points, &mut |pos, state| {
+        let ch = state.unwrap_or_else(|| {
+          if in_partition && pos < root_seq.len() && !alphabet.is_canonical(root_seq[pos]) {
+            root_seq[pos]
+          } else {
+            unknown
+          }
+        });
+        visit(pos, ch);
+      });
   }
 
   fn for_each(&self, ranges: &[(usize, usize)], reading: Reading, visit: &mut dyn FnMut(usize, AsciiChar)) {

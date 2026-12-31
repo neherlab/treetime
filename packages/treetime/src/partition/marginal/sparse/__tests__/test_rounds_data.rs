@@ -9,6 +9,7 @@ mod tests {
   use crate::partition::marginal::sparse::message::{WALK_CENSUS, WALK_NODES, WalkCensus};
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::placement::{FitSettings, Placements, audit_zero_arms};
+  use crate::partition::marginal::sparse::primitive_profile::run_profiled;
   use crate::partition::marginal::sparse::rounds::{Candidate, Footprint, Refined, RoundSettings, select};
   use crate::partition::storage::sparse::{SharedProfiles, SharedTable, SparseSeqDistribution};
   use crate::seq::gap_fill::{GapFill, apply_gap_fill};
@@ -1732,5 +1733,499 @@ mod tests {
       );
     }
     Ok(())
+  }
+
+  /// Profiles one fresh marginal pass (backward + forward) with `SPR_PRIMITIVES=summary|detail`.
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_primitive_pass_on_data() -> Result<(), Report> {
+    let Some(refined) = load()? else {
+      return Ok(());
+    };
+    let part = refined.partitions[0].clone();
+    let started = std::time::Instant::now();
+    let (_updated, log_lh) = run_profiled(|| part.marginal_update(&refined.graph, &refined.lengths, &NoopCancel))?;
+    eprintln!("marginal pass: log_lh {:.3} in {:.1?}", log_lh.value(), started.elapsed());
+    Ok(())
+  }
+
+  /// Phase C exploration: (1) shadow distance/payload census across stored pass and transient SPR walk messages
+  /// (JC69 and optionally nonuniform GTR via `SPR_GTR=1`), and (2) controlled A/B sweep across group-only and uniform
+  /// folding tolerances measuring payload, work, wall time, likelihood error, candidate stability, and fresh-standard
+  /// verified batch gain.
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_group_fold_sweep_on_data() -> Result<(), Report> {
+    use crate::partition::marginal::sparse::message::{
+      ProductMergePolicy, PropagateMergePolicy, SHADOW_THRESHOLDS, with_group_fold_policies, with_shadow_fold_census,
+      with_work_counters,
+    };
+    use crate::test_utils::make_nonuniform_gtr;
+
+    struct Policy {
+      name: &'static str,
+      fold: FoldTolerance,
+      group_def: Option<f64>,
+      prod: ProductMergePolicy,
+      prop: PropagateMergePolicy,
+    }
+
+    let Ok(dir) = std::env::var("SPR_DIR") else {
+      return Ok(());
+    };
+    let use_gtr = setting("SPR_GTR", 0) == 1;
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
+    pool.install(|| -> Result<(), Report> {
+      let (mut base_refined, _) = load_tree(&dir, &format!("{dir}/opt_pars.nwk"))?;
+      if use_gtr {
+        let gtr = make_nonuniform_gtr()?;
+        for part in &mut base_refined.partitions {
+          part.gtr = gtr.clone();
+        }
+      }
+      let settings = settings();
+      let seq_len = base_refined.partitions[0].partition.length;
+      let scaled_tol = 0.1 / seq_len.to_f64_exact();
+      let model_name = if use_gtr { "nonuniform-GTR" } else { "JC69" };
+      eprintln!("=== Group Fold Exploration: {dir} ({model_name}, L={seq_len}, 0.1/L={scaled_tol:.2e}) ===");
+
+      let run_pass = |fold: FoldTolerance,
+                      group_def: Option<f64>,
+                      prod: ProductMergePolicy,
+                      prop: PropagateMergePolicy|
+       -> Result<(Refined, Duration, usize, usize, usize), Report> {
+        let mut copy = base_refined.clone();
+        for part in &mut copy.partitions {
+          part.partition.fold = fold;
+        }
+        let started = std::time::Instant::now();
+        let passed = with_group_fold_policies(group_def, prod, prop, || {
+          Refined::new(copy.graph, copy.lengths, copy.partitions, &NoopCancel)
+        })?;
+        let elapsed = started.elapsed();
+        let mut tables = 0_usize;
+        let mut spans = 0_usize;
+        let mut explicit = 0_usize;
+        for part in &passed.partitions {
+          for edge in part.edges.backward.values() {
+            tables += edge.msg_to_parent.shared.ranged.len();
+            spans += edge.msg_to_parent.shared.ranged.spans().len();
+            explicit += edge.msg_to_parent.variable.len();
+          }
+          for edge in part.edges.forward.values() {
+            tables += edge.msg_to_child.shared.ranged.len();
+            spans += edge.msg_to_child.shared.ranged.spans().len();
+            explicit += edge.msg_to_child.variable.len();
+          }
+        }
+        Ok((passed, elapsed, tables, spans, explicit))
+      };
+
+      // 1. Shadow distance & payload census under current production default (1e-8).
+      let (std_pass_res, pass_census) = with_shadow_fold_census(scaled_tol, || {
+        run_pass(
+          FoldTolerance::default(),
+          None,
+          ProductMergePolicy::Approximate,
+          PropagateMergePolicy::ExactRaw,
+        )
+      });
+      let (std_refined, _, _, _, _) = std_pass_res?;
+      let (std_cands, walk_census) = with_shadow_fold_census(scaled_tol, || std_refined.candidates(&settings));
+      let std_cands = std_cands?;
+      eprintln!("--- Shadow distance census (current 1e-8, cumulative collapsible tables at tol) ---");
+      eprintln!(
+        "phase\tmsgs\ttables\tspans\t0.1/L(def)\t1e-8(def)\t1e-7(def)\t1e-6(def)\t1e-5(def)\t1e-4(def)\t1e-3(def)\t1e-2(def)"
+      );
+      let print_bucket = |label: &str, b: &crate::partition::marginal::sparse::message::ShadowBucket| {
+        let cols = (0..SHADOW_THRESHOLDS.len())
+          .map(|k| format!("{}({})", b.collapsible_any[k], b.collapsible_default[k]))
+          .join("\t");
+        eprintln!(
+          "{label}\t{}\t{}\t{}\t{}({})\t{cols}",
+          b.messages, b.tables, b.spans, b.collapsible_scaled, b.collapsible_scaled_default
+        );
+      };
+      for (phase, bucket) in &pass_census.by_phase {
+        print_bucket(&format!("pass:{phase}"), bucket);
+      }
+      print_bucket("pass:prop_norm", &pass_census.propagated);
+      for (phase, bucket) in &walk_census.by_phase {
+        print_bucket(&format!("walk:{phase}"), bucket);
+      }
+      print_bucket("walk:prop_norm", &walk_census.propagated);
+
+      // 2. Exact baseline (FoldTolerance::EXACT) for true log_lh error reference.
+      let (exact_refined, exact_pass_t, exact_tbl, exact_sp, exact_exp) = run_pass(
+        FoldTolerance::EXACT,
+        None,
+        ProductMergePolicy::Exact,
+        PropagateMergePolicy::ExactRaw,
+      )?;
+      let exact_lh = exact_refined.log_lh;
+      eprintln!(
+        "EXACT reference: log_lh {exact_lh:.6}, pass {exact_pass_t:.1?}, stored tables {exact_tbl}, spans {exact_sp}, explicit {exact_exp}"
+      );
+
+      // Baseline candidate map (at current 1e-8) for candidate overlap & gain error comparison.
+      let std_sel = select(&std_refined.graph, &std_cands, settings.margin)?;
+      let std_cand_map: BTreeMap<(GraphEdgeKey, GraphEdgeKey), f64> = std_cands
+        .iter()
+        .map(|c| ((c.mv.pruned, c.mv.target), c.gain))
+        .collect();
+      let std_chosen_keys: Vec<(GraphEdgeKey, GraphEdgeKey)> = std_sel
+        .chosen
+        .iter()
+        .map(|c| (c.mv.pruned, c.mv.target))
+        .collect();
+      let std_applied = std_refined.applied(&std_sel.chosen, &NoopCancel)?;
+      let std_realised = std_applied.log_lh - std_refined.log_lh;
+
+      // 3. Controlled A/B sweep: group-only policies and uniform FoldTolerance policies.
+      let base_fold = FoldTolerance::default();
+      let policies = [
+        Policy {
+          name: "grp:off",
+          fold: base_fold,
+          group_def: None,
+          prod: ProductMergePolicy::Off,
+          prop: PropagateMergePolicy::Off,
+        },
+        Policy {
+          name: "grp:exact",
+          fold: base_fold,
+          group_def: None,
+          prod: ProductMergePolicy::Exact,
+          prop: PropagateMergePolicy::ExactRaw,
+        },
+        Policy {
+          name: "grp:1e-8(cur)",
+          fold: base_fold,
+          group_def: None,
+          prod: ProductMergePolicy::Approximate,
+          prop: PropagateMergePolicy::ExactRaw,
+        },
+        Policy {
+          name: "grp:0.1/L",
+          fold: base_fold,
+          group_def: Some(scaled_tol),
+          prod: ProductMergePolicy::Tolerance(scaled_tol),
+          prop: PropagateMergePolicy::ExactRaw,
+        },
+        Policy {
+          name: "grp:1e-6",
+          fold: base_fold,
+          group_def: Some(1e-6),
+          prod: ProductMergePolicy::Tolerance(1e-6),
+          prop: PropagateMergePolicy::ExactRaw,
+        },
+        Policy {
+          name: "grp:1e-5",
+          fold: base_fold,
+          group_def: Some(1e-5),
+          prod: ProductMergePolicy::Tolerance(1e-5),
+          prop: PropagateMergePolicy::ExactRaw,
+        },
+        Policy {
+          name: "grp:1e-4",
+          fold: base_fold,
+          group_def: Some(1e-4),
+          prod: ProductMergePolicy::Tolerance(1e-4),
+          prop: PropagateMergePolicy::ExactRaw,
+        },
+        Policy {
+          name: "grp:1e-3",
+          fold: base_fold,
+          group_def: Some(1e-3),
+          prod: ProductMergePolicy::Tolerance(1e-3),
+          prop: PropagateMergePolicy::ExactRaw,
+        },
+        Policy {
+          name: "grp:1e-2",
+          fold: base_fold,
+          group_def: Some(1e-2),
+          prod: ProductMergePolicy::Tolerance(1e-2),
+          prop: PropagateMergePolicy::ExactRaw,
+        },
+        Policy {
+          name: "all:0.1/L",
+          fold: FoldTolerance {
+            log_relative: 0.1,
+            absolute: scaled_tol,
+          },
+          group_def: None,
+          prod: ProductMergePolicy::Approximate,
+          prop: PropagateMergePolicy::ExactRaw,
+        },
+        Policy {
+          name: "all:1e-5",
+          fold: FoldTolerance {
+            log_relative: 0.1,
+            absolute: 1e-5,
+          },
+          group_def: None,
+          prod: ProductMergePolicy::Approximate,
+          prop: PropagateMergePolicy::ExactRaw,
+        },
+        Policy {
+          name: "all:1e-4",
+          fold: FoldTolerance {
+            log_relative: 0.1,
+            absolute: 1e-4,
+          },
+          group_def: None,
+          prod: ProductMergePolicy::Approximate,
+          prop: PropagateMergePolicy::ExactRaw,
+        },
+        Policy {
+          name: "all:1e-3",
+          fold: FoldTolerance {
+            log_relative: 0.1,
+            absolute: 1e-3,
+          },
+          group_def: None,
+          prod: ProductMergePolicy::Approximate,
+          prop: PropagateMergePolicy::ExactRaw,
+        },
+      ];
+
+      eprintln!(
+        "--- Live A/B Sweep (std 1e-8 baseline: {} cands, {} chosen, std_realised {std_realised:.4}) ---",
+        std_cands.len(),
+        std_sel.chosen.len()
+      );
+      eprintln!(
+        "policy\tpass_ms\ttbls\tspans\texpl\tlh_err_exact\tsrch_ms\tgroups\texpl_ev\tcands\trecall\tfp\tmax_gerr\tchosen_eq\tstd_gain\tgain_diff"
+      );
+      for policy in &policies {
+        let (refined, pass_t, tbls, spans, expl) =
+          run_pass(policy.fold, policy.group_def, policy.prod, policy.prop)?;
+        let lh_err = refined.log_lh - exact_lh;
+        let t0 = std::time::Instant::now();
+        let (cands_res, work) = with_group_fold_policies(policy.group_def, policy.prod, policy.prop, || {
+          with_work_counters(|| refined.candidates(&settings))
+        });
+        let search_t = t0.elapsed();
+        let cands = cands_res?;
+        let sel = select(&refined.graph, &cands, settings.margin)?;
+        let cand_map: BTreeMap<(GraphEdgeKey, GraphEdgeKey), f64> = cands
+          .iter()
+          .map(|c| ((c.mv.pruned, c.mv.target), c.gain))
+          .collect();
+        let recall = std_cand_map.keys().filter(|k| cand_map.contains_key(*k)).count();
+        let fp = cand_map.keys().filter(|k| !std_cand_map.contains_key(*k)).count();
+        let max_gerr = std_cand_map
+          .iter()
+          .filter_map(|(k, &std_g)| cand_map.get(k).map(|&g| (g - std_g).abs()))
+          .fold(0.0_f64, f64::max);
+        let chosen_keys: Vec<(GraphEdgeKey, GraphEdgeKey)> = sel
+          .chosen
+          .iter()
+          .map(|c| (c.mv.pruned, c.mv.target))
+          .collect();
+        let chosen_eq = chosen_keys == std_chosen_keys;
+        // Verify chosen batch under fresh standard 1e-8 pass!
+        let std_gain = if sel.chosen.is_empty() {
+          0.0
+        } else {
+          let verified = std_refined.applied(&sel.chosen, &NoopCancel)?;
+          verified.log_lh - std_refined.log_lh
+        };
+        eprintln!(
+          "{}\t{:.1}\t{tbls}\t{spans}\t{expl}\t{lh_err:+.3e}\t{:.1}\t{}\t{}\t{}\t{recall}/{}\t{fp}\t{max_gerr:.2e}\t{chosen_eq}\t{std_gain:.4}\t{:+.4}",
+          policy.name,
+          pass_t.as_secs_f64() * 1e3,
+          search_t.as_secs_f64() * 1e3,
+          work.group_specs,
+          work.explicit_evals,
+          cands.len(),
+          std_cand_map.len(),
+          std_gain - std_realised
+        );
+      }
+      Ok(())
+    })
+  }
+
+  /// Sweeps polytomy saturation log-gap cutoffs across marginal passes (backward + forward) and SPR search,
+  /// comparing payload, runtime, likelihood accuracy vs EXACT and -750, candidate recall/FP, and max gain drift.
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_saturation_sweep_on_data() -> Result<(), Report> {
+    use crate::partition::marginal::sparse::message::with_work_counters;
+    use crate::partition::marginal::sparse::vertex::with_saturation_config;
+    use crate::test_utils::make_nonuniform_gtr;
+
+    struct SatConfig {
+      name: &'static str,
+      gap: Option<f64>,
+      pass_enabled: bool,
+    }
+
+    let Ok(dir) = std::env::var("SPR_DIR") else {
+      return Ok(());
+    };
+    let use_gtr = setting("SPR_GTR", 0) == 1;
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
+    pool.install(|| -> Result<(), Report> {
+      let (mut base_refined, _) = load_tree(&dir, &format!("{dir}/opt_pars.nwk"))?;
+      if use_gtr {
+        let gtr = make_nonuniform_gtr()?;
+        for part in &mut base_refined.partitions {
+          part.gtr = gtr.clone();
+        }
+      }
+      let settings = settings();
+      let model_name = if use_gtr { "nonuniform-GTR" } else { "JC69" };
+      eprintln!("=== Saturation Cutoff Sweep: {dir} ({model_name}) ===");
+
+      let run_pass = |fold: FoldTolerance,
+                      gap: Option<f64>,
+                      pass_enabled: bool|
+       -> Result<(Refined, Duration, usize, usize, usize), Report> {
+        let mut copy = base_refined.clone();
+        for part in &mut copy.partitions {
+          part.partition.fold = fold;
+        }
+        let started = std::time::Instant::now();
+        let passed = with_saturation_config(gap, pass_enabled, || {
+          Refined::new(copy.graph, copy.lengths, copy.partitions, &NoopCancel)
+        })?;
+        let elapsed = started.elapsed();
+        let (mut tbls, mut spans, mut expl) = (0_usize, 0_usize, 0_usize);
+        for part in &passed.partitions {
+          for edge in part.edges.backward.values() {
+            tbls += edge.msg_to_parent.shared.ranged.len();
+            spans += edge.msg_to_parent.shared.ranged.spans().len();
+            expl += edge.msg_to_parent.variable.len();
+          }
+          for edge in part.edges.forward.values() {
+            tbls += edge.msg_to_child.shared.ranged.len();
+            spans += edge.msg_to_child.shared.ranged.spans().len();
+            expl += edge.msg_to_child.variable.len();
+          }
+        }
+        Ok((passed, elapsed, tbls, spans, expl))
+      };
+
+      let (exact_ref, _, _, _, _) = run_pass(FoldTolerance::EXACT, Some(-750.0), false)?;
+      let exact_lh = exact_ref.log_lh;
+
+      let (base_ref, _, _, _, _) = run_pass(FoldTolerance::default(), Some(-750.0), false)?;
+      let base_lh = base_ref.log_lh;
+      let base_cands = with_saturation_config(Some(-750.0), false, || base_ref.candidates(&settings))?;
+      let base_sel = select(&base_ref.graph, &base_cands, settings.margin)?;
+      let base_cand_map: BTreeMap<(GraphEdgeKey, GraphEdgeKey), f64> = base_cands
+        .iter()
+        .map(|c| ((c.mv.pruned, c.mv.target), c.gain))
+        .collect();
+      let base_chosen: Vec<(GraphEdgeKey, GraphEdgeKey)> = base_sel
+        .chosen
+        .iter()
+        .map(|c| (c.mv.pruned, c.mv.target))
+        .collect();
+      let base_realised = with_saturation_config(Some(-750.0), false, || {
+        Ok::<_, Report>(base_ref.applied(&base_sel.chosen, &NoopCancel)?.log_lh - base_ref.log_lh)
+      })?;
+
+      let configs = [
+        SatConfig {
+          name: "-750(no_pass)",
+          gap: Some(-750.0),
+          pass_enabled: false,
+        },
+        SatConfig {
+          name: "-750(pass)",
+          gap: Some(-750.0),
+          pass_enabled: true,
+        },
+        SatConfig {
+          name: "-150(pass)",
+          gap: Some(-150.0),
+          pass_enabled: true,
+        },
+        SatConfig {
+          name: "-100(pass)",
+          gap: Some(-100.0),
+          pass_enabled: true,
+        },
+        SatConfig {
+          name: "-80(pass)",
+          gap: Some(-80.0),
+          pass_enabled: true,
+        },
+        SatConfig {
+          name: "-60(pass)",
+          gap: Some(-60.0),
+          pass_enabled: true,
+        },
+        SatConfig {
+          name: "-50(pass)",
+          gap: Some(-50.0),
+          pass_enabled: true,
+        },
+        SatConfig {
+          name: "-40(pass)",
+          gap: Some(-40.0),
+          pass_enabled: true,
+        },
+        SatConfig {
+          name: "-35(pass)",
+          gap: Some(-35.0),
+          pass_enabled: true,
+        },
+      ];
+
+      eprintln!(
+        "config\tpass_ms\ttbls\tspans\texpl\td_exact\td_750\tsrch_ms\tgroups\texpl_ev\tcands\trecall\tfp\tmax_gerr\tchosen_eq\tstd_gain\tgain_diff"
+      );
+      for cfg in &configs {
+        let (refined, pass_t, tbls, spans, expl) = run_pass(FoldTolerance::default(), cfg.gap, cfg.pass_enabled)?;
+        let d_exact = refined.log_lh - exact_lh;
+        let d_750 = refined.log_lh - base_lh;
+        let t0 = std::time::Instant::now();
+        let (cands_res, work) = with_saturation_config(cfg.gap, cfg.pass_enabled, || {
+          with_work_counters(|| refined.candidates(&settings))
+        });
+        let search_t = t0.elapsed();
+        let cands = cands_res?;
+        let sel = select(&refined.graph, &cands, settings.margin)?;
+        let cand_map: BTreeMap<(GraphEdgeKey, GraphEdgeKey), f64> = cands
+          .iter()
+          .map(|c| ((c.mv.pruned, c.mv.target), c.gain))
+          .collect();
+        let recall = base_cand_map.keys().filter(|k| cand_map.contains_key(*k)).count();
+        let fp = cand_map.keys().filter(|k| !base_cand_map.contains_key(*k)).count();
+        let max_gerr = base_cand_map
+          .iter()
+          .filter_map(|(k, &std_g)| cand_map.get(k).map(|&g| (g - std_g).abs()))
+          .fold(0.0_f64, f64::max);
+        let chosen_keys: Vec<(GraphEdgeKey, GraphEdgeKey)> = sel
+          .chosen
+          .iter()
+          .map(|c| (c.mv.pruned, c.mv.target))
+          .collect();
+        let chosen_eq = chosen_keys == base_chosen;
+        let std_gain = if sel.chosen.is_empty() {
+          0.0
+        } else {
+          with_saturation_config(Some(-750.0), false, || {
+            Ok::<_, Report>(base_ref.applied(&sel.chosen, &NoopCancel)?.log_lh - base_ref.log_lh)
+          })?
+        };
+        eprintln!(
+          "{}\t{:.1}\t{tbls}\t{spans}\t{expl}\t{d_exact:+.3e}\t{d_750:+.3e}\t{:.1}\t{}\t{}\t{}\t{recall}/{}\t{fp}\t{max_gerr:.2e}\t{chosen_eq}\t{std_gain:.4}\t{:+.4}",
+          cfg.name,
+          pass_t.as_secs_f64() * 1e3,
+          search_t.as_secs_f64() * 1e3,
+          work.group_specs,
+          work.explicit_evals,
+          cands.len(),
+          base_cand_map.len(),
+          std_gain - base_realised
+        );
+      }
+      Ok(())
+    })
   }
 }
