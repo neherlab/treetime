@@ -43,7 +43,7 @@ pub(crate) fn merge_shared_mutation_branches(
       branch_lengths,
       &mut ledger,
     )?;
-    total_merged += merged;
+    total_merged += merged.len();
   }
 
   if total_merged > 0 {
@@ -63,8 +63,8 @@ pub(crate) fn merge_single_polytomy(
   node_key: GraphNodeKey,
   branch_lengths: &mut EdgeMap<Option<f64>>,
   ledger: &mut MergeLedger,
-) -> Result<usize, Report> {
-  let mut nodes_created = 0;
+) -> Result<Vec<GraphNodeKey>, Report> {
+  let mut created_helpers = Vec::new();
 
   loop {
     let child_edges = collect_child_edge_keys(graph, node_key);
@@ -94,11 +94,11 @@ pub(crate) fn merge_single_polytomy(
       );
       let helper_key = merge_sibling_group(graph, names, partitions, alignments, node_key, &group, branch_lengths)?;
       ledger.helpers.insert(helper_key);
-      nodes_created += 1;
+      created_helpers.push(helper_key);
     }
   }
 
-  Ok(nodes_created)
+  Ok(created_helpers)
 }
 
 #[derive(Clone, Debug)]

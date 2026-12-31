@@ -4,10 +4,11 @@ use crate::partition::marginal::sparse::path_states::PathStates;
 use crate::partition::marginal::sparse::reconstruct::mark_unknown;
 use eyre::Report;
 use std::sync::Arc;
+use treetime_graph::graph::Graph;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::Seq;
-use treetime_utils::make_internal_report;
+use treetime_utils::{make_error, make_internal_error, make_internal_report};
 
 pub(crate) fn fitch_sequence(
   partition: &PartitionMarginalSparse,
@@ -16,6 +17,60 @@ pub(crate) fn fitch_sequence(
 ) -> Result<Arc<Seq>, Report> {
   let mut sequence = fitch_path(partition, schedule, key)?.replay(partition.root_sequence().clone());
   if partition.inheritance().children(schedule, key).next().is_none() {
+    sequence = mark_unknown(sequence, &partition.obs_nodes()[&key], &partition.alphabet);
+  }
+  Ok(Arc::new(sequence))
+}
+
+/// Like [`fitch_sequence`], but walks parent pointers directly on `graph` in O(depth)
+/// instead of building a full `GraphSchedule`.
+pub(crate) fn fitch_sequence_in_graph(
+  partition: &PartitionMarginalSparse,
+  graph: &Graph,
+  key: GraphNodeKey,
+) -> Result<Arc<Seq>, Report> {
+  let inheritance = partition.inheritance();
+  let mut edits = Vec::new();
+  let mut current = key;
+  loop {
+    let node = graph
+      .get_node(current)
+      .ok_or_else(|| make_internal_report!("Node {current} not found in graph"))?;
+    let mut carrying = node.inbound().iter().copied().filter(|&edge| inheritance.carries(edge));
+    let parent_edge = match (carrying.next(), carrying.next()) {
+      (Some(edge), None) => edge,
+      (None, None) => break,
+      (Some(_), Some(_)) => {
+        let count = node.inbound().iter().filter(|&&edge| inheritance.carries(edge)).count();
+        return make_error!(
+          "Node {current} has {count} parents that pass on sites, but every site has one parent"
+        );
+      },
+      (None, Some(_)) => return make_internal_error!("Node {current} has a second carrying parent but no first"),
+    };
+    if !partition.obs_nodes().contains_key(current) {
+      return Err(make_internal_report!("Node {current} has no sequence observation"));
+    }
+    let edge_obs = partition
+      .obs_edges()
+      .get(parent_edge)
+      .ok_or_else(|| make_internal_report!("Edge {parent_edge} carries sites but has no observation"))?;
+    let edit = EdgeEdits::fitch(edge_obs, &partition.alphabet);
+    if !edit.subs.is_empty() || !edit.indels.is_empty() {
+      edits.push(edit);
+    }
+    current = graph.get_source_node_key(parent_edge)?;
+  }
+  edits.reverse();
+
+  let mut sequence = partition.root_sequence().clone();
+  for edit in &edits {
+    edit.apply(&mut sequence);
+  }
+  let is_leaf = graph
+    .get_node(key)
+    .is_none_or(|node| !node.outbound().iter().any(|&edge| inheritance.carries(edge)));
+  if is_leaf {
     sequence = mark_unknown(sequence, &partition.obs_nodes()[&key], &partition.alphabet);
   }
   Ok(Arc::new(sequence))

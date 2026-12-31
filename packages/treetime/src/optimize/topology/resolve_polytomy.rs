@@ -3,7 +3,7 @@ use crate::optimize::indel::IndelPolicy;
 use crate::optimize::params::TopologyOps;
 use crate::optimize::topology::collapse::collapse_edge;
 use crate::optimize::topology::hoist_reversions::{
-  count_child_reversions, hoist_reverting_child, slide_bifurcating_root_for_child,
+  count_reversions_against_parent, hoist_reverting_child, parent_subs_for_reversion, slide_bifurcating_root_for_child,
 };
 use crate::optimize::topology::merge_shared_mutations::{MergeLedger, merge_single_polytomy};
 use crate::optimize::topology::polytomy_nodes::find_polytomy_nodes;
@@ -12,7 +12,6 @@ use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
 use eyre::Report;
 use log::debug;
-use std::collections::BTreeSet;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
@@ -77,15 +76,30 @@ fn resolve_one(
   branch_lengths: &mut EdgeMap<Option<f64>>,
   ledger: &mut MergeLedger,
 ) -> Result<bool, Report> {
-  let preexisting: BTreeSet<GraphNodeKey> = graph.get_nodes().map(|node| node.key()).collect();
-
+  let mut created_helpers: Vec<GraphNodeKey> = Vec::new();
   let mut any_changed = false;
   loop {
-    let merged = topology_ops.merge_siblings
-      && merge_single_polytomy(graph, names, sparse, groups, node_key, branch_lengths, ledger)? > 0;
-    let hoisted = topology_ops.flip_parent_child
-      && try_hoist_reverting_child(graph, names, sparse, groups, node_key, branch_lengths, ledger)?;
-    let retired = retire_created_helpers(graph, sparse, groups, &preexisting, branch_lengths, ledger)?;
+    let merged = if topology_ops.merge_siblings {
+      let new_helpers = merge_single_polytomy(graph, names, sparse, groups, node_key, branch_lengths, ledger)?;
+      let changed = !new_helpers.is_empty();
+      created_helpers.extend(new_helpers);
+      changed
+    } else {
+      false
+    };
+    let hoisted = if topology_ops.flip_parent_child {
+      if let Some(helper_key) =
+        try_hoist_reverting_child(graph, names, sparse, groups, node_key, branch_lengths, ledger)?
+      {
+        created_helpers.push(helper_key);
+        true
+      } else {
+        false
+      }
+    } else {
+      false
+    };
+    let retired = retire_created_helpers(graph, sparse, groups, &mut created_helpers, branch_lengths, ledger)?;
 
     if !(merged || hoisted || retired) {
       break;
@@ -107,23 +121,23 @@ fn try_hoist_reverting_child(
   node_key: GraphNodeKey,
   branch_lengths: &mut EdgeMap<Option<f64>>,
   ledger: &mut MergeLedger,
-) -> Result<bool, Report> {
+) -> Result<Option<GraphNodeKey>, Report> {
   let Some(parent_edge_key) = single_inbound_edge(graph, node_key) else {
-    return Ok(false);
+    return Ok(None);
   };
   let degree_out = graph.get_node(node_key).map_or(0, |node| node.degree_out());
   if degree_out < 2 {
-    return Ok(false);
+    return Ok(None);
   }
   let root_and_sibling = bifurcating_root_sibling_edge(graph, parent_edge_key)?;
   let sibling_edge_key = root_and_sibling.map(|(_, sibling_edge_key)| sibling_edge_key);
   let Some(child_edge_key) = best_reverting_child(graph, sparse, node_key, parent_edge_key, sibling_edge_key) else {
-    return Ok(false);
+    return Ok(None);
   };
   if let Some((root_key, sibling_edge_key)) = root_and_sibling {
     slide_bifurcating_root_for_child(sparse, root_key, parent_edge_key, sibling_edge_key, child_edge_key)?;
   }
-  hoist_reverting_child(
+  let helper_key = hoist_reverting_child(
     graph,
     names,
     sparse,
@@ -136,7 +150,7 @@ fn try_hoist_reverting_child(
     collapse_edge(graph, sparse, groups, parent_edge_key, branch_lengths)?;
     ledger.forget_helper(node_key);
   }
-  Ok(true)
+  Ok(Some(helper_key))
 }
 
 fn bifurcating_root_sibling_edge(
@@ -165,11 +179,15 @@ fn best_reverting_child(
   parent_edge_key: GraphEdgeKey,
   sibling_edge_key: Option<GraphEdgeKey>,
 ) -> Option<GraphEdgeKey> {
-  let child_edges = graph.get_node(node_key)?.outbound().to_vec();
+  let parent_subs = parent_subs_for_reversion(sparse, parent_edge_key, sibling_edge_key);
+  if parent_subs.iter().all(Vec::is_empty) {
+    return None;
+  }
 
+  let child_edges = graph.get_node(node_key)?.outbound();
   let mut best: Option<(usize, GraphEdgeKey)> = None;
-  for child_edge_key in child_edges {
-    let reversions = count_child_reversions(sparse, parent_edge_key, sibling_edge_key, child_edge_key);
+  for &child_edge_key in child_edges {
+    let reversions = count_reversions_against_parent(sparse, &parent_subs, child_edge_key);
     if reversions == 0 {
       continue;
     }
@@ -191,38 +209,48 @@ fn retire_created_helpers(
   graph: &mut Graph,
   sparse: &mut [SparseReconstruction],
   groups: &[AlignmentGroup],
-  preexisting: &BTreeSet<GraphNodeKey>,
+  created_helpers: &mut Vec<GraphNodeKey>,
   branch_lengths: &mut EdgeMap<Option<f64>>,
   ledger: &mut MergeLedger,
 ) -> Result<bool, Report> {
+  if created_helpers.is_empty() {
+    return Ok(false);
+  }
   let mut retired = false;
   loop {
-    let candidate = graph.get_edges().find_map(|edge| {
-      let target_key = edge.target();
-      if preexisting.contains(&target_key) {
-        return None;
-      }
-      let target_is_leaf = graph.get_node(target_key).is_some_and(|node| node.is_leaf());
-      if target_is_leaf {
-        return None;
-      }
-      let edge_key = edge.key();
-      let mutation_free = sparse.iter().all(
-        |reconstruction| match reconstruction.partition.obs_edges().get(edge_key) {
-          Some(edge_data) => {
-            edge_data.fitch_subs().is_empty()
-              && (ledger.indel_policy() == IndelPolicy::Exclude || edge_data.indels.is_empty())
-          },
-          None => true,
-        },
-      );
-      mutation_free.then_some((edge_key, target_key))
-    });
+    let candidate = created_helpers
+      .iter()
+      .copied()
+      .filter_map(|helper_key| {
+        let node = graph.get_node(helper_key)?;
+        if node.is_leaf() {
+          return None;
+        }
+        node
+          .inbound()
+          .iter()
+          .copied()
+          .filter(|&edge_key| {
+            sparse.iter().all(
+              |reconstruction| match reconstruction.partition.obs_edges().get(edge_key) {
+                Some(edge_data) => {
+                  edge_data.fitch_subs().is_empty()
+                    && (ledger.indel_policy() == IndelPolicy::Exclude || edge_data.indels.is_empty())
+                },
+                None => true,
+              },
+            )
+          })
+          .min()
+          .map(|edge_key| (edge_key, helper_key))
+      })
+      .min_by_key(|&(edge_key, _)| edge_key);
 
     match candidate {
       Some((edge_key, helper_key)) => {
         ledger.reject_retired_helper(graph, helper_key)?;
         collapse_edge(graph, sparse, groups, edge_key, branch_lengths)?;
+        created_helpers.retain(|&key| key != helper_key);
         retired = true;
       },
       None => break,

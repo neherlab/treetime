@@ -18,24 +18,55 @@ use treetime_graph::node_names::NodeNames;
 use treetime_primitives::AsciiChar;
 use treetime_utils::cast::ToF64Exact;
 
+#[cfg(test)]
 pub(crate) fn count_child_reversions(
   sparse: &[SparseReconstruction],
   parent_edge_key: GraphEdgeKey,
   sibling_edge_key: Option<GraphEdgeKey>,
   child_edge_key: GraphEdgeKey,
 ) -> usize {
+  let parent_subs = parent_subs_for_reversion(sparse, parent_edge_key, sibling_edge_key);
+  count_reversions_against_parent(sparse, &parent_subs, child_edge_key)
+}
+
+pub(crate) fn parent_subs_for_reversion(
+  sparse: &[SparseReconstruction],
+  parent_edge_key: GraphEdgeKey,
+  sibling_edge_key: Option<GraphEdgeKey>,
+) -> Vec<Vec<Sub>> {
   sparse
     .iter()
     .map(|reconstruction| {
-      let supported = |edge_key| reconstruction.supported_fitch_subs(edge_key).cloned().collect_vec();
-      let parent_subs = supported(parent_edge_key);
-      let child_subs = supported(child_edge_key);
+      let parent_subs = reconstruction
+        .supported_fitch_subs(parent_edge_key)
+        .cloned()
+        .collect_vec();
       match sibling_edge_key {
         Some(sibling_edge_key) => {
-          let (augmented, _) = augment_parent_with_sibling(&parent_subs, &supported(sibling_edge_key));
-          count_reversions(&augmented, &child_subs)
+          let sibling_subs = reconstruction
+            .supported_fitch_subs(sibling_edge_key)
+            .cloned()
+            .collect_vec();
+          let (augmented, _) = augment_parent_with_sibling(&parent_subs, &sibling_subs);
+          augmented
         },
-        None => count_reversions(&parent_subs, &child_subs),
+        None => parent_subs,
+      }
+    })
+    .collect()
+}
+
+pub(crate) fn count_reversions_against_parent(
+  sparse: &[SparseReconstruction],
+  parent_subs: &[Vec<Sub>],
+  child_edge_key: GraphEdgeKey,
+) -> usize {
+  izip!(sparse, parent_subs)
+    .map(|(reconstruction, p_subs)| {
+      if p_subs.is_empty() {
+        0
+      } else {
+        count_reversions_iter(p_subs, reconstruction.supported_fitch_subs(child_edge_key))
       }
     })
     .sum()
@@ -232,31 +263,38 @@ struct SubSplit {
   kept: Vec<Sub>,
 }
 
-fn count_reversions(parent_subs: &[Sub], child_subs: &[Sub]) -> usize {
+fn count_reversions_iter<'a>(parent_subs: &[Sub], mut child_subs: impl Iterator<Item = &'a Sub>) -> usize {
   debug_assert!(
     parent_subs.is_sorted_by(|a, b| a.pos() < b.pos()),
     "parent_subs not sorted by unique position"
   );
-  debug_assert!(
-    child_subs.is_sorted_by(|a, b| a.pos() < b.pos()),
-    "child_subs not sorted by unique position"
-  );
 
   let mut count = 0;
   let mut pi = 0;
-  let mut ci = 0;
-  while pi < parent_subs.len() && ci < child_subs.len() {
+  let mut next_child = child_subs.next();
+  let mut prev_child_pos: Option<usize> = None;
+  while pi < parent_subs.len() {
+    let Some(cs) = next_child else {
+      break;
+    };
+    debug_assert!(
+      prev_child_pos.is_none_or(|prev| prev < cs.pos()),
+      "child_subs not sorted by unique position"
+    );
     let ps = &parent_subs[pi];
-    let cs = &child_subs[ci];
     match ps.pos().cmp(&cs.pos()) {
       Ordering::Less => pi += 1,
-      Ordering::Greater => ci += 1,
+      Ordering::Greater => {
+        prev_child_pos = Some(cs.pos());
+        next_child = child_subs.next();
+      },
       Ordering::Equal => {
         if ps.reff() == cs.qry() {
           count += 1;
         }
         pi += 1;
-        ci += 1;
+        prev_child_pos = Some(cs.pos());
+        next_child = child_subs.next();
       },
     }
   }

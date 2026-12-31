@@ -1,6 +1,6 @@
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::reconstruct::parsimony_seq;
-use crate::partition::marginal::sparse::sequences::fitch_sequence;
+use crate::partition::marginal::sparse::sequences::fitch_sequence_in_graph;
 use crate::partition::storage::observation_ranges::ObservationRanges;
 use crate::partition::storage::sparse::SparseNodeObs;
 use crate::seq::composition::Composition;
@@ -11,7 +11,6 @@ use itertools::{Itertools, izip};
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::node::GraphNodeKey;
-use treetime_graph::schedule::GraphSchedule;
 
 pub(crate) fn insert_new_node_obs(
   graph: &Graph,
@@ -45,11 +44,7 @@ fn new_node_obs(
 
   let mut obs = SparseNodeObs::empty(alphabet);
   obs.ranges = ObservationRanges::new(unknown, vec![]);
-  let parent_sequence = fitch_sequence(
-    partition,
-    &GraphSchedule::new(graph)?,
-    graph.get_source_node_key(edge_key)?,
-  )?;
+  let parent_sequence = fitch_sequence_in_graph(partition, graph, graph.get_source_node_key(edge_key)?)?;
   let sequence = parsimony_seq(
     (*parent_sequence).clone(),
     &partition.obs_edges()[&edge_key],
