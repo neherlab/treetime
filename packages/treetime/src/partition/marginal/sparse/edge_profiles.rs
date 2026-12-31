@@ -77,11 +77,12 @@ pub(crate) fn visit_edge_profiles(
     let out_dis = if let Some(site) = a {
       site.dis
     } else {
-      let parent_state = ch
-        .map(|(upper, _)| upper)
-        .filter(|&s| alphabet.is_canonical(s))
-        .or_else(|| composition.state_at(alphabet, parent, CompositionMode::Ancestral, pos))
-        .ok_or_eyre("Missing canonical parent state for shared outside profile")?;
+      let parent_state = match ch.map(|(upper, _)| upper).filter(|&s| alphabet.is_canonical(s)) {
+        Some(state) => state,
+        None => composition
+          .state_at(alphabet, parent, CompositionMode::Ancestral, pos)?
+          .ok_or_eyre("Missing canonical parent state for shared outside profile")?,
+      };
       outside
         .shared
         .at(pos)
@@ -92,11 +93,12 @@ pub(crate) fn visit_edge_profiles(
     let sub_dis = if let Some(site) = b {
       site.dis
     } else {
-      let child_state = ch
-        .map(|(_, lower)| lower)
-        .filter(|&s| alphabet.is_canonical(s))
-        .or_else(|| composition.state_at(alphabet, child, CompositionMode::Ancestral, pos))
-        .ok_or_eyre("Missing canonical child state for shared subtree profile")?;
+      let child_state = match ch.map(|(_, lower)| lower).filter(|&s| alphabet.is_canonical(s)) {
+        Some(state) => state,
+        None => composition
+          .state_at(alphabet, child, CompositionMode::Ancestral, pos)?
+          .ok_or_eyre("Missing canonical child state for shared subtree profile")?,
+      };
       subtree
         .shared
         .at(pos)
@@ -125,7 +127,7 @@ pub(crate) fn visit_edge_profiles(
     &listed,
     pi,
     visit,
-  );
+  )?;
   Ok(covered)
 }
 
@@ -141,7 +143,7 @@ fn visit_shared_pairs<'a>(
   listed: &[usize],
   pi: &Array1<f64>,
   mut visit: impl FnMut(EdgeProfilePair<'a>),
-) -> usize {
+) -> Result<usize, Report> {
   let out_spans = outside.shared.ranged.spans();
   let sub_spans = subtree.shared.ranged.spans();
   let mut pairs: BTreeMap<(Option<usize>, Option<usize>), Vec<(usize, usize)>> = BTreeMap::new();
@@ -187,7 +189,7 @@ fn visit_shared_pairs<'a>(
 
   let mut covered = 0;
   for ((out_id, sub_id), ranges) in pairs {
-    let counts = composition.count_ranges_clamped(child, CompositionMode::Ancestral, &ranges, listed);
+    let counts = composition.count_ranges_clamped(child, CompositionMode::Ancestral, &ranges, listed)?;
     let out_table = out_id.map_or(&outside.shared.default, |id| outside.shared.ranged.profile(id));
     let sub_table = sub_id.map_or(&subtree.shared.default, |id| subtree.shared.ranged.profile(id));
     for (state, count) in alphabet.canonical().zip(counts) {
@@ -203,7 +205,7 @@ fn visit_shared_pairs<'a>(
       }
     }
   }
-  covered
+  Ok(covered)
 }
 
 /// The rows on the two sides of an edge for `count` sites: the outside row includes the prior, the subtree row not.

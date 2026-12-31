@@ -78,6 +78,64 @@ mod tests {
     assert_eq!(interned.index_at(7), None);
   }
 
+  #[test]
+  fn test_profile_dict_exact_and_tolerance_with_many_shared_primary_keys() {
+    use crate::partition::marginal::sparse::partition::FoldTolerance;
+    use crate::partition::storage::sparse::{ProfileDict, ProfileMatch};
+
+    let make_table = |t_weight: f64| {
+      let mut profiles = SharedProfiles::default();
+      // Every table shares the exact same primary key p(A|A) = 0.5, differing only in state T.
+      profiles.insert(helpers::char(b'A'), smallvec![0.5, 0.2, 0.2, 0.1]);
+      profiles.insert(helpers::char(b'C'), smallvec![0.2, 0.5, 0.2, 0.1]);
+      profiles.insert(helpers::char(b'G'), smallvec![0.2, 0.2, 0.5, 0.1]);
+      profiles.insert(helpers::char(b'T'), smallvec![0.1, 0.1, 0.8 - t_weight, t_weight]);
+      profiles
+    };
+
+    for matcher in [
+      ProfileMatch::ExactBits,
+      ProfileMatch::Tolerance(FoldTolerance::default()),
+    ] {
+      let mut dict = ProfileDict::new(matcher);
+      let mut tables = Vec::new();
+      // Insert 64 distinct tables (exceeding both DICT_LINEAR_LIMIT=16 and DICT_SCAN_CAP=32) with identical primary key.
+      for i in 0..64_u16 {
+        let t_weight = 0.1 + f64::from(i) * 1e-3;
+        let table = make_table(t_weight);
+        let (id, matched) = dict.find_or_insert(table.clone());
+        assert!(!matched, "table {i} should be distinct");
+        assert_eq!(id, usize::from(i));
+        tables.push(table);
+      }
+      // Re-inserting exact duplicates of early, middle, and late entries must always find them.
+      for target in [0, 31, 63] {
+        let (id, matched) = dict.find_or_insert(tables[target].clone());
+        assert!(matched, "exact duplicate of {target} must be found");
+        assert_eq!(id, target);
+      }
+      assert_eq!(dict.into_profiles().len(), 64);
+    }
+
+    // Verify tolerance lookup works in ToleranceTree mode (> 16 distinct primary keys).
+    let tol = FoldTolerance::default();
+    let mut dict = ProfileDict::new(ProfileMatch::Tolerance(tol));
+    for i in 0..32_u16 {
+      let a0 = 0.2 + f64::from(i) * 0.01;
+      let mut p = SharedProfiles::default();
+      p.insert(helpers::char(b'A'), smallvec![a0, 0.5 - a0, 0.25, 0.25]);
+      let (id, matched) = dict.find_or_insert(p);
+      assert!(!matched);
+      assert_eq!(id, usize::from(i));
+    }
+    let eps = 0.5 * tol.absolute;
+    let mut near = SharedProfiles::default();
+    near.insert(helpers::char(b'A'), smallvec![0.35 + eps, 0.15 - eps, 0.25, 0.25]);
+    let (id, matched) = dict.find_or_insert(near);
+    assert!(matched, "candidate within tolerance of entry 15 must match");
+    assert_eq!(id, 15);
+  }
+
   proptest! {
     #[test]
     fn test_prop_sparse_fixed_profiles_matches_btreemap(inserts in generators::inserts()) {

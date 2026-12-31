@@ -4,7 +4,8 @@ use crate::partition::marginal::sparse::candidate_sites::CandidateSites;
 use crate::partition::marginal::sparse::partition::FoldTolerance;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::storage::sparse::{
-  INLINE_STATES, MissingRows, RangedTables, SharedProfiles, SharedTables, SiteProfile, SparseSeqDistribution,
+  INLINE_STATES, MissingRows, ProfileDict, ProfileMatch, RangedTables, SharedProfiles, SharedTables, SiteProfile,
+  SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
@@ -183,9 +184,15 @@ pub(crate) fn combine_messages(
       }
     })
     .collect();
-  let mut ranged_profiles: Vec<SharedProfiles> = Vec::new();
+  let matcher = match output {
+    ProfileSpace::Probability => product_merge_match(fold),
+    ProfileSpace::LogProbability => merge_log_tables().then_some(ProfileMatch::ExactBits),
+  };
+  let mut ranged_dict = matcher.map(ProfileDict::new);
   let mut ranged_spans: Vec<(usize, usize, usize)> = Vec::new();
-  for (spec, counts) in counted_groups(specs, sites, sequence, alphabet) {
+  let mut raw_ranged_profiles: Vec<SharedProfiles> = Vec::new();
+  for item in counted_groups(specs, sites, sequence, alphabet) {
+    let (spec, counts) = item?;
     #[cfg(test)]
     record_walk(|phase, census| {
       let with_data = spec
@@ -248,13 +255,25 @@ pub(crate) fn combine_messages(
       }
     }
     if keep {
-      let table_index = ranged_profiles.len();
-      ranged_profiles.push(profiles_kept);
+      let table_index = if let Some(dict) = ranged_dict.as_mut() {
+        let (id, merged) = dict.find_or_insert(profiles_kept);
+        let _ = merged;
+        #[cfg(test)]
+        if merged && output == ProfileSpace::LogProbability {
+          LOG_INTERNED_AWAY.with(|c| c.set(c.get() + 1));
+        }
+        id
+      } else {
+        let id = raw_ranged_profiles.len();
+        raw_ranged_profiles.push(profiles_kept);
+        id
+      };
       for (start, end) in spec.ranges {
         ranged_spans.push((start, end, table_index));
       }
     }
   }
+  let ranged_profiles = ranged_dict.map_or(raw_ranged_profiles, ProfileDict::into_profiles);
   seq_dis.shared = SharedTables::with_ranged(
     SharedProfiles::default(),
     RangedTables::from_unsorted_spans(ranged_profiles, ranged_spans),
@@ -332,6 +351,99 @@ pub(crate) fn combine_messages(
     });
   });
   Ok(seq_dis)
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ProductMergePolicy {
+  /// Disable merging between distinct non-default ranged tables (keeps default and explicit folding unchanged).
+  Off,
+  /// Merge only bit-identical non-default ranged tables.
+  Exact,
+  /// Merge non-default ranged tables using the partition's probability fold tolerance (production default).
+  Approximate,
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PropagateMergePolicy {
+  /// Disable post-propagation ranged table merging.
+  Off,
+  /// Merge bit-identical raw propagated tables (production default).
+  ExactRaw,
+}
+
+#[cfg(test)]
+thread_local! {
+  static NO_LOG_INTERNING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+  static LOG_INTERNED_AWAY: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+  static PRODUCT_MERGE_POLICY: std::cell::Cell<ProductMergePolicy> =
+    const { std::cell::Cell::new(ProductMergePolicy::Approximate) };
+  static PROPAGATE_MERGE_POLICY: std::cell::Cell<PropagateMergePolicy> =
+    const { std::cell::Cell::new(PropagateMergePolicy::ExactRaw) };
+}
+
+#[cfg(test)]
+pub(crate) fn with_merge_policies<T>(
+  product: ProductMergePolicy,
+  propagate: PropagateMergePolicy,
+  run: impl FnOnce() -> T,
+) -> T {
+  struct Restore(ProductMergePolicy, PropagateMergePolicy);
+  impl Drop for Restore {
+    fn drop(&mut self) {
+      PRODUCT_MERGE_POLICY.with(|p| p.set(self.0));
+      PROPAGATE_MERGE_POLICY.with(|p| p.set(self.1));
+    }
+  }
+  let _restore = Restore(
+    PRODUCT_MERGE_POLICY.with(|p| p.replace(product)),
+    PROPAGATE_MERGE_POLICY.with(|p| p.replace(propagate)),
+  );
+  run()
+}
+
+pub(crate) fn product_merge_match(fold: FoldTolerance) -> Option<ProfileMatch> {
+  #[cfg(test)]
+  match PRODUCT_MERGE_POLICY.with(std::cell::Cell::get) {
+    ProductMergePolicy::Off => return None,
+    ProductMergePolicy::Exact => return Some(ProfileMatch::ExactBits),
+    ProductMergePolicy::Approximate => {},
+  }
+  Some(ProfileMatch::for_probability(fold))
+}
+
+fn propagate_merge_enabled() -> bool {
+  #[cfg(test)]
+  if PROPAGATE_MERGE_POLICY.with(std::cell::Cell::get) == PropagateMergePolicy::Off {
+    return false;
+  }
+  true
+}
+
+#[cfg(test)]
+pub(crate) fn take_log_interned_away() -> usize {
+  LOG_INTERNED_AWAY.with(|c| c.replace(0))
+}
+
+#[cfg(test)]
+pub(crate) fn without_log_interning<T>(run: impl FnOnce() -> T) -> T {
+  struct Restore(bool);
+  impl Drop for Restore {
+    fn drop(&mut self) {
+      NO_LOG_INTERNING.with(|flag| flag.set(self.0));
+    }
+  }
+  let _restore = Restore(NO_LOG_INTERNING.with(|flag| flag.replace(true)));
+  run()
+}
+
+fn merge_log_tables() -> bool {
+  #[cfg(test)]
+  if NO_LOG_INTERNING.with(std::cell::Cell::get) {
+    return false;
+  }
+  true
 }
 
 #[cfg(test)]
@@ -445,7 +557,8 @@ pub(crate) fn site_rows(
     })
     .collect::<Result<SmallVec<[f64; INLINE_STATES]>, Report>>()?;
   let mut rows = vec![];
-  for (spec, counts) in counted_groups(specs, sites, sequence, alphabet) {
+  for item in counted_groups(specs, sites, sequence, alphabet) {
+    let (spec, counts) = item?;
     for (index, &state) in canonical.iter().enumerate() {
       if counts[index] == 0 {
         continue;
@@ -515,7 +628,7 @@ fn counted_groups<'a>(
   sites: &CandidateSites,
   sequence: &'a dyn NodeSeq,
   alphabet: &'a Alphabet,
-) -> impl Iterator<Item = (GroupSpec, SmallVec<[usize; INLINE_STATES]>)> + 'a {
+) -> impl Iterator<Item = Result<(GroupSpec, SmallVec<[usize; INLINE_STATES]>), Report>> + 'a {
   let mut specs = specs.into_iter().peekable();
   let listed = if specs.peek().is_some() {
     sites.iter().map(|(pos, _, _)| pos).collect_vec()
@@ -523,8 +636,8 @@ fn counted_groups<'a>(
     Vec::new()
   };
   specs.map(move |spec| {
-    let counts = sequence.count_states(alphabet, &spec.ranges, &listed);
-    (spec, counts)
+    let counts = sequence.count_states(alphabet, &spec.ranges, &listed)?;
+    Ok((spec, counts))
   })
 }
 
@@ -794,11 +907,74 @@ pub(crate) enum Factor {
 }
 
 pub(crate) fn propagate_raw(exp_qt: &Array2<f64>, seq_dis: &SparseSeqDistribution) -> SparseSeqDistribution {
+  let default = seq_dis.shared.default.map_dis(|dis| propagate_site(exp_qt, dis));
+  let ranged = if seq_dis.shared.ranged.is_empty() {
+    RangedTables::default()
+  } else if propagate_merge_enabled() {
+    propagate_ranged_exact(exp_qt, &default, &seq_dis.shared.ranged)
+  } else {
+    seq_dis.shared.ranged.map_dis(|dis| propagate_site(exp_qt, dis))
+  };
   SparseSeqDistribution {
     variable: propagate_variables(exp_qt, &seq_dis.variable),
-    shared: seq_dis.shared.map_dis(|dis| propagate_site(exp_qt, dis)),
+    shared: SharedTables::with_ranged(default, ranged),
     log_lh: seq_dis.log_lh,
   }
+}
+
+/// Propagates ranged tables and merges any table whose raw propagated rows are bit-identical to `default` or to an
+/// earlier ranged table, coalescing adjacent spans without changing any likelihood scale (`Delta B = 0`).
+fn propagate_ranged_exact(
+  exp_qt: &Array2<f64>,
+  default: &SharedProfiles,
+  ranged: &RangedTables,
+) -> RangedTables {
+  let default_bits = default
+    .iter()
+    .next()
+    .and_then(|p| p.dis.first())
+    .map(|v| v.to_bits());
+  let matches_default = |prop: &SharedProfiles| -> bool {
+    let prop_bits = prop.iter().next().and_then(|p| p.dis.first()).map(|v| v.to_bits());
+    prop_bits == default_bits && ProfileMatch::ExactBits.matches(prop, default)
+  };
+  if ranged.len() == 1 {
+    let propagated = ranged.profile(0).map_dis(|dis| propagate_site(exp_qt, dis));
+    return if matches_default(&propagated) {
+      RangedTables::default()
+    } else {
+      ranged.with_same_spans(vec![propagated])
+    };
+  }
+  let mut dict = ProfileDict::new(ProfileMatch::ExactBits);
+  let mut remap: SmallVec<[Option<usize>; 8]> = SmallVec::with_capacity(ranged.len());
+  let mut any_changed = false;
+  for profiles in ranged.profiles() {
+    let propagated = profiles.map_dis(|dis| propagate_site(exp_qt, dis));
+    if matches_default(&propagated) {
+      remap.push(None);
+      any_changed = true;
+    } else {
+      let (id, merged) = dict.find_or_insert(propagated);
+      remap.push(Some(id));
+      if merged {
+        any_changed = true;
+      }
+    }
+  }
+  let new_profiles = dict.into_profiles();
+  if !any_changed {
+    return ranged.with_same_spans(new_profiles);
+  }
+  if new_profiles.is_empty() {
+    return RangedTables::default();
+  }
+  let new_spans: Vec<(usize, usize, usize)> = ranged
+    .spans()
+    .iter()
+    .filter_map(|&(start, end, id)| remap[id].map(|new_id| (start, end, new_id)))
+    .collect();
+  RangedTables::from_sorted_spans(new_profiles, new_spans)
 }
 
 /// The rows of a message on the given ranges, propagated along an edge as a conditional likelihood and normalized.

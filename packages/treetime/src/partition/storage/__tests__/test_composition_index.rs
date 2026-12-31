@@ -1081,13 +1081,20 @@ mod tests {
       max_listed = max_listed.max(q.listed.len());
     }
 
-    // Exact verification on every recorded query.
+    // Independent per-query validation: compare full count vectors across legacy PathStates, recorded production
+    // trace, and the fresh CompositionIndex outside the timed loop.
     for (i, q) in queries.iter().enumerate() {
-      let actual = index.count_ranges(q.key, q.mode, &q.ranges, &q.listed)?;
+      let legacy = query_path_states(states, alphabet, q.key, q.mode, &q.ranges, &q.listed);
+      let indexed = index.count_ranges(q.key, q.mode, &q.ranges, &q.listed)?;
       assert_eq!(
-        actual, q.counts,
-        "{label}: query #{i} mismatch at node {}, mode {:?}",
-        q.key, q.mode
+        indexed, legacy,
+        "{label}: query #{i} indexed vs legacy mismatch at node {}, mode {:?}, ranges={:?}, listed={:?} (recorded={:?})",
+        q.key, q.mode, q.ranges, q.listed, q.counts
+      );
+      assert_eq!(
+        q.counts, legacy,
+        "{label}: query #{i} recorded vs legacy mismatch at node {}, mode {:?}, ranges={:?}, listed={:?} (indexed={:?})",
+        q.key, q.mode, q.ranges, q.listed, indexed
       );
     }
 
@@ -1234,7 +1241,12 @@ mod tests {
         .marginal_update(&refined.graph, &refined.lengths, &NoopCancel)
     });
     drop(pass_res?);
-    replay_stats("marginal_pass", &pass_queries, &states, &index, &part.alphabet)?;
+    let pass_index = if pass_queries.iter().all(|q| index.supports(q.key, q.mode)) {
+      &index
+    } else {
+      &full_index
+    };
+    replay_stats("marginal_pass", &pass_queries, &states, pass_index, &part.alphabet)?;
 
     // Trace one SPR search round.
     let settings = RoundSettings::search(10, 0, 0.001);
@@ -1248,8 +1260,122 @@ mod tests {
       search_ms,
       search_queries.len()
     );
-    replay_stats("spr_search", &search_queries, &states, &index, &part.alphabet)?;
+    let search_index = if search_queries.iter().all(|q| index.supports(q.key, q.mode)) {
+      &index
+    } else {
+      &full_index
+    };
+    replay_stats("spr_search", &search_queries, &states, search_index, &part.alphabet)?;
 
+    Ok(())
+  }
+
+  #[test]
+  fn test_unavailable_mode_errors_rather_than_returning_zeros() -> Result<(), Report> {
+    let NwkParse { graph, names, .. } = nwk_read(b"((A:0.1,B:0.1)X:0.1,C:0.1)R;".as_slice())?;
+    let alphabet = Alphabet::default();
+    let root_seq = Seq::try_from_str("ACGTACGT")?;
+    let schedule = GraphSchedule::new(&graph)?;
+
+    let mut obs_nodes = NodeMap::new();
+    for node in graph.get_nodes() {
+      obs_nodes.insert(node.key(), SparseNodeObs::new(&root_seq, &alphabet));
+    }
+    let mut obs_edges = EdgeMap::new();
+    for edge in graph.get_edges() {
+      obs_edges.insert(edge.key(), SparseEdgeObs::default());
+    }
+    let partition = PartitionMarginalSparse::new(
+      alphabet.clone(),
+      root_seq.len(),
+      root_seq.clone(),
+      obs_nodes,
+      obs_edges,
+      Inheritance::ALL,
+    );
+    let anc_only = CompositionIndex::new_ancestral(&partition, &schedule)?;
+
+    let a_key = graph
+      .get_nodes()
+      .find(|n| &names[n.key()] == "A")
+      .unwrap()
+      .key();
+    // Nonroot States and Reference are not built in new_ancestral and must error, never silently return zeros.
+    drop(
+      anc_only
+        .count_ranges_clamped(a_key, CompositionMode::States, &[(0, 4)], &[])
+        .unwrap_err(),
+    );
+    drop(
+      anc_only
+        .count_ranges_clamped(a_key, CompositionMode::Reference, &[(0, 4)], &[])
+        .unwrap_err(),
+    );
+    drop(
+      anc_only
+        .state_at(&alphabet, a_key, CompositionMode::States, 0)
+        .unwrap_err(),
+    );
+    // An available mode with an empty interval legitimately returns Ok(zeros).
+    assert_eq!(
+      anc_only
+        .count_ranges_clamped(a_key, CompositionMode::Ancestral, &[(3, 3)], &[])?
+        .as_slice(),
+      &[0, 0, 0, 0]
+    );
+    assert_eq!(
+      anc_only.state_at(&alphabet, a_key, CompositionMode::Ancestral, 0)?,
+      Some(AsciiChar::from_byte_unchecked(b'A'))
+    );
+
+    // Out-of-partition node (absent from obs_nodes under restricted Inheritance) returns Ok(zeros) and Ok(None).
+    let x_key = graph
+      .get_nodes()
+      .find(|n| &names[n.key()] == "X")
+      .unwrap()
+      .key();
+    let b_key = graph
+      .get_nodes()
+      .find(|n| &names[n.key()] == "B")
+      .unwrap()
+      .key();
+    let c_key = graph
+      .get_nodes()
+      .find(|n| &names[n.key()] == "C")
+      .unwrap()
+      .key();
+    let mut sub_nodes = NodeMap::new();
+    for k in [x_key, a_key, b_key] {
+      sub_nodes.insert(k, SparseNodeObs::new(&root_seq, &alphabet));
+    }
+    let mut sub_edges = EdgeMap::new();
+    let mut scopes = EdgeScopes::new(1);
+    for edge in graph.get_edges() {
+      if edge.source() == x_key {
+        scopes.set(edge.key(), 0, SiteScope::Full)?;
+        sub_edges.insert(edge.key(), SparseEdgeObs::default());
+      }
+    }
+    let restricted_inh = Inheritance::segment(Arc::new(scopes), 0)?;
+    let restricted_part = PartitionMarginalSparse::new(
+      alphabet.clone(),
+      root_seq.len(),
+      root_seq,
+      sub_nodes,
+      sub_edges,
+      restricted_inh,
+    );
+    let restricted_idx = CompositionIndex::new_ancestral(&restricted_part, &schedule)?;
+    assert_eq!(
+      restricted_idx
+        .count_ranges_clamped(c_key, CompositionMode::Ancestral, &[(0, 8)], &[])?
+        .as_slice(),
+      &[0, 0, 0, 0]
+    );
+    assert_eq!(
+      restricted_idx.state_at(&alphabet, c_key, CompositionMode::Ancestral, 0)?,
+      None
+    );
     Ok(())
   }
 }

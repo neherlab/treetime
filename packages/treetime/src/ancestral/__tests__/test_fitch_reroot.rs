@@ -456,6 +456,7 @@ mod tests {
               &[(0, recon.partition.length)],
               &[],
             )
+            .expect("root ancestral counts available")
             .into_iter()
             .sum();
           (edge.target(), total)

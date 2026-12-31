@@ -916,7 +916,7 @@ mod tests {
           crate::partition::storage::composition_index::CompositionMode::Ancestral,
           no_data,
           &listed_no_data,
-        );
+        )?;
         for (state_idx, state) in partition.alphabet.canonical().enumerate() {
           let truth = no_data_counts[state_idx]
             + down
@@ -1639,6 +1639,97 @@ mod tests {
         }
       }
       touched = Some(nodes);
+    }
+    Ok(())
+  }
+
+  #[test]
+  #[ignore = "measurement: needs SPR_DIR"]
+  fn measure_propagated_merging_on_data() -> Result<(), Report> {
+    use crate::hacks::fix_branch_length::fix_branch_length;
+    use crate::partition::marginal::sparse::message::propagate_raw;
+    use crate::test_utils::make_nonuniform_gtr;
+
+    let Ok(dir) = std::env::var("SPR_DIR") else {
+      return Ok(());
+    };
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
+    let (jc_refined, _) = pool.install(|| load_tree(&dir, &format!("{dir}/opt_pars.nwk")))?;
+    let gtr = make_nonuniform_gtr()?;
+    let mut gtr_refined = jc_refined.clone();
+    for part in &mut gtr_refined.partitions {
+      part.gtr = gtr.clone();
+      let (updated, _) = part
+        .clone()
+        .marginal_update(&gtr_refined.graph, &gtr_refined.lengths, &NoopCancel)?;
+      *part = updated;
+    }
+
+    for (label, refined) in [("JC69", &jc_refined), ("nonuniform-GTR", &gtr_refined)] {
+      let mut total_tables = 0_usize;
+      let mut after_exact_raw = 0_usize;
+      let mut prop_exact_default = 0_usize;
+      let mut prop_exact_dupe = 0_usize;
+      let mut prop_tol_default = 0_usize;
+      let mut prop_tol_dupe = 0_usize;
+      let normalize_row = |row: &[f64]| -> Vec<f64> {
+        let sum: f64 = row.iter().sum();
+        if sum > 0.0 {
+          row.iter().map(|&v| v / sum).collect()
+        } else {
+          row.to_vec()
+        }
+      };
+      let norm_close = |fold: FoldTolerance, a: &SharedProfiles, b: &SharedProfiles| -> bool {
+        a.len() == b.len()
+          && izip!(a.iter(), b.iter()).all(|(x, y)| {
+            x.state == y.state && fold.is_close(&normalize_row(&x.dis), &normalize_row(&y.dis))
+          })
+      };
+      let norm_prop_exact = |a: &SharedProfiles, b: &SharedProfiles| -> bool {
+        a.len() == b.len()
+          && izip!(a.iter(), b.iter()).all(|(x, y)| {
+            x.state == y.state
+              && izip!(normalize_row(&x.dis), normalize_row(&y.dis)).all(|(u, v)| (u - v).abs() <= 1e-14)
+          })
+      };
+      for part in &refined.partitions {
+        let fold = part.partition.fold;
+        for edge in refined.graph.get_edges() {
+          let length = fix_branch_length(part.partition.total_length, refined.lengths[&edge.key()]);
+          let exp_qt = part.gtr.expQt(length).t().to_owned();
+          for msg in [
+            &part.edges.backward[&edge.key()].msg_to_parent,
+            &part.edges.forward[&edge.key()].msg_to_child,
+          ] {
+            total_tables += msg.shared.ranged.len();
+            let prop = propagate_raw(&exp_qt, msg);
+            let tables = prop.shared.ranged.profiles();
+            after_exact_raw += tables.len();
+            let mut exact_reps: Vec<&SharedProfiles> = Vec::new();
+            let mut tol_reps: Vec<&SharedProfiles> = Vec::new();
+            for table in tables {
+              if norm_prop_exact(table, &prop.shared.default) {
+                prop_exact_default += 1;
+              } else if exact_reps.iter().any(|rep| norm_prop_exact(table, rep)) {
+                prop_exact_dupe += 1;
+              } else {
+                exact_reps.push(table);
+              }
+              if norm_close(fold, table, &prop.shared.default) {
+                prop_tol_default += 1;
+              } else if tol_reps.iter().any(|rep| norm_close(fold, table, rep)) {
+                prop_tol_dupe += 1;
+              } else {
+                tol_reps.push(table);
+              }
+            }
+          }
+        }
+      }
+      eprintln!(
+        "{label}: before_prop {total_tables}, after_exact_raw {after_exact_raw}, extra_proportional (default {prop_exact_default}, dupe {prop_exact_dupe}), extra_tolerance (default {prop_tol_default}, dupe {prop_tol_dupe})"
+      );
     }
     Ok(())
   }

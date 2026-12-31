@@ -76,11 +76,11 @@ impl TransitionCounts for PartitionMarginalSparse {
         range_difference(&[(0, self.length)], &root.no_data)
       };
       let (default_ranges, table_ranges) = root.profile.shared.ranged.partition_domain(&domain);
-      let mut add_piece = |ranges: &[(usize, usize)], profiles: &SharedProfiles| {
+      let mut add_piece = |ranges: &[(usize, usize)], profiles: &SharedProfiles| -> Result<(), Report> {
         if ranges.is_empty() {
-          return;
+          return Ok(());
         }
-        let counts = composition.count_ranges_clamped(root_key, CompositionMode::Ancestral, ranges, &listed);
+        let counts = composition.count_ranges_clamped(root_key, CompositionMode::Ancestral, ranges, &listed)?;
         for (state, count) in self.alphabet.canonical().zip(counts) {
           if count > 0
             && let Some(fixed) = profiles.get(state)
@@ -88,10 +88,11 @@ impl TransitionCounts for PartitionMarginalSparse {
             add_root_profile(&mut root_state, &fixed.dis, count.to_f64_exact());
           }
         }
+        Ok(())
       };
-      add_piece(&default_ranges, &root.profile.shared.default);
+      add_piece(&default_ranges, &root.profile.shared.default)?;
       for (id, ranges) in &table_ranges {
-        add_piece(ranges, root.profile.shared.ranged.profile(*id));
+        add_piece(ranges, root.profile.shared.ranged.profile(*id))?;
       }
     }
     Ok(sums.finish(root_state))

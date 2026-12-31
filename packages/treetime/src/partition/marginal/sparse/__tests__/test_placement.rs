@@ -1051,8 +1051,13 @@ mod tests {
   struct States(Vec<(usize, u8)>);
 
   impl NodeSeq for States {
-    fn count_states(&self, _: &Alphabet, _: &[(usize, usize)], _: &[usize]) -> SmallVec<[usize; INLINE_STATES]> {
-      SmallVec::new()
+    fn count_states(
+      &self,
+      _: &Alphabet,
+      _: &[(usize, usize)],
+      _: &[usize],
+    ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
+      Ok(SmallVec::new())
     }
 
     fn count_reference_states(
@@ -1060,8 +1065,8 @@ mod tests {
       _: &Alphabet,
       _: &[(usize, usize)],
       _: &[usize],
-    ) -> SmallVec<[usize; INLINE_STATES]> {
-      SmallVec::new()
+    ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
+      Ok(SmallVec::new())
     }
 
     fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {

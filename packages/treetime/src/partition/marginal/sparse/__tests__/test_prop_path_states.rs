@@ -84,7 +84,7 @@ mod tests {
       let alphabet = Alphabet::default();
       assert_eq!(
         count_states(&alphabet, sequence, ranges, listed),
-        node.count_states(&alphabet, ranges, listed),
+        node.count_states(&alphabet, ranges, listed).unwrap(),
         "counts of {name} over {ranges:?} without {listed:?}"
       );
       let mut visited: Vec<(usize, AsciiChar)> = Vec::new();

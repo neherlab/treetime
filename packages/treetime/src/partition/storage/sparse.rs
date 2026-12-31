@@ -1,14 +1,16 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::update::MarginalNodeState;
+use crate::partition::marginal::sparse::partition::FoldTolerance;
 use crate::partition::storage::observation_ranges::ObservationRanges;
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
 use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
 use indexmap::IndexMap;
+#[cfg(test)]
 use indexmap::map::Entry;
-use itertools::Itertools;
+use itertools::{Itertools, izip};
 use ndarray::aview1;
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, BTreeSet};
@@ -482,18 +484,64 @@ impl RangedTables {
     Self::from_sorted_spans(profiles, spans)
   }
 
-  /// Combines two disjoint ranged layouts in O(S_a + S_b) without sorting.
-  pub(crate) fn merge_disjoint(left: &Self, right: &Self) -> Self {
+  /// Combines two disjoint ranged layouts in O(S_a + S_b) without sorting, optionally merging any profile of `right`
+  /// that matches `default` or an existing profile in `left` (or an earlier profile in `right`) and coalescing adjacent
+  /// spans. When `matcher` is `None`, keeps all profiles separate while still merging sorted spans in O(S_a + S_b).
+  pub(crate) fn merge_disjoint_with(
+    left: &Self,
+    right: &Self,
+    default: &SharedProfiles,
+    matcher: Option<ProfileMatch>,
+  ) -> Self {
     if right.is_empty() {
       return left.clone();
     }
-    if left.is_empty() {
-      return right.clone();
+    let Some(matcher) = matcher else {
+      if left.is_empty() {
+        return right.clone();
+      }
+      let offset = left.profiles.len();
+      let mut profiles = Vec::with_capacity(left.profiles.len() + right.profiles.len());
+      profiles.extend(left.profiles.iter().cloned());
+      profiles.extend(right.profiles.iter().cloned());
+      let left_spans = left.spans();
+      let right_spans = right.spans();
+      let mut merged = Vec::with_capacity(left_spans.len() + right_spans.len());
+      let (mut left_idx, mut right_idx) = (0, 0);
+      while left_idx < left_spans.len() && right_idx < right_spans.len() {
+        if left_spans[left_idx].0 < right_spans[right_idx].0 {
+          merged.push(left_spans[left_idx]);
+          left_idx += 1;
+        } else {
+          let (start, end, id) = right_spans[right_idx];
+          merged.push((start, end, id + offset));
+          right_idx += 1;
+        }
+      }
+      merged.extend_from_slice(&left_spans[left_idx..]);
+      merged.extend(
+        right_spans[right_idx..]
+          .iter()
+          .map(|&(start, end, id)| (start, end, id + offset)),
+      );
+      return Self::from_sorted_spans(profiles, merged);
+    };
+    let mut dict = ProfileDict::from_existing(left.profiles.clone(), matcher);
+    let mut right_remap: Vec<Option<usize>> = Vec::with_capacity(right.profiles.len());
+    let mut any_kept = false;
+    for profiles in &right.profiles {
+      if matcher.matches(profiles, default) {
+        right_remap.push(None);
+      } else {
+        let (id, _) = dict.find_or_insert(profiles.clone());
+        right_remap.push(Some(id));
+        any_kept = true;
+      }
     }
-    let offset = left.profiles.len();
-    let mut profiles = Vec::with_capacity(left.profiles.len() + right.profiles.len());
-    profiles.extend(left.profiles.iter().cloned());
-    profiles.extend(right.profiles.iter().cloned());
+    if !any_kept {
+      return left.clone();
+    }
+    let profiles = dict.into_profiles();
     let left_spans = left.spans();
     let right_spans = right.spans();
     let mut merged = Vec::with_capacity(left_spans.len() + right_spans.len());
@@ -504,17 +552,28 @@ impl RangedTables {
         left_idx += 1;
       } else {
         let (start, end, id) = right_spans[right_idx];
-        merged.push((start, end, id + offset));
+        if let Some(mapped) = right_remap[id] {
+          merged.push((start, end, mapped));
+        }
         right_idx += 1;
       }
     }
     merged.extend_from_slice(&left_spans[left_idx..]);
-    merged.extend(
-      right_spans[right_idx..]
-        .iter()
-        .map(|&(start, end, id)| (start, end, id + offset)),
-    );
+    for &(start, end, id) in &right_spans[right_idx..] {
+      if let Some(mapped) = right_remap[id] {
+        merged.push((start, end, mapped));
+      }
+    }
     Self::from_sorted_spans(profiles, merged)
+  }
+
+  /// Replaces the profile tables while reusing the existing span slice in O(1) when the layout is unchanged.
+  pub(crate) fn with_same_spans(&self, profiles: Vec<SharedProfiles>) -> Self {
+    debug_assert_eq!(profiles.len(), self.profiles.len());
+    Self {
+      profiles,
+      spans: self.spans.clone(),
+    }
   }
 
   pub(crate) fn index_at(&self, pos: usize) -> Option<usize> {
@@ -560,6 +619,7 @@ impl RangedTables {
     Self::from_sorted_spans(new_profiles, spans)
   }
 
+  #[cfg(test)]
   pub(crate) fn interned(self) -> Self {
     let mut merged: IndexMap<Vec<(AsciiChar, Vec<u64>)>, usize> = IndexMap::new();
     let mut new_profiles: Vec<SharedProfiles> = Vec::with_capacity(self.profiles.len());
@@ -693,6 +753,251 @@ impl Index<AsciiChar> for SharedProfiles {
 pub struct SharedProfile {
   pub(crate) state: AsciiChar,
   pub(crate) dis: SiteProfile,
+}
+
+/// Comparison rule for deduplicating two complete canonical profile tables.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ProfileMatch {
+  /// Every state key and every float bit must match identically.
+  ExactBits,
+  /// Probability-space fold tolerance (`|a - b| <= tol`, zero matches only zero) across all state rows.
+  Tolerance(FoldTolerance),
+}
+
+impl ProfileMatch {
+  pub(crate) const fn for_probability(fold: FoldTolerance) -> Self {
+    if fold.absolute == 0.0 {
+      Self::ExactBits
+    } else {
+      Self::Tolerance(fold)
+    }
+  }
+
+  #[inline]
+  pub(crate) fn matches(self, a: &SharedProfiles, b: &SharedProfiles) -> bool {
+    if a.len() != b.len() {
+      return false;
+    }
+    match self {
+      Self::ExactBits => izip!(a.iter(), b.iter()).all(|(x, y)| x.state == y.state && same_bits(&x.dis, &y.dis)),
+      Self::Tolerance(fold) => {
+        izip!(a.iter(), b.iter()).all(|(x, y)| x.state == y.state && fold.is_close(&x.dis, &y.dis))
+      },
+    }
+  }
+}
+
+#[inline]
+fn same_bits(a: &[f64], b: &[f64]) -> bool {
+  a.len() == b.len() && izip!(a, b).all(|(x, y)| x.to_bits() == y.to_bits())
+}
+
+#[inline]
+fn primary_key(profiles: &SharedProfiles) -> f64 {
+  profiles
+    .iter()
+    .next()
+    .and_then(|profile| profile.dis.first().copied())
+    .unwrap_or(f64::NAN)
+}
+
+#[inline]
+fn table_fingerprint(profiles: &SharedProfiles) -> u64 {
+  let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+  for entry in profiles.iter() {
+    hash ^= u64::from(u8::from(entry.state));
+    hash = hash.wrapping_mul(0x0100_0000_01b3_u64);
+    for &val in &entry.dis {
+      hash ^= val.to_bits();
+      hash = hash.wrapping_mul(0x0100_0000_01b3_u64);
+    }
+  }
+  hash
+}
+
+#[inline]
+fn ordered_f64(value: f64) -> u64 {
+  let normalized = if value == 0.0 { 0.0 } else { value };
+  let bits = normalized.to_bits();
+  if bits >> 63 == 0 {
+    bits ^ (1_u64 << 63)
+  } else {
+    !bits
+  }
+}
+
+const DICT_LINEAR_LIMIT: usize = 16;
+const DICT_SCAN_CAP: usize = 32;
+
+enum DictIndex {
+  /// Small dictionary (`len <= DICT_LINEAR_LIMIT`): inline `(primary_key, id)` scan, zero extra heap allocation.
+  Small(SmallVec<[(f64, usize); DICT_LINEAR_LIMIT]>),
+  /// Large exact dictionary: O(1) full-table fingerprint buckets with exact verification (no shifts, no missed dupes).
+  ExactHash(IndexMap<u64, SmallVec<[usize; 1]>>),
+  /// Large tolerance dictionary: O(1) exact fingerprint map plus O(log R) order-preserving primary-key BTreeMap.
+  ToleranceTree {
+    exact: IndexMap<u64, SmallVec<[usize; 1]>>,
+    ordered: BTreeMap<u64, SmallVec<[usize; 2]>>,
+  },
+}
+
+/// Bounded-cost dictionary of distinct `SharedProfiles` tables with fixed first-seen representatives.
+pub(crate) struct ProfileDict {
+  profiles: Vec<SharedProfiles>,
+  index: DictIndex,
+  matcher: ProfileMatch,
+}
+
+impl ProfileDict {
+  pub(crate) fn new(matcher: ProfileMatch) -> Self {
+    Self {
+      profiles: Vec::new(),
+      index: DictIndex::Small(SmallVec::new()),
+      matcher,
+    }
+  }
+
+  pub(crate) fn from_existing(profiles: Vec<SharedProfiles>, matcher: ProfileMatch) -> Self {
+    let index = if profiles.len() <= DICT_LINEAR_LIMIT {
+      DictIndex::Small(
+        profiles
+          .iter()
+          .enumerate()
+          .map(|(id, rep)| (primary_key(rep), id))
+          .collect(),
+      )
+    } else {
+      Self::build_large_index(&profiles, matcher)
+    };
+    Self {
+      profiles,
+      index,
+      matcher,
+    }
+  }
+
+  fn build_large_index(profiles: &[SharedProfiles], matcher: ProfileMatch) -> DictIndex {
+    let mut exact: IndexMap<u64, SmallVec<[usize; 1]>> = IndexMap::with_capacity(profiles.len());
+    for (id, rep) in profiles.iter().enumerate() {
+      exact.entry(table_fingerprint(rep)).or_default().push(id);
+    }
+    match matcher {
+      ProfileMatch::ExactBits => DictIndex::ExactHash(exact),
+      ProfileMatch::Tolerance(_) => {
+        let mut ordered: BTreeMap<u64, SmallVec<[usize; 2]>> = BTreeMap::new();
+        for (id, rep) in profiles.iter().enumerate() {
+          let key = primary_key(rep);
+          if key.is_finite() {
+            ordered.entry(ordered_f64(key)).or_default().push(id);
+          }
+        }
+        DictIndex::ToleranceTree { exact, ordered }
+      },
+    }
+  }
+
+  pub(crate) fn into_profiles(self) -> Vec<SharedProfiles> {
+    self.profiles
+  }
+
+  /// Returns `(id, matched_existing)`: either an existing representative matching `candidate`, or a newly inserted ID.
+  pub(crate) fn find_or_insert(&mut self, candidate: SharedProfiles) -> (usize, bool) {
+    let cand_key = primary_key(&candidate);
+    if let Some(found) = self.find(&candidate, cand_key) {
+      return (found, true);
+    }
+    let id = self.profiles.len();
+    match &mut self.index {
+      DictIndex::Small(keys) => {
+        self.profiles.push(candidate);
+        if self.profiles.len() > DICT_LINEAR_LIMIT {
+          self.index = Self::build_large_index(&self.profiles, self.matcher);
+        } else {
+          keys.push((cand_key, id));
+        }
+      },
+      DictIndex::ExactHash(exact) => {
+        let fp = table_fingerprint(&candidate);
+        self.profiles.push(candidate);
+        exact.entry(fp).or_default().push(id);
+      },
+      DictIndex::ToleranceTree { exact, ordered } => {
+        let fp = table_fingerprint(&candidate);
+        self.profiles.push(candidate);
+        exact.entry(fp).or_default().push(id);
+        if cand_key.is_finite() {
+          ordered.entry(ordered_f64(cand_key)).or_default().push(id);
+        }
+      },
+    }
+    (id, false)
+  }
+
+  fn find(&self, candidate: &SharedProfiles, cand_key: f64) -> Option<usize> {
+    match &self.index {
+      DictIndex::Small(keys) => {
+        let cand_bits = cand_key.to_bits();
+        match self.matcher {
+          ProfileMatch::ExactBits => {
+            for &(rep_key, id) in keys {
+              if rep_key.to_bits() == cand_bits && self.matcher.matches(candidate, &self.profiles[id]) {
+                return Some(id);
+              }
+            }
+          },
+          ProfileMatch::Tolerance(fold) => {
+            let tol = fold.absolute;
+            for &(rep_key, id) in keys {
+              if (rep_key - cand_key).abs() <= tol && self.matcher.matches(candidate, &self.profiles[id]) {
+                return Some(id);
+              }
+            }
+          },
+        }
+        None
+      },
+      DictIndex::ExactHash(exact) => {
+        let fp = table_fingerprint(candidate);
+        let bucket = exact.get(&fp)?;
+        bucket
+          .iter()
+          .copied()
+          .find(|&id| ProfileMatch::ExactBits.matches(candidate, &self.profiles[id]))
+      },
+      DictIndex::ToleranceTree { exact, ordered } => {
+        let fp = table_fingerprint(candidate);
+        if let Some(bucket) = exact.get(&fp)
+          && let Some(&id) = bucket
+            .iter()
+            .find(|&&id| ProfileMatch::ExactBits.matches(candidate, &self.profiles[id]))
+        {
+          return Some(id);
+        }
+        let ProfileMatch::Tolerance(fold) = self.matcher else {
+          return None;
+        };
+        if !cand_key.is_finite() {
+          return None;
+        }
+        let lo = ordered_f64(cand_key - fold.absolute);
+        let hi = ordered_f64(cand_key + fold.absolute);
+        let mut best: Option<usize> = None;
+        let mut checked = 0_usize;
+        'outer: for (_, bucket) in ordered.range(lo..=hi) {
+          for &id in bucket {
+            if checked >= DICT_SCAN_CAP {
+              break 'outer;
+            }
+            checked += 1;
+            if self.matcher.matches(candidate, &self.profiles[id]) {
+              best = Some(best.map_or(id, |prev| prev.min(id)));
+            }
+          }
+        }
+        best
+      },
+    }
+  }
 }
 
 impl SharedProfile {

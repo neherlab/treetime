@@ -198,7 +198,7 @@ fn collecting_obs(
   if !inherited.is_empty() {
     for (state, count) in alphabet
       .canonical()
-      .zip(states.node(key).count_ancestral_states(alphabet, &inherited, &[]))
+      .zip(states.node(key).count_ancestral_states(alphabet, &inherited, &[])?)
     {
       composition.adjust_count(state, isize::try_from(count)?);
     }
@@ -619,13 +619,13 @@ pub(crate) fn fold_saturated(
 
 #[cfg(test)]
 pub(crate) fn take_interned_away() -> usize {
-  INTERNED_AWAY.with(|count| count.replace(0))
+  crate::partition::marginal::sparse::message::take_log_interned_away() + INTERNED_AWAY.with(|count| count.replace(0))
 }
 
 #[cfg(test)]
 pub(crate) fn without_interning<T>(run: impl FnOnce() -> T) -> T {
   NO_INTERNING.with(|flag| flag.set(true));
-  let result = run();
+  let result = crate::partition::marginal::sparse::message::without_log_interning(run);
   NO_INTERNING.with(|flag| flag.set(false));
   result
 }
@@ -1753,11 +1753,6 @@ impl Walk<'_> {
         product(&frame, &factors, None, ProfileSpace::LogProbability, saturated_below)
       })?;
       if intern_full_products() {
-        #[cfg(test)]
-        let before = full.shared.ranged.len();
-        full.shared.ranged = std::mem::take(&mut full.shared.ranged).interned();
-        #[cfg(test)]
-        INTERNED_AWAY.with(|count| count.set(count.get() + before - full.shared.ranged.len()));
         #[cfg(test)]
         let before = full.shared.ranged.len();
         fold_saturated(

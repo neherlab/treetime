@@ -304,45 +304,50 @@ impl CompositionIndex {
     self.count_normalized(key, mode, &normalized, listed)
   }
 
-  /// Returns the canonical state at a single site `pos` in `mode`, or `None` if `pos` is out of bounds or holds no
-  /// canonical state (gap, unknown, ambiguous, or ancestral gap).
+  /// Returns the canonical state at a single site `pos` in `mode`, `Ok(None)` if `pos` is out of bounds, the node is
+  /// outside this partition, or the site holds no canonical state, and `Err` if `mode` is unavailable for an
+  /// in-partition node.
   pub(crate) fn state_at(
     &self,
     alphabet: &Alphabet,
     key: GraphNodeKey,
     mode: CompositionMode,
     pos: usize,
-  ) -> Option<AsciiChar> {
+  ) -> Result<Option<AsciiChar>, Report> {
     if pos >= self.length {
-      return None;
+      return Ok(None);
     }
-    debug_assert!(self.supports(key, mode), "mode {mode:?} not available for node {key}");
     let state = match &self.storage {
-      Storage::Dna4(snapshot) => snapshot.state_at(key, mode, pos),
-      Storage::Generic(snapshot) => snapshot.state_at(key, mode, pos),
-    }?;
-    alphabet.canonical().nth(usize::from(state))
+      Storage::Dna4(snapshot) => snapshot.state_at(key, mode, pos)?,
+      Storage::Generic(snapshot) => snapshot.state_at(key, mode, pos)?,
+    };
+    Ok(state.and_then(|s| alphabet.canonical().nth(usize::from(s))))
   }
 
-  /// Infallible count query for `NodeSeq` callers: clamps range endpoints to `self.length` in release builds and
-  /// asserts bounds and mode availability in debug builds.
+  /// Counts canonical states on `ranges` (clamping endpoints to `self.length`), returning `Err` if `mode` is not
+  /// available for an in-partition node. Out-of-partition nodes and genuinely empty intervals return `Ok(zeros)`.
   pub(crate) fn count_ranges_clamped(
     &self,
     key: GraphNodeKey,
     mode: CompositionMode,
     ranges: &[(usize, usize)],
     listed: &[usize],
-  ) -> SmallVec<[usize; INLINE_STATES]> {
-    debug_assert!(self.supports(key, mode), "mode {mode:?} not available for node {key}");
+  ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
+    if !self.supports(key, mode) {
+      return Err(make_internal_report!(
+        "CompositionIndex does not hold {:?} mode for node {key}",
+        mode
+      ));
+    }
     if ranges.is_empty() || self.length == 0 {
-      return smallvec![0; self.n_states];
+      return Ok(smallvec![0; self.n_states]);
     }
     let is_clean = ranges
       .iter()
       .all(|&(start, end)| start < end && end <= self.length)
       && ranges.is_sorted_by(|a, b| a.1 < b.0);
     if is_clean {
-      return self.count_normalized_unchecked(key, mode, ranges, listed);
+      return self.count_normalized_checked(key, mode, ranges, listed);
     }
     let valid: Vec<(usize, usize)> = ranges
       .iter()
@@ -353,10 +358,10 @@ impl CompositionIndex {
       })
       .collect();
     if valid.is_empty() {
-      return smallvec![0; self.n_states];
+      return Ok(smallvec![0; self.n_states]);
     }
     let normalized = range_union(&[valid]);
-    self.count_normalized_unchecked(key, mode, &normalized, listed)
+    self.count_normalized_checked(key, mode, &normalized, listed)
   }
 
   #[cfg(test)]
@@ -367,25 +372,25 @@ impl CompositionIndex {
     ranges: &[(usize, usize)],
     listed: &[usize],
   ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
-    if ranges.is_empty() || self.length == 0 {
-      return Ok(smallvec![0; self.n_states]);
-    }
     if !self.supports(key, mode) {
       return Err(make_internal_report!(
         "CompositionIndex does not hold {:?} mode for nonroot node {key}",
         mode
       ));
     }
-    Ok(self.count_normalized_unchecked(key, mode, ranges, listed))
+    if ranges.is_empty() || self.length == 0 {
+      return Ok(smallvec![0; self.n_states]);
+    }
+    self.count_normalized_checked(key, mode, ranges, listed)
   }
 
-  fn count_normalized_unchecked(
+  fn count_normalized_checked(
     &self,
     key: GraphNodeKey,
     mode: CompositionMode,
     ranges: &[(usize, usize)],
     listed: &[usize],
-  ) -> SmallVec<[usize; INLINE_STATES]> {
+  ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
     debug_assert!(
       listed.is_sorted_by(|a, b| a < b),
       "listed exclusions must be sorted and unique"
@@ -1189,9 +1194,14 @@ impl<R: Repr> Snapshot<R> {
     }
   }
 
-  fn state_at(&self, key: GraphNodeKey, mode: CompositionMode, pos: usize) -> Option<u8> {
-    let root = self.versions.get(key).and_then(|v| v.get(mode))?;
-    query_point(self.repr, &self.arena, root, 0, self.n_blocks, pos)
+  fn state_at(&self, key: GraphNodeKey, mode: CompositionMode, pos: usize) -> Result<Option<u8>, Report> {
+    let Some(versions) = self.versions.get(key) else {
+      return Ok(None);
+    };
+    let root = versions
+      .get(mode)
+      .ok_or_else(|| make_internal_report!("CompositionIndex does not hold {:?} mode for node {key}", mode))?;
+    Ok(query_point(self.repr, &self.arena, root, 0, self.n_blocks, pos))
   }
 
   fn count(
@@ -1200,11 +1210,14 @@ impl<R: Repr> Snapshot<R> {
     mode: CompositionMode,
     ranges: &[(usize, usize)],
     listed: &[usize],
-  ) -> SmallVec<[usize; INLINE_STATES]> {
+  ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
     let n = self.repr.n_states();
-    let Some(root) = self.versions.get(key).and_then(|v| v.get(mode)) else {
-      return smallvec![0; n];
+    let Some(versions) = self.versions.get(key) else {
+      return Ok(smallvec![0; n]);
     };
+    let root = versions
+      .get(mode)
+      .ok_or_else(|| make_internal_report!("CompositionIndex does not hold {:?} mode for node {key}", mode))?;
     let mut acc: SmallVec<[u32; 24]> = smallvec![0; n];
     query_node(
       self.repr,
@@ -1217,7 +1230,7 @@ impl<R: Repr> Snapshot<R> {
       listed,
       &mut acc,
     );
-    acc.into_iter().map(|c| usize::try_from(c).unwrap_or(0)).collect()
+    Ok(acc.into_iter().map(|c| usize::try_from(c).unwrap_or(0)).collect())
   }
 
   #[cfg(test)]

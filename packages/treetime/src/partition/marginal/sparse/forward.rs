@@ -7,7 +7,7 @@ use crate::partition::marginal::shared::update::MarginalForward;
 use crate::partition::marginal::sparse::backward::own_state;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
 use crate::partition::marginal::sparse::message::{
-  Operand, ProfileSpace, combine_messages, group_specs, normalize_1d_inplace, propagate_raw,
+  Operand, ProfileSpace, combine_messages, group_specs, normalize_1d_inplace, product_merge_match, propagate_raw,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{PathStates, ReferenceSeq};
@@ -15,8 +15,8 @@ use crate::partition::marginal::sparse::reconstruct::shared_map_changes;
 use crate::partition::marginal::sparse::vertex::{FactorSide, ReadThrough, Vertex, VertexFactor, vertex_product};
 use crate::partition::storage::composition_index::{CompositionIndex, CompositionMode};
 use crate::partition::storage::sparse::{
-  MissingRows, RangedTables, SharedProfiles, SharedTables, SiteProfile, SparseEdgeBackward, SparseEdgeForward,
-  SparseEdgeObs, SparseNodeObs, SparseNodeState, SparseSeqDistribution,
+  MissingRows, ProfileDict, ProfileMatch, RangedTables, SharedProfiles, SharedTables, SiteProfile, SparseEdgeBackward,
+  SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState, SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::indel::InDel;
@@ -242,14 +242,16 @@ impl SparseForwardPass<'_> {
         }
       }
       let (default_ranges, table_ranges) = message.shared.ranged.partition_domain(&node.no_data);
-      let mut out_profiles: Vec<SharedProfiles> = Vec::new();
+      // Use exact bit-identical sharing only in the inherited intermediate so approximate folding happens at most once
+      // against the final representative in `msg_to_child` (prevents chained 2*eps drift).
+      let mut dict = ProfileDict::new(ProfileMatch::ExactBits);
       let mut out_spans: Vec<(usize, usize, usize)> = Vec::new();
       let node_seq = self.states.node(key);
-      let mut normalize_piece = |ranges: &[(usize, usize)], src: &SharedProfiles| {
+      let mut normalize_piece = |ranges: &[(usize, usize)], src: &SharedProfiles| -> Result<(), Report> {
         if ranges.is_empty() {
-          return;
+          return Ok(());
         }
-        let counts = node_seq.count_ancestral_states(alphabet, ranges, &listed);
+        let counts = node_seq.count_ancestral_states(alphabet, ranges, &listed)?;
         let mut profiles = SharedProfiles::default();
         for entry in src.iter() {
           let count = alphabet
@@ -261,24 +263,24 @@ impl SparseForwardPass<'_> {
           log_lh = forward_log_lh_add_normalization(log_lh, normalization);
           profiles.insert(entry.state, dis);
         }
-        let id = out_profiles.len();
-        out_profiles.push(profiles);
+        let (id, _) = dict.find_or_insert(profiles);
         for &(start, end) in ranges {
           out_spans.push((start, end, id));
         }
+        Ok(())
       };
-      normalize_piece(&default_ranges, &message.shared.default);
+      normalize_piece(&default_ranges, &message.shared.default)?;
       for (id, ranges) in &table_ranges {
-        normalize_piece(ranges, message.shared.ranged.profile(*id));
+        normalize_piece(ranges, message.shared.ranged.profile(*id))?;
       }
       let rows = MissingRows {
         variable,
-        ranged: RangedTables::from_unsorted_spans(out_profiles, out_spans),
+        ranged: RangedTables::from_unsorted_spans(dict.into_profiles(), out_spans),
       };
       Ok(Inherited { rows, log_lh })
     } else {
       let mut uniform: SiteProfile = smallvec![1.0; self.gtr.pi().len()];
-      let counts = self.states.node(key).count_ancestral_states(alphabet, &node.no_data, &[]);
+      let counts = self.states.node(key).count_ancestral_states(alphabet, &node.no_data, &[])?;
       let total: usize = counts.iter().sum();
       let normalization = normalize_1d_inplace(aview_mut1(&mut uniform), total.to_f64_exact());
       log_lh = forward_log_lh_add_normalization(log_lh, normalization);
@@ -319,7 +321,12 @@ impl SparseForwardPass<'_> {
     if rows.variable.len() > 0 || !rows.ranged.is_empty() {
       msg.variable.merge(&rows.variable);
       let default = std::mem::take(&mut msg.shared.default);
-      let ranged = RangedTables::merge_disjoint(&msg.shared.ranged, &rows.ranged);
+      let ranged = RangedTables::merge_disjoint_with(
+        &msg.shared.ranged,
+        &rows.ranged,
+        &default,
+        product_merge_match(self.partition.fold),
+      );
       msg.shared = SharedTables::with_ranged(default, ranged);
     }
     msg.log_lh += *log_lh;
@@ -431,7 +438,7 @@ impl SparseForwardPass<'_> {
       alphabet,
       &composition,
       parent_key,
-    );
+    )?;
 
     node.map_changes = shared_map_changes(node, &own, partition)?;
     let subs_ml = compute_ml_subs_for_nodes(alphabet, &side, parent, parent_obs, node, edge_obs, backward)?;
@@ -459,9 +466,9 @@ pub(crate) fn unobserved_log_lh(
   alphabet: &Alphabet,
   composition: &CompositionIndex,
   parent: GraphNodeKey,
-) -> LogLh {
+) -> Result<LogLh, Report> {
   if child_no_data.is_empty() {
-    return LogLh::ZERO;
+    return Ok(LogLh::ZERO);
   }
   let log_total = |dis: &[f64]| izip!(dis, pi).map(|(&value, &p)| value * p).sum::<f64>().ln();
   let mut log_lh = LogLh::ZERO;
@@ -473,11 +480,11 @@ pub(crate) fn unobserved_log_lh(
     }
   }
   let (default_ranges, table_ranges) = msg_to_child.shared.ranged.partition_domain(child_no_data);
-  let mut add_piece = |ranges: &[(usize, usize)], profiles: &SharedProfiles| {
+  let mut add_piece = |ranges: &[(usize, usize)], profiles: &SharedProfiles| -> Result<(), Report> {
     if ranges.is_empty() {
-      return;
+      return Ok(());
     }
-    let counts = composition.count_ranges_clamped(parent, CompositionMode::Ancestral, ranges, &listed);
+    let counts = composition.count_ranges_clamped(parent, CompositionMode::Ancestral, ranges, &listed)?;
     for (state, count) in alphabet.canonical().zip(counts) {
       if count > 0
         && let Some(shared) = profiles.get(state)
@@ -485,12 +492,13 @@ pub(crate) fn unobserved_log_lh(
         log_lh += LogLh::new(count.to_f64_exact() * log_total(&shared.dis));
       }
     }
+    Ok(())
   };
-  add_piece(&default_ranges, &msg_to_child.shared.default);
+  add_piece(&default_ranges, &msg_to_child.shared.default)?;
   for (id, ranges) in &table_ranges {
-    add_piece(ranges, msg_to_child.shared.ranged.profile(*id));
+    add_piece(ranges, msg_to_child.shared.ranged.profile(*id))?;
   }
-  log_lh
+  Ok(log_lh)
 }
 
 type SparseForwardOutput = Arc<(SparseNodeState, PerEdge<SparseEdgeForwardOut>)>;

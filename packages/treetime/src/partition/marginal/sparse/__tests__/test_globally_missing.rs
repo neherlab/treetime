@@ -97,7 +97,7 @@ mod tests {
         .filter(|&pos| range_contains(no_data, pos))
         .collect();
       let shared: usize = composition
-        .count_ranges_clamped(edge.source(), CompositionMode::Ancestral, no_data, &listed)
+        .count_ranges_clamped(edge.source(), CompositionMode::Ancestral, no_data, &listed)?
         .into_iter()
         .sum();
       counts.insert(parsed.names[edge.target()].to_owned(), shared + listed.len());

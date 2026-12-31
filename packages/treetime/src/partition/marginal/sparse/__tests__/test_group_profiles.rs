@@ -431,6 +431,405 @@ mod tests {
     Ok(())
   }
 
+  #[test]
+  fn test_combine_messages_merges_unequal_normalizers_and_coalesces_adjacent_spans() -> Result<(), Report> {
+    use crate::partition::storage::sparse::SharedProfiles;
+
+    let alphabet = &*NUC_ALPHABET;
+    // 20 sites of 'A': [0, 12) has factor normalizer 0.2, [12, 20) has factor normalizer 0.5,
+    // both yielding the exact same normalized profile [0.5, 0.25, 0.125, 0.125].
+    let sequence = Seq::try_from_str(&"A".repeat(20))?;
+    let mut msg_a = SparseSeqDistribution::default();
+    let mut msg_b = SparseSeqDistribution::default();
+    let default_a = [0.8, 0.1, 0.05, 0.05];
+    let default_b = [0.7, 0.1, 0.1, 0.1];
+    let row_left_a = [0.4, 0.2, 0.1, 0.1]; // times row_left_b = [0.5, 0.5, 0.5, 0.5] -> sum 0.4 -> norm [0.5, 0.25, 0.125, 0.125]
+    let row_left_b = [0.5, 0.5, 0.5, 0.5];
+    let row_right_a = [0.5, 0.25, 0.125, 0.125]; // times row_right_b = [0.8, 0.8, 0.8, 0.8] -> sum 0.8 -> norm [0.5, 0.25, 0.125, 0.125]
+    let row_right_b = [0.8, 0.8, 0.8, 0.8];
+
+    let mut t_left_a = SharedProfiles::default();
+    let mut t_left_b = SharedProfiles::default();
+    let mut t_right_a = SharedProfiles::default();
+    let mut t_right_b = SharedProfiles::default();
+    for state in alphabet.canonical() {
+      msg_a.shared.default.insert(state, default_a.into_iter().collect());
+      msg_b.shared.default.insert(state, default_b.into_iter().collect());
+      t_left_a.insert(state, row_left_a.into_iter().collect());
+      t_left_b.insert(state, row_left_b.into_iter().collect());
+      t_right_a.insert(state, row_right_a.into_iter().collect());
+      t_right_b.insert(state, row_right_b.into_iter().collect());
+    }
+    msg_a.shared = SharedTables::new(
+      msg_a.shared.default.clone(),
+      [
+        SharedTable {
+          ranges: [(0, 12)].into(),
+          profiles: t_left_a,
+        },
+        SharedTable {
+          ranges: [(12, 20)].into(),
+          profiles: t_right_a,
+        },
+      ],
+    );
+    msg_b.shared = SharedTables::new(
+      msg_b.shared.default.clone(),
+      [
+        SharedTable {
+          ranges: [(0, 12)].into(),
+          profiles: t_left_b,
+        },
+        SharedTable {
+          ranges: [(12, 20)].into(),
+          profiles: t_right_b,
+        },
+      ],
+    );
+
+    let result = combine_messages(
+      &Composition::with_seq(sequence.as_slice(), alphabet),
+      &[Operand::multiply(&msg_a), Operand::multiply(&msg_b)],
+      &CandidateSiteEvents::with_capacity(2, 0).finish(),
+      alphabet,
+      None,
+      &sequence,
+      group_specs(&[&msg_a.shared.ranged, &msg_b.shared.ranged], &[&[], &[]], &[]),
+      FoldTolerance::default(),
+      ProfileSpace::Probability,
+    )?;
+
+    // Adjacent spans [0, 12) and [12, 20) merged into 1 profile and 1 coalesced span [0, 20).
+    assert_eq!(result.shared.ranged.len(), 1);
+    assert_eq!(result.shared.ranged.spans(), &[(0, 20, 0)]);
+    // Exact log-likelihood preserves 12 * ln(0.4) + 8 * ln(0.8), NOT 20 * ln(0.4).
+    let expected_lh = 12.0 * 0.4_f64.ln() + 8.0 * 0.8_f64.ln();
+    pretty_assert_abs_diff_eq!(result.log_lh.value(), expected_lh, epsilon = 1e-12);
+
+    // Commuted identical factor pairs merge bit-identically even under FoldTolerance::EXACT.
+    let mut comm_a = SparseSeqDistribution::default();
+    let mut comm_b = SparseSeqDistribution::default();
+    let mut p1 = SharedProfiles::default();
+    let mut p2 = SharedProfiles::default();
+    for state in alphabet.canonical() {
+      comm_a.shared.default.insert(state, default_a.into_iter().collect());
+      comm_b.shared.default.insert(state, default_b.into_iter().collect());
+      p1.insert(state, row_left_a.into_iter().collect());
+      p2.insert(state, row_left_b.into_iter().collect());
+    }
+    comm_a.shared = SharedTables::new(
+      comm_a.shared.default.clone(),
+      [
+        SharedTable {
+          ranges: [(0, 12)].into(),
+          profiles: p1.clone(),
+        },
+        SharedTable {
+          ranges: [(12, 20)].into(),
+          profiles: p2.clone(),
+        },
+      ],
+    );
+    comm_b.shared = SharedTables::new(
+      comm_b.shared.default.clone(),
+      [
+        SharedTable {
+          ranges: [(0, 12)].into(),
+          profiles: p2,
+        },
+        SharedTable {
+          ranges: [(12, 20)].into(),
+          profiles: p1,
+        },
+      ],
+    );
+    let exact = combine_messages(
+      &Composition::with_seq(sequence.as_slice(), alphabet),
+      &[Operand::multiply(&comm_a), Operand::multiply(&comm_b)],
+      &CandidateSiteEvents::with_capacity(2, 0).finish(),
+      alphabet,
+      None,
+      &sequence,
+      group_specs(&[&comm_a.shared.ranged, &comm_b.shared.ranged], &[&[], &[]], &[]),
+      FoldTolerance::EXACT,
+      ProfileSpace::Probability,
+    )?;
+    assert_eq!(exact.shared.ranged.len(), 1);
+    assert_eq!(exact.shared.ranged.spans(), &[(0, 20, 0)]);
+    Ok(())
+  }
+
+  #[test]
+  fn test_combine_messages_does_not_merge_tables_differing_on_zero_count_state() -> Result<(), Report> {
+    use crate::partition::storage::sparse::SharedProfiles;
+
+    let alphabet = &*NUC_ALPHABET;
+    // Sequence has only 'A's, so 'C'/'G'/'T' have count 0.
+    let sequence = Seq::try_from_str("AAAAAA")?;
+    let mut msg = SparseSeqDistribution::default();
+    let default_row = [0.9, 0.05, 0.025, 0.025];
+    let shared_a = [0.4, 0.2, 0.2, 0.2];
+    let c_left = [0.1, 0.7, 0.1, 0.1];
+    let c_right = [0.1, 0.1, 0.7, 0.1];
+
+    let mut t_left = SharedProfiles::default();
+    let mut t_right = SharedProfiles::default();
+    for state in alphabet.canonical() {
+      msg.shared.default.insert(state, default_row.into_iter().collect());
+      let left_row = if state == alphabet.canonical().nth(1).unwrap() {
+        c_left
+      } else {
+        shared_a
+      };
+      let right_row = if state == alphabet.canonical().nth(1).unwrap() {
+        c_right
+      } else {
+        shared_a
+      };
+      t_left.insert(state, left_row.into_iter().collect());
+      t_right.insert(state, right_row.into_iter().collect());
+    }
+    msg.shared = SharedTables::new(
+      msg.shared.default.clone(),
+      [
+        SharedTable {
+          ranges: [(0, 3)].into(),
+          profiles: t_left,
+        },
+        SharedTable {
+          ranges: [(3, 6)].into(),
+          profiles: t_right,
+        },
+      ],
+    );
+
+    let result = combine_messages(
+      &Composition::with_seq(sequence.as_slice(), alphabet),
+      &[Operand::multiply(&msg)],
+      &CandidateSiteEvents::with_capacity(1, 0).finish(),
+      alphabet,
+      None,
+      &sequence,
+      group_specs(&[&msg.shared.ranged], &[&[]], &[]),
+      FoldTolerance::default(),
+      ProfileSpace::Probability,
+    )?;
+
+    // Even though 'C' has count 0, its row differs between [0, 3) and [3, 6), so the two tables must remain separate.
+    assert_eq!(result.shared.ranged.len(), 2);
+    assert_eq!(result.shared.ranged.spans().len(), 2);
+    Ok(())
+  }
+
+  #[test]
+  fn test_propagate_raw_collapses_identical_propagated_tables_and_coalesces_spans() -> Result<(), Report> {
+    use crate::gtr::get_gtr::{JC69Params, jc69};
+    use crate::partition::marginal::sparse::message::propagate_raw;
+    use crate::partition::storage::sparse::SharedProfiles;
+
+    let alphabet = &*NUC_ALPHABET;
+    // Under symmetric JC69, a very long branch drives every normalized vector to the exact same stationary limit.
+    let model = jc69(JC69Params::default())?;
+    let exp_qt = model.expQt(1000.0).t().to_owned();
+
+    let mut msg = SparseSeqDistribution {
+      log_lh: LogLh::new(-12.5),
+      ..SparseSeqDistribution::default()
+    };
+    let mut t0 = SharedProfiles::default();
+    let mut t1 = SharedProfiles::default();
+    for state in alphabet.canonical() {
+      msg.shared.default.insert(state, [0.5, 0.25, 0.125, 0.125].into_iter().collect());
+      t0.insert(state, [0.25, 0.25, 0.25, 0.25].into_iter().collect());
+      t1.insert(state, [0.125, 0.5, 0.25, 0.125].into_iter().collect());
+    }
+    msg.shared = SharedTables::new(
+      msg.shared.default.clone(),
+      [
+        SharedTable {
+          ranges: [(0, 5)].into(),
+          profiles: t0,
+        },
+        SharedTable {
+          ranges: [(5, 10)].into(),
+          profiles: t1,
+        },
+      ],
+    );
+
+    let propagated = propagate_raw(&exp_qt, &msg);
+    assert_eq!(propagated.log_lh, msg.log_lh);
+    assert!(propagated.shared.ranged.is_empty());
+
+    // Under nonuniform GTR, two distinct tables that propagate to identical raw vectors coalesce their adjacent spans
+    // without touching the default table (whose pi^T v differs).
+    let gtr = make_nonuniform_gtr()?;
+    let gtr_exp = gtr.expQt(1000.0).t().to_owned();
+    let mut gtr_msg = SparseSeqDistribution {
+      log_lh: LogLh::new(-7.0),
+      ..SparseSeqDistribution::default()
+    };
+    let mut g0 = SharedProfiles::default();
+    let mut g1 = SharedProfiles::default();
+    for state in alphabet.canonical() {
+      gtr_msg
+        .shared
+        .default
+        .insert(state, [0.85, 0.05, 0.05, 0.05].into_iter().collect());
+      g0.insert(state, [0.25, 0.25, 0.25, 0.25].into_iter().collect());
+      g1.insert(state, [0.25, 0.25, 0.25, 0.25].into_iter().collect());
+    }
+    gtr_msg.shared = SharedTables::new(
+      gtr_msg.shared.default.clone(),
+      [
+        SharedTable {
+          ranges: [(0, 5)].into(),
+          profiles: g0,
+        },
+        SharedTable {
+          ranges: [(5, 10)].into(),
+          profiles: g1,
+        },
+      ],
+    );
+    let gtr_prop = propagate_raw(&gtr_exp, &gtr_msg);
+    assert_eq!(gtr_prop.log_lh, gtr_msg.log_lh);
+    assert_eq!(gtr_prop.shared.ranged.len(), 1);
+    assert_eq!(gtr_prop.shared.ranged.spans(), &[(0, 10, 0)]);
+    Ok(())
+  }
+
+  #[test]
+  fn test_inherited_merging_does_not_chain_approximate_replacements() {
+    use crate::partition::storage::sparse::{ProfileDict, ProfileMatch, RangedTables, SharedProfiles};
+
+    let alphabet = &*NUC_ALPHABET;
+    let fold = FoldTolerance::default();
+    let step = 0.9 * fold.absolute;
+    let make = |shift: f64| {
+      let mut profiles = SharedProfiles::default();
+      for state in alphabet.canonical() {
+        profiles.insert(state, [0.5 - shift, 0.2 + shift, 0.2, 0.1].into_iter().collect());
+      }
+      profiles
+    };
+    let table_a = make(0.0);
+    let table_b = make(step);
+    let table_c = make(2.0 * step);
+    assert!(fold.is_close(&table_a[alphabet.canonical().next().unwrap()].dis, &table_b[alphabet.canonical().next().unwrap()].dis));
+    assert!(fold.is_close(&table_b[alphabet.canonical().next().unwrap()].dis, &table_c[alphabet.canonical().next().unwrap()].dis));
+    assert!(!fold.is_close(&table_a[alphabet.canonical().next().unwrap()].dis, &table_c[alphabet.canonical().next().unwrap()].dis));
+
+    // Inherited intermediate uses ExactBits only, so B and C stay distinct until final assembly.
+    let mut inherited_dict = ProfileDict::new(ProfileMatch::ExactBits);
+    let (id_b, _) = inherited_dict.find_or_insert(table_b);
+    let (id_c, _) = inherited_dict.find_or_insert(table_c);
+    assert_ne!(id_b, id_c);
+    let inherited = RangedTables::from_sorted_spans(inherited_dict.into_profiles(), vec![(0, 5, id_b), (5, 10, id_c)]);
+
+    // Case 1: destination A is the product default. B folds into default; C stays separate (not chained into A).
+    let merged_default = RangedTables::merge_disjoint_with(
+      &RangedTables::default(),
+      &inherited,
+      &table_a,
+      Some(ProfileMatch::for_probability(fold)),
+    );
+    assert_eq!(merged_default.index_at(2), None, "B within 0.9*eps of default A folds");
+    assert_eq!(merged_default.index_at(7), Some(0), "C at 1.8*eps from default A must not chain");
+    assert_eq!(merged_default.len(), 1);
+
+    // Case 2: destination A is an exceptional table in msg.shared.ranged. B merges into A; C stays separate.
+    let unrelated_default = make(0.2);
+    let existing = RangedTables::from_sorted_spans(vec![table_a], vec![(10, 15, 0)]);
+    let merged_ranged = RangedTables::merge_disjoint_with(
+      &existing,
+      &inherited,
+      &unrelated_default,
+      Some(ProfileMatch::for_probability(fold)),
+    );
+    assert_eq!(merged_ranged.index_at(2), Some(0), "B merges into existing table A");
+    assert_eq!(merged_ranged.index_at(12), Some(0));
+    assert_eq!(merged_ranged.index_at(7), Some(1), "C at 1.8*eps from A must not chain into A");
+    assert_eq!(merged_ranged.len(), 2);
+  }
+
+  #[test]
+  fn test_merge_policy_controls_isolate_product_and_propagation_merging() -> Result<(), Report> {
+    use crate::gtr::get_gtr::{JC69Params, jc69};
+    use crate::partition::marginal::sparse::message::{
+      ProductMergePolicy, PropagateMergePolicy, propagate_raw, with_merge_policies,
+    };
+    use crate::partition::storage::sparse::SharedProfiles;
+
+    let alphabet = &*NUC_ALPHABET;
+    let fold = FoldTolerance::default();
+    let eps = 0.5 * fold.absolute;
+    let sequence = Seq::try_from_str("AAAAAAAAAAAA")?;
+    let mut msg = SparseSeqDistribution::default();
+    let default_row = [0.9, 0.05, 0.025, 0.025];
+    let row0 = [0.5, 0.25, 0.125, 0.125];
+    let row_approx = [0.5 - eps, 0.25 + eps, 0.125, 0.125];
+
+    let mut t0 = SharedProfiles::default();
+    let mut t1 = SharedProfiles::default();
+    let mut t2 = SharedProfiles::default();
+    for state in alphabet.canonical() {
+      msg.shared.default.insert(state, default_row.into_iter().collect());
+      t0.insert(state, row0.into_iter().collect());
+      t1.insert(state, row0.into_iter().collect());
+      t2.insert(state, row_approx.into_iter().collect());
+    }
+    msg.shared = SharedTables::new(
+      msg.shared.default.clone(),
+      [
+        SharedTable { ranges: [(0, 4)].into(), profiles: t0 },
+        SharedTable { ranges: [(4, 8)].into(), profiles: t1 },
+        SharedTable { ranges: [(8, 12)].into(), profiles: t2 },
+      ],
+    );
+
+    let run_product = |policy: ProductMergePolicy| {
+      with_merge_policies(policy, PropagateMergePolicy::Off, || {
+        combine_messages(
+          &Composition::with_seq(sequence.as_slice(), alphabet),
+          &[Operand::multiply(&msg)],
+          &CandidateSiteEvents::with_capacity(1, 0).finish(),
+          alphabet,
+          None,
+          &sequence,
+          group_specs(&[&msg.shared.ranged], &[&[]], &[]),
+          fold,
+          ProfileSpace::Probability,
+        )
+      })
+    };
+    assert_eq!(run_product(ProductMergePolicy::Off)?.shared.ranged.len(), 3);
+    assert_eq!(run_product(ProductMergePolicy::Exact)?.shared.ranged.len(), 2);
+    assert_eq!(run_product(ProductMergePolicy::Approximate)?.shared.ranged.len(), 1);
+
+    // Verify propagation merge switch isolates exact raw propagation merging.
+    let exp_qt = jc69(JC69Params::default())?.expQt(1000.0).t().to_owned();
+    let mut prop_msg = SparseSeqDistribution::default();
+    let mut p0 = SharedProfiles::default();
+    for state in alphabet.canonical() {
+      prop_msg.shared.default.insert(state, [0.5, 0.25, 0.125, 0.125].into_iter().collect());
+      p0.insert(state, [0.25, 0.25, 0.25, 0.25].into_iter().collect());
+    }
+    prop_msg.shared = SharedTables::new(
+      prop_msg.shared.default.clone(),
+      [SharedTable { ranges: [(0, 6)].into(), profiles: p0 }],
+    );
+    let prop_off = with_merge_policies(ProductMergePolicy::Off, PropagateMergePolicy::Off, || {
+      propagate_raw(&exp_qt, &prop_msg)
+    });
+    let prop_on = with_merge_policies(ProductMergePolicy::Off, PropagateMergePolicy::ExactRaw, || {
+      propagate_raw(&exp_qt, &prop_msg)
+    });
+    assert_eq!(prop_off.shared.ranged.len(), 1);
+    assert_eq!(prop_on.shared.ranged.len(), 0);
+    Ok(())
+  }
+
   proptest! {
     #![proptest_config(ProptestConfig {
       cases: 64,

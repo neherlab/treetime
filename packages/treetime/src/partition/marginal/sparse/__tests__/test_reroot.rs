@@ -196,7 +196,7 @@ mod tests {
           &recon.partition.alphabet,
           &composition,
           parent,
-        );
+        )?;
         let mut total =
           backward.msg_to_parent.log_lh.value() + forward.msg_to_child.log_lh.value() + unobserved.value();
         visit_edge_profiles(

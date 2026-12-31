@@ -59,7 +59,7 @@ impl ReadThrough {
     let mut composition = obs.composition.clone();
     for (state, count) in alphabet
       .canonical()
-      .zip(node.count_ancestral_states(alphabet, &ranges, &[]))
+      .zip(node.count_ancestral_states(alphabet, &ranges, &[])?)
     {
       composition.adjust_count(state, isize::try_from(count)?);
     }
@@ -218,7 +218,9 @@ fn vertex_product_inner(
   let sites = candidate_sites(vertex, sequence, labels, factors);
   let operands = factors.iter().map(|factor| factor.operand).collect_vec();
   let Saturated { ranges, log_lh } = saturated_below
-    .and_then(|bound| saturated_ranges(vertex, sequence, factors, &sites, bound))
+    .map(|bound| saturated_ranges(vertex, sequence, factors, &sites, bound))
+    .transpose()?
+    .flatten()
     .unwrap_or_default();
   let mut product = with_group_specs(vertex, factors, &ranges, |specs| {
     combine_messages(
@@ -273,7 +275,7 @@ fn saturated_ranges(
   factors: &[VertexFactor<'_>],
   sites: &CandidateSites,
   bound: f64,
-) -> Option<Saturated> {
+) -> Result<Option<Saturated>, Report> {
   let Vertex {
     partition,
     obs,
@@ -296,14 +298,18 @@ fn saturated_ranges(
   let mut level = 0.0;
   for factor in factors {
     if factor.operand.operation == Operation::Divide {
-      return None;
+      return Ok(None);
     }
-    let rows = log_rows(factor, &factor.message().shared.default)?;
+    let Some(rows) = log_rows(factor, &factor.message().shared.default) else {
+      return Ok(None);
+    };
     let largest = largest_off_diagonal(&rows);
     level += largest;
     defaults.push((rows, largest));
   }
-  (level < bound).then_some(())?;
+  if level >= bound {
+    return Ok(None);
+  }
   let mut events: Vec<(usize, f64)> = vec![];
   let mut pieces: Vec<(usize, Option<Vec<SiteProfile>>, Vec<(usize, usize)>)> = vec![];
   for (index, factor) in factors.iter().enumerate() {
@@ -313,7 +319,9 @@ fn saturated_ranges(
     let mut table_deficits = Vec::with_capacity(ranged.len());
     let mut table_ranges: Vec<Vec<(usize, usize)>> = vec![Vec::new(); ranged.len()];
     for profiles in ranged.profiles() {
-      let rows = log_rows(factor, profiles)?;
+      let Some(rows) = log_rows(factor, profiles) else {
+        return Ok(None);
+      };
       table_deficits.push(largest_off_diagonal(&rows) - largest);
       table_rows.push(rows);
     }
@@ -368,7 +376,7 @@ fn saturated_ranges(
   let exclude = range_union(&[obs.ranges.non_char.clone(), no_data.to_vec()]);
   let saturated = range_difference(&saturated, &exclude);
   if saturated.is_empty() {
-    return None;
+    return Ok(None);
   }
   #[cfg(test)]
   SATURATED_SITES
@@ -381,7 +389,7 @@ fn saturated_ranges(
       continue;
     }
     let defaults = &defaults[index].0;
-    let counts = sequence.count_states(alphabet, &clipped, &listed);
+    let counts = sequence.count_states(alphabet, &clipped, &listed)?;
     for (state, &count) in counts.iter().enumerate() {
       if count > 0 {
         let own = rows.as_ref().map_or(0.0, |rows| rows[state][state]);
@@ -389,10 +397,10 @@ fn saturated_ranges(
       }
     }
   }
-  Some(Saturated {
+  Ok(Some(Saturated {
     ranges: saturated,
     log_lh: LogLh::new(log_lh),
-  })
+  }))
 }
 
 /// The rows of the product of the factors at the vertex before they are multiplied, with the states of the vertex read

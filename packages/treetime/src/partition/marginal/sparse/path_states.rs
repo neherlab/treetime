@@ -25,8 +25,8 @@ impl NodeSeq for Seq {
     alphabet: &Alphabet,
     ranges: &[(usize, usize)],
     listed: &[usize],
-  ) -> SmallVec<[usize; INLINE_STATES]> {
-    count_states(alphabet, self, ranges, listed)
+  ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
+    Ok(count_states(alphabet, self, ranges, listed))
   }
 
   fn count_reference_states(
@@ -34,8 +34,8 @@ impl NodeSeq for Seq {
     alphabet: &Alphabet,
     ranges: &[(usize, usize)],
     listed: &[usize],
-  ) -> SmallVec<[usize; INLINE_STATES]> {
-    count_states(alphabet, self, ranges, listed)
+  ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
+    Ok(count_states(alphabet, self, ranges, listed))
   }
 
   fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
@@ -55,7 +55,7 @@ pub(crate) trait NodeSeq {
     alphabet: &Alphabet,
     ranges: &[(usize, usize)],
     listed: &[usize],
-  ) -> SmallVec<[usize; INLINE_STATES]>;
+  ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report>;
 
   /// The same counts, with the states inherited from the ancestors on unobserved ranges.
   fn count_reference_states(
@@ -63,7 +63,7 @@ pub(crate) trait NodeSeq {
     alphabet: &Alphabet,
     ranges: &[(usize, usize)],
     listed: &[usize],
-  ) -> SmallVec<[usize; INLINE_STATES]>;
+  ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report>;
 
   fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar));
 }
@@ -211,7 +211,7 @@ pub(crate) struct PathStates<'a> {
   changes: EdgeMap<Vec<Change>>,
   parsimony: OnceLock<EdgeMap<Vec<Change>>>,
   composition: Arc<CompositionIndex>,
-  full_composition: OnceLock<Option<Arc<CompositionIndex>>>,
+  full_composition: OnceLock<Result<Arc<CompositionIndex>, String>>,
   #[cfg(test)]
   legacy_root_counts: OnceLock<NodeMap<BlockCounts>>,
 }
@@ -275,25 +275,25 @@ impl<'a> PathStates<'a> {
     Ok(states)
   }
 
-  fn full_composition(&self) -> Option<&Arc<CompositionIndex>> {
-    self
-      .full_composition
-      .get_or_init(|| {
-        let built = CompositionIndex::new_from_sources(
-          self.partition,
-          &self.preorder,
-          &self.parents,
-          &self.sources,
-          self.composition.topology_fingerprint(),
-        )
-        .ok()
-        .map(Arc::new);
-        if let Some(index) = &built {
-          self.partition.cache_composition_index(Arc::clone(index));
-        }
-        built
-      })
+  fn full_composition(&self) -> Result<&Arc<CompositionIndex>, Report> {
+    let result = self.full_composition.get_or_init(|| {
+      let built = CompositionIndex::new_from_sources(
+        self.partition,
+        &self.preorder,
+        &self.parents,
+        &self.sources,
+        self.composition.topology_fingerprint(),
+      )
+      .map(Arc::new)
+      .map_err(|err| format!("{err:?}"));
+      if let Ok(index) = &built {
+        self.partition.cache_composition_index(Arc::clone(index));
+      }
+      built
+    });
+    result
       .as_ref()
+      .map_err(|msg| make_internal_report!("Failed to upgrade composition index to full modes: {msg}"))
   }
 
   fn collect_readable(&self, schedule: &GraphSchedule<'_>) -> NodeMap<Arc<[((usize, usize), Source)]>> {
@@ -638,7 +638,7 @@ impl NodeSeq for ReferenceSeq<'_, '_> {
     alphabet: &Alphabet,
     ranges: &[(usize, usize)],
     listed: &[usize],
-  ) -> SmallVec<[usize; INLINE_STATES]> {
+  ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
     self.count_reference_states(alphabet, ranges, listed)
   }
 
@@ -647,7 +647,7 @@ impl NodeSeq for ReferenceSeq<'_, '_> {
     alphabet: &Alphabet,
     ranges: &[(usize, usize)],
     listed: &[usize],
-  ) -> SmallVec<[usize; INLINE_STATES]> {
+  ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
     self.0.count_ancestral_states(alphabet, ranges, listed)
   }
 
@@ -667,7 +667,7 @@ impl NodeSeq for PathSeq<'_, '_> {
     alphabet: &Alphabet,
     ranges: &[(usize, usize)],
     listed: &[usize],
-  ) -> SmallVec<[usize; INLINE_STATES]> {
+  ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
     self.count(alphabet, ranges, listed, Reading::States)
   }
 
@@ -676,7 +676,7 @@ impl NodeSeq for PathSeq<'_, '_> {
     alphabet: &Alphabet,
     ranges: &[(usize, usize)],
     listed: &[usize],
-  ) -> SmallVec<[usize; INLINE_STATES]> {
+  ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
     self.count(alphabet, ranges, listed, Reading::Reference)
   }
 
@@ -694,7 +694,7 @@ impl PathSeq<'_, '_> {
     alphabet: &Alphabet,
     ranges: &[(usize, usize)],
     listed: &[usize],
-  ) -> SmallVec<[usize; INLINE_STATES]> {
+  ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
     self.count(alphabet, ranges, listed, Reading::Ancestral)
   }
 
@@ -733,29 +733,30 @@ impl PathSeq<'_, '_> {
 
   fn count(
     &self,
-    alphabet: &Alphabet,
+    _alphabet: &Alphabet,
     ranges: &[(usize, usize)],
     listed: &[usize],
     reading: Reading,
-  ) -> SmallVec<[usize; INLINE_STATES]> {
+  ) -> Result<SmallVec<[usize; INLINE_STATES]>, Report> {
     let mode = match reading {
       Reading::States => CompositionMode::States,
       Reading::Reference => CompositionMode::Reference,
       Reading::Ancestral => CompositionMode::Ancestral,
       Reading::ThroughDeletions => {
-        return smallvec![0; alphabet.n_canonical()];
+        return Err(make_internal_report!(
+          "ThroughDeletions is not a countable composition mode"
+        ));
       },
     };
     let counts = if self.states.composition.supports(self.key, mode) {
-      self.states.composition.count_ranges_clamped(self.key, mode, ranges, listed)
-    } else if let Some(full) = self.states.full_composition() {
-      full.count_ranges_clamped(self.key, mode, ranges, listed)
+      self.states.composition.count_ranges_clamped(self.key, mode, ranges, listed)?
     } else {
-      smallvec![0; alphabet.n_canonical()]
+      let full = self.states.full_composition()?;
+      full.count_ranges_clamped(self.key, mode, ranges, listed)?
     };
     #[cfg(test)]
     record_count_query(self.key, reading, ranges, listed, &counts);
-    counts
+    Ok(counts)
   }
 
   /// Legacy overrides-walk reader retained only in test builds as an independent oracle and benchmark baseline.
