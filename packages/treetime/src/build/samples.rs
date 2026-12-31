@@ -212,14 +212,20 @@ fn check_length<S: Borrow<Seq>>(first: &(String, Seq), chunk: &[(String, S)]) ->
 
 struct StateCounts {
   canonical: Vec<AsciiChar>,
-  index: AsciiTable<Option<usize>>,
-  counts: Vec<usize>,
+  index: AsciiTable<u8>,
+  counts: Vec<u32>,
 }
 
 impl StateCounts {
   fn new(length: usize, alphabet: &Alphabet) -> Self {
     let canonical = alphabet.canonical().collect_vec();
-    let index = AsciiTable::from_fn(|state| canonical.iter().position(|&c| c == state));
+    let index = AsciiTable::from_fn(|state| {
+      canonical
+        .iter()
+        .position(|&c| c == state)
+        .and_then(|idx| u8::try_from(idx).ok())
+        .unwrap_or(u8::MAX)
+    });
     Self {
       counts: vec![0; length * canonical.len()],
       canonical,
@@ -229,9 +235,20 @@ impl StateCounts {
 
   fn add(&mut self, seq: &Seq) {
     let n_states = self.canonical.len();
-    for (pos, &state) in seq.iter().enumerate() {
-      if let Some(index) = self.index[state] {
-        self.counts[pos * n_states + index] += 1;
+    if n_states == 4 {
+      let (sites, _) = self.counts.as_chunks_mut::<4>();
+      for (site, &state) in izip!(sites, seq.as_slice()) {
+        let idx = usize::from(self.index[state]);
+        if idx < 4 {
+          site[idx] = site[idx].saturating_add(1);
+        }
+      }
+      return;
+    }
+    for (site, &state) in izip!(self.counts.chunks_exact_mut(n_states), seq.as_slice()) {
+      let idx = usize::from(self.index[state]);
+      if idx < n_states {
+        site[idx] = site[idx].saturating_add(1);
       }
     }
   }
@@ -249,7 +266,7 @@ impl StateCounts {
       .collect()
   }
 
-  fn site_majority(&self, site: &[usize]) -> Option<AsciiChar> {
+  fn site_majority(&self, site: &[u32]) -> Option<AsciiChar> {
     site
       .iter()
       .enumerate()

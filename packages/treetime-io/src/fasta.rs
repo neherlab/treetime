@@ -3,7 +3,7 @@ use itertools::Itertools;
 use log::warn;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
-use treetime_primitives::{AlignmentRecord, AlphabetLike, AsciiChar, AsciiTable, Seq};
+use treetime_primitives::{AlignmentRecord, AlphabetLike, AsciiChar, Seq};
 use treetime_utils::fmt::string::quote_single;
 use treetime_utils::io::file::{FileWriter, create_file_or_stdout, read_file_with};
 use treetime_utils::make_error;
@@ -50,8 +50,9 @@ impl FastaWriter {
 struct FastaRecords<'a, R: BufRead, A: AlphabetLike> {
   reader: R,
   alphabet: &'a A,
-  accepted: AsciiTable<bool>,
-  line: String,
+  upper_if_accepted: [u8; 256],
+  line: Vec<u8>,
+  expected_len: usize,
   n_lines: usize,
   n_chars: usize,
   n_records: usize,
@@ -63,8 +64,9 @@ impl<'a, R: BufRead, A: AlphabetLike> FastaRecords<'a, R, A> {
     Self {
       reader,
       alphabet,
-      accepted: accepted_bytes(alphabet),
-      line: String::new(),
+      upper_if_accepted: accepted_upper_map(alphabet),
+      line: Vec::new(),
+      expected_len: 0,
       n_lines: 0,
       n_chars: 0,
       n_records: 0,
@@ -76,21 +78,33 @@ impl<'a, R: BufRead, A: AlphabetLike> FastaRecords<'a, R, A> {
     self.line.clear();
     let n_read = self
       .reader
-      .read_line(&mut self.line)
+      .read_until(b'\n', &mut self.line)
       .wrap_err_with(|| format!("When reading line {} of FASTA input", self.n_lines + 1))?;
     if n_read > 0 {
       self.n_lines += 1;
-      self.n_chars += self.line.trim().len();
+      self.n_chars += if self.line.is_ascii() {
+        self.line.trim_ascii().len()
+      } else {
+        std::str::from_utf8(&self.line).map_or(self.line.len(), |s| s.trim().len())
+      };
     }
     Ok(n_read > 0)
   }
 
+  fn is_header_line(&self) -> bool {
+    if self.line.is_ascii() {
+      self.line.trim_ascii_start().starts_with(b">")
+    } else {
+      std::str::from_utf8(&self.line).is_ok_and(|s| s.trim_start().starts_with('>'))
+    }
+  }
+
   fn find_header(&mut self) -> Result<bool, Report> {
-    if self.line.trim_start().starts_with('>') {
+    if self.is_header_line() {
       return Ok(true);
     }
     while self.read_line()? {
-      if self.line.trim_start().starts_with('>') {
+      if self.is_header_line() {
         return Ok(true);
       }
     }
@@ -117,43 +131,54 @@ impl<'a, R: BufRead, A: AlphabetLike> FastaRecords<'a, R, A> {
       return Ok(None);
     }
 
-    let header_line = self.line.trim();
+    let header_str = std::str::from_utf8(&self.line)
+      .wrap_err_with(|| format!("When reading line {} of FASTA input", self.n_lines))?;
+    let header_line = header_str.trim();
     let (name, desc) = header_line[1..]
       .split_once(' ')
       .unwrap_or_else(|| (&header_line[1..], ""));
     let mut record = FastaRecord {
       seq_name: name.to_owned(),
       desc: (!desc.is_empty()).then(|| desc.to_owned()),
-      seq: Seq::new(),
+      seq: Seq::with_capacity(self.expected_len),
     };
     self.n_records += 1;
 
     while self.read_line()? {
-      if self.line.trim_start().starts_with('>') {
+      if self.is_header_line() {
         break;
       }
       self.append_sequence_line(&mut record)?;
     }
 
+    if self.expected_len == 0 {
+      self.expected_len = record.seq.len();
+    }
     Ok(Some(record))
   }
 
   fn append_sequence_line(&self, record: &mut FastaRecord) -> Result<(), Report> {
-    let trimmed = self.line.trim();
+    let trimmed = self.line.trim_ascii();
     record.seq.reserve(trimmed.len());
-    if trimmed.is_ascii()
-      && trimmed
-        .bytes()
-        .all(|byte| self.accepted[AsciiChar::from_byte_unchecked(byte)])
-    {
-      record.seq.extend(
-        trimmed
-          .bytes()
-          .map(|byte| AsciiChar::from_byte_unchecked(byte.to_ascii_uppercase())),
-      );
+    let start_len = record.seq.len();
+    let mut all_valid = true;
+    for &byte in trimmed {
+      let mapped = self.upper_if_accepted[usize::from(byte)];
+      if mapped != 0 {
+        record.seq.push(AsciiChar::from_byte_unchecked(mapped));
+      } else {
+        all_valid = false;
+        break;
+      }
+    }
+    if all_valid {
       return Ok(());
     }
-    for c in trimmed.chars() {
+    record.seq.truncate(start_len);
+
+    let line_str = std::str::from_utf8(&self.line)
+      .wrap_err_with(|| format!("When reading line {} of FASTA input", self.n_lines))?;
+    for c in line_str.trim().chars() {
       let uc = AsciiChar::try_from_char(c.to_ascii_uppercase())
         .wrap_err_with(|| format!("When processing sequence #{}: \"{}\"", self.n_records, record.header()))?;
       if self.alphabet.contains(uc) {
@@ -208,8 +233,15 @@ impl FastaRecord {
   }
 }
 
-fn accepted_bytes<A: AlphabetLike>(alphabet: &A) -> AsciiTable<bool> {
-  AsciiTable::from_fn(|c| alphabet.contains(AsciiChar::from_byte_unchecked(c.inner().to_ascii_uppercase())))
+fn accepted_upper_map<A: AlphabetLike>(alphabet: &A) -> [u8; 256] {
+  let mut table = [0_u8; 256];
+  for byte in 1_u8..=127_u8 {
+    let upper = byte.to_ascii_uppercase();
+    if alphabet.contains(AsciiChar::from_byte_unchecked(upper)) {
+      table[usize::from(byte)] = upper;
+    }
+  }
+  table
 }
 
 pub(crate) fn fasta_write_record(

@@ -33,18 +33,43 @@ pub(crate) fn fitch_refresh(
   if columns.is_empty() {
     return Ok(Mat::from_parts(graph, root, frame.clone(), vec![], samples));
   }
+  let frame_columns: Seq = columns.iter().map(|&pos| frame[pos]).collect();
+  let unknown = alphabet.unknown();
   let inputs = samples
     .iter()
     .map(|(&leaf, &sample)| {
       phase.cancel().check()?;
-      let seq = columns
-        .iter()
-        .map(|&pos| {
-          queries[sample]
-            .states(pos, frame)
-            .map_or_else(|| alphabet.unknown(), |states| alphabet.ambiguity_char(states))
-        })
-        .collect();
+      let query = &queries[sample];
+      let mut seq = frame_columns.clone();
+      let seq_slice = seq.as_mut_slice();
+      // Patch missing ranges onto the reference column slice in O(missing + affected columns).
+      let mut col_idx = 0_usize;
+      for &(start, end) in query.missing() {
+        if col_idx >= columns.len() {
+          break;
+        }
+        if columns[col_idx] < start {
+          col_idx += columns[col_idx..].partition_point(|&pos| pos < start);
+        }
+        while col_idx < columns.len() && columns[col_idx] < end {
+          seq_slice[col_idx] = unknown;
+          col_idx += 1;
+        }
+      }
+      // Patch differing sites (takes precedence over missing, matching `Query::states`).
+      let mut col_idx = 0_usize;
+      for &(pos, states) in query.entries() {
+        if col_idx >= columns.len() {
+          break;
+        }
+        if columns[col_idx] < pos {
+          col_idx += columns[col_idx..].partition_point(|&c| c < pos);
+        }
+        if col_idx < columns.len() && columns[col_idx] == pos {
+          seq_slice[col_idx] = alphabet.ambiguity_char(states);
+          col_idx += 1;
+        }
+      }
       Ok((
         leaf,
         NodeSeqInput {
@@ -54,7 +79,6 @@ pub(crate) fn fitch_refresh(
       ))
     })
     .collect::<Result<NodeMap<_>, Report>>()?;
-  let frame_columns: Seq = columns.iter().map(|&pos| frame[pos]).collect();
   let fitch = create_fitch_partition(&graph, alphabet.clone(), inputs, phase.cancel())?;
   let schedule = GraphSchedule::new(&graph)?;
   let mut subs = vec![

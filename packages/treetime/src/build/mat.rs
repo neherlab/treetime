@@ -6,41 +6,95 @@ use itertools::{EitherOrBoth, Itertools};
 use maplit::btreemap;
 use std::collections::BTreeMap;
 use std::mem::take;
+use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, Seq, StateSet};
 
+/// 512-bit bitset sketch of genome positions substituted anywhere in a node's subtree.
+///
+/// Used by `place_exhaustive` as a sound upper bound on how many of a query's differing sites can
+/// possibly be resolved below a node: hash collisions can only over-estimate potential gain, never
+/// cause false prunes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SiteSketch([u64; 8]);
+
+impl SiteSketch {
+  #[inline]
+  pub(crate) const fn slot(pos: usize) -> (usize, u64) {
+    // Odd multiplicative mix spreads contiguous and codon-periodic positions evenly across 512 bits.
+    let h = (pos.wrapping_mul(2_654_435_761) >> 23) & 511;
+    (h >> 6, 1_u64 << (h & 63))
+  }
+
+  /// Sets the bit for `pos`, returning `true` if the bit was newly set (`false` on collision/duplicate).
+  #[inline]
+  pub(crate) fn insert(&mut self, pos: usize) -> bool {
+    let (word, mask) = Self::slot(pos);
+    let before = self.0[word];
+    let after = before | mask;
+    self.0[word] = after;
+    after != before
+  }
+
+  /// Number of bits set in `self & other` (8 hardware `AND` + `POPCNT` operations).
+  #[inline]
+  pub(crate) fn intersection_count(&self, other: &Self) -> usize {
+    let mut count = 0_u32;
+    for (&a, &b) in self.0.iter().zip(&other.0) {
+      count += (a & b).count_ones();
+    }
+    usize::try_from(count).unwrap_or(usize::MAX)
+  }
+
+  /// Unions `other` into `self`, returning `true` iff any new bit was set.
+  #[inline]
+  pub(crate) fn union_with(&mut self, other: &Self) -> bool {
+    let mut changed = false;
+    for (dst, &src) in self.0.iter_mut().zip(&other.0) {
+      let before = *dst;
+      *dst = before | src;
+      if *dst != before {
+        changed = true;
+      }
+    }
+    changed
+  }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Mat {
   graph: Graph,
   root: GraphNodeKey,
-  reference: Seq,
+  reference: Arc<Seq>,
   subs: Vec<Vec<Sub>>,
   samples: BTreeMap<GraphNodeKey, usize>,
   parsimony: usize,
   depth: Vec<usize>,
+  sketch: Vec<SiteSketch>,
 }
 
 impl Mat {
-  pub(crate) fn new(reference: Seq) -> Self {
+  pub(crate) fn new(reference: impl Into<Arc<Seq>>) -> Self {
     let mut graph = Graph::new();
     let root = graph.add_node();
     Self {
       graph,
       root,
-      reference,
+      reference: reference.into(),
       subs: vec![],
       samples: BTreeMap::new(),
       parsimony: 0,
       depth: vec![0],
+      sketch: vec![SiteSketch::default()],
     }
   }
 
   pub(crate) fn from_parts(
     graph: Graph,
     root: GraphNodeKey,
-    reference: Seq,
+    reference: impl Into<Arc<Seq>>,
     subs: Vec<Vec<Sub>>,
     samples: BTreeMap<GraphNodeKey, usize>,
   ) -> Self {
@@ -51,19 +105,26 @@ impl Mat {
     let mut mat = Self {
       graph,
       root,
-      reference,
+      reference: reference.into(),
       subs,
       samples,
       parsimony,
       depth: vec![],
+      sketch: vec![],
     };
     for node in mat.preorder().into_iter().rev() {
-      let depth = mat
-        .children(node)
-        .map(|(child, edge)| mat.depth_below(child) + mat.edge_subs(edge).len())
-        .max()
-        .unwrap_or(0);
+      let mut depth = 0_usize;
+      let mut sketch = SiteSketch::default();
+      for (child, edge) in mat.children(node) {
+        let edge_subs = mat.edge_subs(edge);
+        depth = depth.max(mat.depth_below(child) + edge_subs.len());
+        sketch.union_with(&mat.sketch_below(child));
+        for sub in edge_subs {
+          sketch.insert(sub.pos());
+        }
+      }
       mat.set_depth(node, depth);
+      mat.set_sketch(node, sketch);
     }
     mat
   }
@@ -82,12 +143,44 @@ impl Mat {
     self.depth.get(node.as_usize()).copied().unwrap_or(0)
   }
 
+  pub(crate) fn sketch_below(&self, node: GraphNodeKey) -> SiteSketch {
+    self.sketch.get(node.as_usize()).copied().unwrap_or_default()
+  }
+
   fn set_depth(&mut self, node: GraphNodeKey, depth: usize) {
     let index = node.as_usize();
     if self.depth.len() <= index {
       self.depth.resize(index + 1, 0);
     }
     self.depth[index] = depth;
+  }
+
+  fn set_sketch(&mut self, node: GraphNodeKey, sketch: SiteSketch) {
+    let index = node.as_usize();
+    if self.sketch.len() <= index {
+      self.sketch.resize(index + 1, SiteSketch::default());
+    }
+    self.sketch[index] = sketch;
+  }
+
+  fn union_sketch(&mut self, node: GraphNodeKey, added: &SiteSketch) -> bool {
+    let index = node.as_usize();
+    if self.sketch.len() <= index {
+      self.sketch.resize(index + 1, SiteSketch::default());
+    }
+    self.sketch[index].union_with(added)
+  }
+
+  fn raise_sketch(&mut self, mut node: GraphNodeKey, mut added: SiteSketch) {
+    while self.union_sketch(node, &added) {
+      let Some((parent, edge)) = self.parent(node) else {
+        break;
+      };
+      for sub in self.edge_subs(edge) {
+        added.insert(sub.pos());
+      }
+      node = parent;
+    }
   }
 
   fn raise_depth(&mut self, mut node: GraphNodeKey, mut depth: usize) {
@@ -318,8 +411,13 @@ impl Mat {
       }
       let subs = subs.into_values().collect_vec();
       let depth = self.depth_below(child) + subs.len();
+      let mut added = self.sketch_below(child);
+      for sub in &subs {
+        added.insert(sub.pos());
+      }
       self.set_subs(edge, subs);
       self.raise_depth(node, depth);
+      self.raise_sketch(node, added);
     }
     Ok(())
   }
@@ -343,8 +441,13 @@ impl Mat {
   fn connect(&mut self, parent: GraphNodeKey, child: GraphNodeKey, subs: Vec<Sub>) -> Result<GraphEdgeKey, Report> {
     let edge = self.graph.add_edge(parent, child)?;
     let depth = self.depth_below(child) + subs.len();
+    let mut added = self.sketch_below(child);
+    for sub in &subs {
+      added.insert(sub.pos());
+    }
     self.set_subs(edge, subs);
     self.raise_depth(parent, depth);
+    self.raise_sketch(parent, added);
     Ok(edge)
   }
 

@@ -44,6 +44,12 @@ impl Seq {
     Self { data: Vec::new() }
   }
 
+  pub fn with_capacity(capacity: usize) -> Self {
+    Self {
+      data: Vec::with_capacity(capacity),
+    }
+  }
+
   #[cfg_attr(
     dylint_lib = "custom",
     allow(
@@ -100,6 +106,10 @@ impl Seq {
 
   pub fn reserve(&mut self, additional: usize) {
     self.data.reserve(additional);
+  }
+
+  pub fn truncate(&mut self, len: usize) {
+    self.data.truncate(len);
   }
 
   #[expect(unsafe_code, reason = "AsciiChar is transparent over a validated ASCII byte")]

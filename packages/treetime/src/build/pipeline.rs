@@ -184,6 +184,7 @@ fn refine_mat(
   mut stats: BuildStats,
 ) -> Result<(Mat, BuildStats, Vec<Query>), Report> {
   let start = mat.parsimony();
+  let mut converged_balls = BTreeSet::new();
   for round in 0..params.spr_rounds {
     let span = REFINE.part(round, params.spr_rounds);
     let number = round + 1;
@@ -203,7 +204,13 @@ fn refine_mat(
     let mut round_stats = spr_round(&mut mat, &queries, &phase)?;
     if let Some(rebuild) = &params.rebuild {
       let phase = monitor.phase(format!("Rebuilding local subtrees (round {number})"), span.part(2, 3));
-      stats.rebuild.push(rebuild_round(&mut mat, &queries, rebuild, &phase)?);
+      stats.rebuild.push(rebuild_round(
+        &mut mat,
+        &queries,
+        rebuild,
+        &mut converged_balls,
+        &phase,
+      )?);
     }
     round_stats.parsimony_before = stats.spr.last().map_or(start, |last| last.parsimony_after);
     round_stats.parsimony_after = mat.parsimony();

@@ -48,14 +48,21 @@ impl Graph {
       make_report!("When adding a graph edge {source_key}->{target_key}: Node {source_key} not found.")
     })?;
 
-    if self.get_node(target_key).is_none() {
-      return make_error!("When adding a graph edge {source_key}->{target_key}: Node {target_key} not found.");
-    }
+    let target = self.get_node(target_key).ok_or_else(|| {
+      make_report!("When adding a graph edge {source_key}->{target_key}: Node {target_key} not found.")
+    })?;
 
-    let already_connected = source
-      .outbound()
-      .iter()
-      .any(|edge| self.get_edge(*edge).is_some_and(|e| e.target() == target_key));
+    let already_connected = if target.inbound().len() <= source.outbound().len() {
+      target
+        .inbound()
+        .iter()
+        .any(|edge| self.get_edge(*edge).is_some_and(|e| e.source() == source_key))
+    } else {
+      source
+        .outbound()
+        .iter()
+        .any(|edge| self.get_edge(*edge).is_some_and(|e| e.target() == target_key))
+    };
 
     if already_connected {
       return make_error!(
@@ -92,10 +99,17 @@ impl Graph {
       let new_source = self.get_node(new_source_key).ok_or_else(|| {
         make_report!("When reparenting edge {edge_key} to {new_source_key}: Node {new_source_key} not found.")
       })?;
-      let already_connected = new_source
-        .outbound()
-        .iter()
-        .any(|edge| self.get_edge(*edge).is_some_and(|e| e.target() == target_key));
+      let target_inbound = self.get_node(target_key).map_or(&[][..], |n| n.inbound());
+      let already_connected = if target_inbound.len() <= new_source.outbound().len() {
+        target_inbound
+          .iter()
+          .any(|edge| self.get_edge(*edge).is_some_and(|e| e.source() == new_source_key))
+      } else {
+        new_source
+          .outbound()
+          .iter()
+          .any(|edge| self.get_edge(*edge).is_some_and(|e| e.target() == target_key))
+      };
 
       if already_connected {
         return make_error!(

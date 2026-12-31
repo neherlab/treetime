@@ -1,5 +1,4 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::seq::find_char_ranges::find_letter_ranges_by;
 use itertools::{EitherOrBoth, Itertools, izip};
 use std::mem;
 use treetime_primitives::{AsciiChar, Seq, StateSet};
@@ -14,13 +13,59 @@ pub(crate) struct Query {
 
 impl Query {
   pub(crate) fn from_seq(seq: &Seq, reference: &Seq, alphabet: &Alphabet) -> Self {
-    let diffs = izip!(seq.as_slice(), reference.as_slice())
-      .enumerate()
-      .filter(|&(_, (&state, &reff))| state != reff)
-      .filter_map(|(pos, (&state, _))| Some((pos, observed_states(state, alphabet)?)))
-      .collect_vec();
-    let missing = find_letter_ranges_by(seq, |state| observed_states(state, alphabet).is_none());
-    let gaps = find_letter_ranges_by(seq, |state| alphabet.is_gap(state));
+    let mut diffs = Vec::new();
+    let mut missing = Vec::new();
+    let mut gaps = Vec::new();
+    let mut missing_start: Option<usize> = None;
+    let mut gap_start: Option<usize> = None;
+    for (pos, (&state, &reff)) in izip!(seq.as_slice(), reference.as_slice()).enumerate() {
+      if state == reff && alphabet.is_canonical(state) {
+        if let Some(start) = missing_start.take() {
+          missing.push((start, pos));
+        }
+        if let Some(start) = gap_start.take() {
+          gaps.push((start, pos));
+        }
+        continue;
+      }
+      let obs = observed_states(state, alphabet);
+      if state != reff
+        && let Some(states) = obs
+      {
+        diffs.push((pos, states));
+      }
+      if obs.is_none() {
+        missing_start.get_or_insert(pos);
+      } else if let Some(start) = missing_start.take() {
+        missing.push((start, pos));
+      }
+      if alphabet.is_gap(state) {
+        gap_start.get_or_insert(pos);
+      } else if let Some(start) = gap_start.take() {
+        gaps.push((start, pos));
+      }
+    }
+    for (offset, &state) in seq.as_slice().iter().skip(reference.len()).enumerate() {
+      let pos = reference.len() + offset;
+      let obs = observed_states(state, alphabet);
+      if obs.is_none() {
+        missing_start.get_or_insert(pos);
+      } else if let Some(start) = missing_start.take() {
+        missing.push((start, pos));
+      }
+      if alphabet.is_gap(state) {
+        gap_start.get_or_insert(pos);
+      } else if let Some(start) = gap_start.take() {
+        gaps.push((start, pos));
+      }
+    }
+    let len = seq.len();
+    if let Some(start) = missing_start {
+      missing.push((start, len));
+    }
+    if let Some(start) = gap_start {
+      gaps.push((start, len));
+    }
     Self { diffs, missing, gaps }
   }
 
@@ -62,8 +107,9 @@ impl Query {
     }
   }
 
+  #[inline]
   pub(crate) fn is_missing(&self, pos: usize) -> bool {
-    range_contains(&self.missing, pos)
+    !self.missing.is_empty() && range_contains(&self.missing, pos)
   }
 
   #[cfg_attr(
@@ -73,6 +119,7 @@ impl Query {
       reason = "a search miss gives an insertion index, and the reference supplies the state"
     )
   )]
+  #[inline]
   pub(crate) fn states(&self, pos: usize, reference: &Seq) -> Option<StateSet> {
     if let Ok(index) = self.diffs.binary_search_by_key(&pos, |&(p, _)| p) {
       return Some(self.diffs[index].1);
@@ -110,6 +157,7 @@ impl Query {
     self.n_missing() + other.n_missing() - shared
   }
 
+  #[cfg(test)]
   pub(crate) fn root_cost(&self, reference: &Seq) -> usize {
     self
       .diffs

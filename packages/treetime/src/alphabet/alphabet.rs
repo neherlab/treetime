@@ -16,6 +16,16 @@ pub(crate) const NON_CHAR: AsciiChar = AsciiChar::from_byte_unchecked(b'.');
 pub(crate) const VARIABLE_CHAR: AsciiChar = AsciiChar::from_byte_unchecked(b'~');
 pub(crate) const FILL_CHAR: AsciiChar = AsciiChar::from_byte_unchecked(b' ');
 
+#[derive(Debug, PartialEq)]
+struct AlphabetTables {
+  char_to_set: AsciiTable<Option<StateSet>>,
+  canonical_for_char: AsciiTable<Option<StateSet>>,
+  single_char_sets: StateSet,
+  nuc_set_to_char: Option<[Option<AsciiChar>; 16]>,
+  set_to_char: IndexMap<StateSet, AsciiChar>,
+  char_to_index: AsciiTable<Option<usize>>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Alphabet {
   name: AlphabetName,
@@ -26,9 +36,7 @@ pub struct Alphabet {
   unknown: AsciiChar,
   gap: AsciiChar,
   profile_map: ProfileMap,
-  char_to_set: IndexMap<AsciiChar, StateSet>,
-  set_to_char: IndexMap<StateSet, AsciiChar>,
-  char_to_index: AsciiTable<Option<usize>>,
+  tables: Arc<AlphabetTables>,
   index_to_char: Vec<AsciiChar>,
   char_slots: Arc<CharSlots>,
 }
@@ -132,14 +140,38 @@ impl Alphabet {
 
     let profile_map = config.create_profile_map()?;
 
-    let mut char_to_set: CharToSet = canonical.iter().map(|c| (c, StateSet::from_char(c))).collect();
-    for (key, chars) in &ambiguous {
-      char_to_set.insert(*key, StateSet::from_iter(chars));
+    let mut char_to_set = AsciiTable::default();
+    let mut set_to_char: SetToChar = IndexMap::new();
+    for c in canonical.iter() {
+      let s = StateSet::from_char(c);
+      char_to_set[c] = Some(s);
+      set_to_char.insert(s, c);
     }
-    char_to_set.insert(gap, StateSet::from_char(gap));
-    char_to_set.insert(unknown, StateSet::from_char(unknown));
+    for (&key, chars) in &ambiguous {
+      let s = StateSet::from_iter(chars);
+      char_to_set[key] = Some(s);
+      set_to_char.insert(s, key);
+    }
+    char_to_set[gap] = Some(StateSet::from_char(gap));
+    set_to_char.insert(StateSet::from_char(gap), gap);
+    char_to_set[unknown] = Some(StateSet::from_char(unknown));
+    set_to_char.insert(StateSet::from_char(unknown), unknown);
 
-    let set_to_char: SetToChar = char_to_set.iter().map(|(&c, &s)| (s, c)).collect();
+    let mut canonical_for_char = AsciiTable::default();
+    for c in all.iter() {
+      canonical_for_char[c] = if c == unknown {
+        Some(canonical)
+      } else {
+        char_to_set[c].map(|set| set.intersection(&canonical))
+      };
+    }
+
+    let mut single_char_sets = StateSet::default();
+    for (&set, &ch) in &set_to_char {
+      if set.len() == 1 && set.get_one() == ch {
+        single_char_sets = StateSet::from_union([single_char_sets, set]);
+      }
+    }
 
     let mut char_to_index = AsciiTable::default();
     let mut index_to_char = Vec::with_capacity(canonical.len());
@@ -148,6 +180,22 @@ impl Alphabet {
       char_to_index[c] = Some(i);
       index_to_char.push(c);
     }
+
+    let nuc_set_to_char = (index_to_char.len() == 4).then(|| {
+      let mut table = [None; 16];
+      for (&set, &ch) in &set_to_char {
+        if set.difference(&canonical).is_empty() {
+          let mut mask = 0_usize;
+          for (bit, &canon) in index_to_char.iter().enumerate() {
+            if set.contains(canon) {
+              mask |= 1 << bit;
+            }
+          }
+          table[mask] = Some(ch);
+        }
+      }
+      table
+    });
 
     Ok(Self {
       name,
@@ -158,9 +206,14 @@ impl Alphabet {
       unknown,
       gap,
       profile_map,
-      char_to_set,
-      set_to_char,
-      char_to_index,
+      tables: Arc::new(AlphabetTables {
+        char_to_set,
+        canonical_for_char,
+        single_char_sets,
+        nuc_set_to_char,
+        set_to_char,
+        char_to_index,
+      }),
       index_to_char,
       char_slots: Arc::new(CharSlots::new(all.iter())),
     })
@@ -208,16 +261,56 @@ impl Alphabet {
     Ok(prof)
   }
 
+  #[inline]
+  fn lookup_set_to_char(&self, states: StateSet) -> Option<AsciiChar> {
+    if states.len() == 1 {
+      let c = states.get_one();
+      if self.tables.single_char_sets.contains(c) {
+        return Some(c);
+      }
+    }
+    if let Some(table) = &self.tables.nuc_set_to_char
+      && states.difference(&self.canonical).is_empty()
+    {
+      let mut mask = 0_usize;
+      if states.contains(self.index_to_char[0]) {
+        mask |= 1;
+      }
+      if states.contains(self.index_to_char[1]) {
+        mask |= 2;
+      }
+      if states.contains(self.index_to_char[2]) {
+        mask |= 4;
+      }
+      if states.contains(self.index_to_char[3]) {
+        mask |= 8;
+      }
+      return table[mask];
+    }
+    self.tables.set_to_char.get(&states).copied()
+  }
+
+  #[inline]
   pub(crate) fn set_to_char(&self, c: StateSet) -> AsciiChar {
-    self.set_to_char[&c]
+    self
+      .lookup_set_to_char(c)
+      .unwrap_or_else(|| self.tables.set_to_char[&c])
   }
 
+  #[inline]
   pub(crate) fn ambiguity_char(&self, states: StateSet) -> AsciiChar {
-    self.set_to_char.get(&states).copied().unwrap_or(self.unknown)
+    self.lookup_set_to_char(states).unwrap_or(self.unknown)
   }
 
+  #[inline]
   pub(crate) fn char_to_set(&self, c: impl Into<AsciiChar>) -> StateSet {
-    self.char_to_set[&c.into()]
+    let ch = c.into();
+    self.tables.char_to_set[ch].unwrap_or_else(|| {
+      #[expect(clippy::panic, reason = "preserves previous IndexMap indexing contract for invalid chars")]
+      {
+        panic!("Character '{ch}' is not in alphabet {}", self.name)
+      }
+    })
   }
 
   pub(crate) fn char(&self, index: usize) -> AsciiChar {
@@ -225,7 +318,7 @@ impl Alphabet {
   }
 
   pub(crate) fn index(&self, c: AsciiChar) -> Result<usize, Report> {
-    self.char_to_index[c].ok_or_else(|| {
+    self.tables.char_to_index[c].ok_or_else(|| {
       make_report!(
         "When accessing alphabet index: Unknown character: '{c}' (code {})",
         c.inner()
@@ -259,11 +352,9 @@ impl Alphabet {
       .ok_or_else(|| make_report!("Character '{c}' is not in the alphabet"))
   }
 
+  #[inline]
   pub(crate) fn canonical_states_for(&self, c: AsciiChar) -> Option<StateSet> {
-    if self.is_unknown(c) {
-      return Some(self.canonical);
-    }
-    self.char_to_set.get(&c).map(|set| set.intersection(&self.canonical))
+    self.tables.canonical_for_char[c]
   }
 
   pub fn is_ambiguous(&self, c: AsciiChar) -> bool {
@@ -319,7 +410,5 @@ pub enum AlphabetName {
 }
 
 pub type ProfileMap = IndexMap<AsciiChar, Array1<f64>>;
-
-type CharToSet = IndexMap<AsciiChar, StateSet>;
 
 type SetToChar = IndexMap<StateSet, AsciiChar>;
