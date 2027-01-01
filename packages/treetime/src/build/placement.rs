@@ -629,6 +629,7 @@ mod tests {
       assert_eq!(bounded.score, unpruned.score, "detached sample {sample}");
       assert_eq!(bounded.cost, unpruned.cost, "detached sample {sample}");
       assert_eq!(bounded.n_best, unpruned.n_best, "detached sample {sample}");
+      mat.commit_detach(undo)?;
       insert(&mut mat, &queries[sample], bounded.target, Insertee::Subtree(node), &uniform)?;
     }
     Ok(())
@@ -670,7 +671,7 @@ mod tests {
       },
     ];
     let assign = ColumnAssignment::from_layouts(120, &layouts)?;
-    let stats = collect_mat_mutation_stats(&mat, &alphabet, &assign)?;
+    let stats = collect_mat_mutation_stats(&mat, &alphabet, &assign, None)?;
     let costs = ProfiledCosts::compile(&stats, &alphabet, &assign, Some(2), RateModel::Directed, 1, &NoopProgress)?;
 
     // Verify exact agreement between pruned search, unpruned oracle, and whole-tree score delta!
@@ -703,6 +704,7 @@ mod tests {
       total_bounded_visits += bounded.visited;
       total_unpruned_visits += unpruned.visited;
 
+      mat.commit_detach(undo)?;
       let inserted = insert(&mut mat, &queries[sample], bounded.target, Insertee::Subtree(node), &costs)?;
       let score_after = costs.tree_score(&mat);
       assert_eq!(inserted.cost, bounded.cost);
@@ -748,7 +750,7 @@ mod tests {
     }
     // Also check profiled costs on the depth-only path (`root_cost > SKETCH_MAX_ROOT_COST`).
     let assign = ColumnAssignment::whole(length);
-    let stats = collect_mat_mutation_stats(&mat, &alphabet, &assign)?;
+    let stats = collect_mat_mutation_stats(&mat, &alphabet, &assign, None)?;
     let costs = ProfiledCosts::compile(&stats, &alphabet, &assign, None, RateModel::Directed, 1, &NoopProgress)?;
     for query in queries.iter().take(4) {
       let bounded = place_exhaustive(&mat, query, None, &costs)?;

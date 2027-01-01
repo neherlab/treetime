@@ -76,6 +76,7 @@ fn finish_build(built: MethodTree, log: &dyn LogSink) -> Result<BuiltTree, Opera
     stats,
     provenance,
     samples,
+    partitions,
   } = built;
   if let Some(stats) = stats {
     stats.log(log);
@@ -95,6 +96,7 @@ fn finish_build(built: MethodTree, log: &dyn LogSink) -> Result<BuiltTree, Opera
     tree,
     provenance,
     samples,
+    partitions,
   })
 }
 
@@ -112,6 +114,9 @@ pub struct BuiltTree {
   pub tree: NwkParse,
   pub provenance: TreeBuildProvenance,
   pub samples: Option<Samples>,
+  /// Finalized disjoint partition layout (including any discovered hypervariable partition),
+  /// returned whenever base partitions or empirical hypervariable discovery were requested.
+  pub partitions: Option<Vec<PartitionPlan>>,
 }
 
 fn resolve_method(args: &MethodArgs) -> Result<ResolvedMethod, OperationError> {
@@ -182,6 +187,7 @@ fn run_method(
     tree,
     stats: None,
     samples: None,
+    partitions: None,
     provenance: TreeBuildProvenance {
       parameters: params,
       library_version: version,
@@ -289,11 +295,17 @@ fn invalid_params(error: InvalidBuildParam) -> OperationError {
 }
 
 fn native_tree(native: NativeTree, preset: String, parameters: MethodParams, seed: u64) -> MethodTree {
-  let NativeTree { tree, stats, samples } = native;
+  let NativeTree {
+    tree,
+    stats,
+    samples,
+    partitions,
+  } = native;
   MethodTree {
     tree,
     stats: Some(stats),
     samples: Some(samples),
+    partitions,
     provenance: TreeBuildProvenance {
       library_version: o!(env!("CARGO_PKG_VERSION")),
       preset,
@@ -310,6 +322,7 @@ struct MethodTree {
   stats: Option<BuildStats>,
   provenance: TreeBuildProvenance,
   samples: Option<Samples>,
+  partitions: Option<Vec<PartitionPlan>>,
 }
 
 /// How TreeTime built the tree.

@@ -185,7 +185,7 @@ mod tests {
         },
       ];
       let assign = ColumnAssignment::from_layouts(len, &layouts)?;
-      let stats = collect_mat_mutation_stats(&mat, &alphabet, &assign)?;
+      let stats = collect_mat_mutation_stats(&mat, &alphabet, &assign, None)?;
       let costs = ProfiledCosts::compile(&stats, &alphabet, &assign, Some(2), RateModel::Directed, 1, &NoopProgress)?;
 
       let mut mat = mat;
@@ -262,6 +262,7 @@ mod tests {
           reference: mat.reference().clone(),
           queries: vec![],
         },
+        partitions: None,
       };
       let tree = mat_to_tree(built)?.tree;
       let inputs = tree

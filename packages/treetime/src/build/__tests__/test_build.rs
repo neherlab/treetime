@@ -339,6 +339,7 @@ mod tests {
   #[case::profiled_directed(ParsimonyScoring::ProfiledDirected, false, false, 10)]
   #[case::profiled_directed_hyper_mindev(ParsimonyScoring::ProfiledDirected, true, true, 10)]
   #[case::profiled_gtr(ParsimonyScoring::ProfiledGtr, false, false, 10)]
+  #[case::uniform_with_hypervariable_discovery(ParsimonyScoring::Uniform, true, false, 5)]
   #[case::profiled_zero_rounds(ParsimonyScoring::ProfiledDirected, true, true, 0)]
   fn test_profiled_parsimony_recovers_perfect_phylogeny_and_records_provenance(
     #[case] scoring: ParsimonyScoring,
@@ -391,6 +392,10 @@ mod tests {
     assert_eq!(parameters.scoring, scoring);
     assert_eq!(parameters.hypervariable_partition, hypervariable_partition);
     assert_eq!(parameters.reroot_before_refine, reroot_before_refine);
+    assert!(
+      built.partitions.is_some(),
+      "finalized partition layout must be returned on BuiltTree"
+    );
     assert_eq!(built.tree.graph.get_leaves().count(), truth.sample_names.len());
     if spr_rounds > 0 {
       let splits = helpers::compare_splits(&built.tree.graph, &built.tree.names, &truth.graph, &truth.names)?;

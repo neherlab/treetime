@@ -96,11 +96,11 @@ pub fn site_hits_from_branches(
 /// Carves within-partition hypervariable outlier sites out of `base_plans` for `alignment` into a
 /// new disjoint `PartitionPlan`.
 ///
-/// Each base partition belonging to `alignment` is tested independently against a trimmed
-/// Negative-Binomial (Gamma-Poisson) or Poisson null fitted to its lower `bulk_trim_fraction` of
-/// site hits. A site is moved to the hypervariable partition when its hit count is at least
-/// `max(min_hits, ceil(min_rate_multiple * mean))` and its upper-tail survival probability
-/// `P(X >= hits)` is strictly below `bonferroni_alpha / total_alignment_sites`.
+/// Each base partition belonging to `alignment` must use a compatible inferred nucleotide model
+/// (so pooling sites across partitions cannot silently alter fixed model assignments). When
+/// `observed` is `Some(mask)`, entirely unobserved columns (`mask[col] == false`) remain in their
+/// base partitions (preserving total column coverage and the original `alignment_length`
+/// Bonferroni denominator) but are excluded from background moment fitting and outlier selection.
 ///
 /// Base partitions are never emptied; if no outlier sites are found, the original `base_plans` are
 /// returned unchanged with `hypervariable_partition_index: None`.
@@ -109,6 +109,7 @@ pub fn refine_plans_with_hypervariable(
   alignment: usize,
   alignment_length: usize,
   site_hits: &[usize],
+  observed: Option<&[bool]>,
   params: &HypervariableParams,
 ) -> Result<HypervariableDiscovery, Report> {
   params.validate()?;
@@ -116,6 +117,14 @@ pub fn refine_plans_with_hypervariable(
     return Err(make_internal_report!(
       "site_hits length {} does not match alignment length {alignment_length}",
       site_hits.len()
+    ));
+  }
+  if let Some(mask) = observed
+    && mask.len() != alignment_length
+  {
+    return Err(make_internal_report!(
+      "observed column mask length {} does not match alignment length {alignment_length}",
+      mask.len()
     ));
   }
   if base_plans.is_empty() {
@@ -134,7 +143,23 @@ pub fn refine_plans_with_hypervariable(
     if plan.layout.alignment != alignment {
       continue;
     }
-    if first_target_plan.is_none() {
+    if !plan.model.is_infer() {
+      return Err(make_internal_report!(
+        "Hypervariable partition discovery requires inferred nucleotide models, but {} uses fixed model {}",
+        plan.layout.label(),
+        plan.model.name()
+      ));
+    }
+    if let Some(first) = first_target_plan {
+      if plan.model != first.model {
+        return Err(make_internal_report!(
+          "Hypervariable partition discovery requires compatible models across partitions of alignment {alignment}, \
+           but {} and {} differ",
+          first.layout.label(),
+          plan.layout.label()
+        ));
+      }
+    } else {
       first_target_plan = Some(plan);
     }
     for &col in &plan.layout.columns {
@@ -159,6 +184,11 @@ pub fn refine_plans_with_hypervariable(
       "No base partition belongs to alignment {alignment}"
     ));
   };
+  if total_alignment_sites != alignment_length {
+    return Err(make_internal_report!(
+      "Base partitions of alignment {alignment} cover {total_alignment_sites} columns, expected {alignment_length}"
+    ));
+  }
 
   if total_alignment_sites == 0 {
     return Ok(HypervariableDiscovery {
@@ -179,13 +209,19 @@ pub fn refine_plans_with_hypervariable(
       continue;
     }
     let cols = &plan.layout.columns;
-    let n = cols.len();
+    let total_part_cols = cols.len();
+    let mut sites: Vec<(usize, usize)> = cols
+      .iter()
+      .copied()
+      .filter(|&col| observed.is_none_or(|mask| mask[col]))
+      .map(|col| (site_hits[col], col))
+      .collect();
+    let n = sites.len();
     if n < params.min_partition_sites || n < 2 {
       per_partition_cutoffs.push(None);
       continue;
     }
 
-    let mut sites: Vec<(usize, usize)> = cols.iter().map(|&col| (site_hits[col], col)).collect();
     sites.sort_unstable();
     let max_hits = sites.last().map_or(0, |&(h, _)| h);
     if max_hits < params.min_hits {
@@ -223,7 +259,7 @@ pub fn refine_plans_with_hypervariable(
       .collect();
 
     // Never empty a base partition: if every site hits the cutoff, none is an outlier relative to it.
-    if part_selected.is_empty() || part_selected.len() >= n {
+    if part_selected.is_empty() || part_selected.len() >= total_part_cols {
       per_partition_cutoffs.push(None);
       continue;
     }
@@ -394,7 +430,7 @@ pub fn negbin_or_poisson_upper_cutoff(
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::gtr::get_gtr::GtrModel;
+  use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use statrs::function::gamma::ln_gamma;
 
   fn direct_poisson_survival(k: usize, mean: f64) -> f64 {
@@ -507,7 +543,7 @@ mod tests {
       },
     ];
 
-    let discovery = refine_plans_with_hypervariable(&base, 1, length, &hits, &HypervariableParams::default())?;
+    let discovery = refine_plans_with_hypervariable(&base, 1, length, &hits, None, &HypervariableParams::default())?;
     assert_eq!(discovery.hypervariable_columns, injected);
     assert_eq!(discovery.hypervariable_partition_index, Some(2));
     assert_eq!(discovery.plans.len(), 3);
@@ -545,7 +581,7 @@ mod tests {
     }
     let hits = site_hits_from_branches(length, &branches)?;
     let base = whole_plan(length);
-    let discovery = refine_plans_with_hypervariable(&base, 1, length, &hits, &HypervariableParams::default())?;
+    let discovery = refine_plans_with_hypervariable(&base, 1, length, &hits, None, &HypervariableParams::default())?;
     assert!(discovery.hypervariable_columns.is_empty());
     assert_eq!(discovery.hypervariable_partition_index, None);
     assert_eq!(discovery.plans, base);
@@ -568,16 +604,56 @@ mod tests {
       },
       model: GtrModel::default(),
     }];
-    let discovery = refine_plans_with_hypervariable(&base, 1, length, &hits, &HypervariableParams::default())?;
+    let discovery = refine_plans_with_hypervariable(&base, 1, length, &hits, None, &HypervariableParams::default())?;
     assert_eq!(discovery.hypervariable_columns, vec![5, 10]);
     assert_eq!(discovery.plans[1].layout.name.as_deref(), Some("hypervariable_2"));
 
     // All sites having identical high hits cannot empty the base partition.
     let all_high = vec![50_usize; 100];
     let whole = whole_plan(100);
-    let none = refine_plans_with_hypervariable(&whole, 1, 100, &all_high, &HypervariableParams::default())?;
+    let none = refine_plans_with_hypervariable(&whole, 1, 100, &all_high, None, &HypervariableParams::default())?;
     assert!(none.hypervariable_columns.is_empty());
     assert_eq!(none.plans, whole);
+    Ok(())
+  }
+
+  #[test]
+  fn unobserved_columns_do_not_depress_background_and_fixed_models_are_rejected() -> Result<(), Report> {
+    // 19 single-hit observed sites + 1 three-hit site + 80 completely unobserved columns.
+    // Without the observed mask, the 80 zero-hit columns would make the 3-hit site look like a
+    // statistically significant outlier; with the mask, it is properly retained in the base class.
+    let length = 100;
+    let mut hits = vec![0_usize; length];
+    let mut observed = vec![false; length];
+    for i in 0..19 {
+      hits[i] = 1;
+      observed[i] = true;
+    }
+    hits[19] = 3;
+    observed[19] = true;
+
+    let base = whole_plan(length);
+    let with_mask =
+      refine_plans_with_hypervariable(&base, 1, length, &hits, Some(&observed), &HypervariableParams::default())?;
+    assert!(
+      with_mask.hypervariable_columns.is_empty(),
+      "unobserved columns must not push a 3-hit site above the bulk threshold"
+    );
+
+    // Fixed non-inferred models must be rejected explicitly rather than silently cloned.
+    let fixed_base = vec![PartitionPlan {
+      layout: PartitionLayout::whole(1, length),
+      model: GtrModel::JC69(JC69Params::default()),
+    }];
+    let err = refine_plans_with_hypervariable(
+      &fixed_base,
+      1,
+      length,
+      &hits,
+      Some(&observed),
+      &HypervariableParams::default(),
+    );
+    assert!(err.is_err(), "expected fixed model to be rejected");
     Ok(())
   }
 }

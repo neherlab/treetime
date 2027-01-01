@@ -553,20 +553,29 @@ impl Mat {
     })
   }
 
-  /// Restores the exact topology and edge substitutions prior to `detach_with_undo(subtree, ...)`.
+  /// Restores the exact topology, node keys, and edge substitutions prior to
+  /// `detach_with_undo(subtree, ...)`, without allocating new node keys.
   pub(crate) fn restore_detach(&mut self, subtree: GraphNodeKey, undo: DetachUndo) -> Result<(), Report> {
     let parent = match undo.collapsed {
       Some(collapsed) => {
         self.take_subs(collapsed.merged_edge);
         self.graph.remove_edge(collapsed.merged_edge)?;
-        let restored_parent = self.graph.add_node();
-        self.connect(collapsed.grandparent, restored_parent, collapsed.upper_subs)?;
-        self.connect(restored_parent, collapsed.sibling, collapsed.lower_subs)?;
-        restored_parent
+        self.connect(collapsed.grandparent, collapsed.node, collapsed.upper_subs)?;
+        self.connect(collapsed.node, collapsed.sibling, collapsed.lower_subs)?;
+        collapsed.node
       },
       None => undo.parent,
     };
     self.connect(parent, subtree, undo.old_edge_subs)?;
+    Ok(())
+  }
+
+  /// Finalizes a `detach_with_undo` once the move is accepted, retiring any tentatively suppressed
+  /// unary parent node.
+  pub(crate) fn commit_detach(&mut self, undo: DetachUndo) -> Result<(), Report> {
+    if let Some(collapsed) = undo.collapsed {
+      self.graph.remove_node(collapsed.node)?;
+    }
     Ok(())
   }
 
@@ -589,10 +598,14 @@ impl Mat {
     let old_score = costs.edge_cost(&upper_subs).saturating_add(costs.edge_cost(&lower_subs));
     let composed = compose_substitutions(&upper_subs, &lower_subs)?;
     let new_score = costs.edge_cost(&composed);
-    self.graph.remove_node(node)?;
+    // Temporarily disconnect `node` without removing it from `self.graph`, so `restore_detach`
+    // can reconnect it under its original `GraphNodeKey` if the SPR move is rejected.
+    self.graph.remove_edge(upper_edge)?;
+    self.graph.remove_edge(lower_edge)?;
     let merged_edge = self.connect(grandparent, sibling, composed)?;
     Ok(Some((
       CollapsedUnary {
+        node,
         grandparent,
         sibling,
         upper_subs,
@@ -652,6 +665,7 @@ fn state_changes(
 
 #[derive(Clone, Debug)]
 pub(crate) struct CollapsedUnary {
+  pub(crate) node: GraphNodeKey,
   pub(crate) grandparent: GraphNodeKey,
   pub(crate) sibling: GraphNodeKey,
   pub(crate) upper_subs: Vec<Sub>,

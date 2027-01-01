@@ -33,6 +33,7 @@ pub(crate) fn build_input_tree(
           tree,
           provenance,
           samples,
+          ..
         },
         descs,
         n_records,

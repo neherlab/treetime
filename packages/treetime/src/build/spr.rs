@@ -102,6 +102,7 @@ pub(crate) fn spr_move(
     return Ok(());
   }
 
+  mat.commit_detach(undo)?;
   let inserted = insert(mat, &query, placement.target, Insertee::Subtree(node), costs)?;
   if !is_leaf {
     mat.restate(node, &old_state, allows)?;
@@ -141,4 +142,110 @@ pub(crate) struct SprStats {
   pub(crate) visited: usize,
   pub(crate) parsimony_before: usize,
   pub(crate) parsimony_after: usize,
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::alphabet::alphabet::Alphabet;
+  use crate::build::costs::ProfiledCosts;
+  use crate::cancel::NoopCancel;
+  use crate::seq::mutation::Sub;
+  use std::collections::BTreeMap;
+  use treetime_graph::graph::Graph;
+  use treetime_primitives::{AsciiChar, Seq};
+
+  fn sub(reff: u8, pos: usize, qry: u8) -> Sub {
+    Sub::new(
+      AsciiChar::from_byte_unchecked(reff),
+      pos,
+      AsciiChar::from_byte_unchecked(qry),
+    )
+    .expect("valid sub")
+  }
+
+  #[test]
+  fn rejected_spr_moves_preserve_parent_identities_and_visit_every_eligible_subtree() -> Result<(), Report> {
+    // Construct a fully resolved, uniquely optimal 8-leaf binary tree (every clade has unique
+    // synapomorphies so every proposed SPR move is rejected).
+    let alphabet = Alphabet::default();
+    let mut graph = Graph::new();
+    let root = graph.add_node();
+    let l = graph.add_node();
+    let r = graph.add_node();
+    let ll = graph.add_node();
+    let lr = graph.add_node();
+    let rl = graph.add_node();
+    let rr = graph.add_node();
+    let tips = [
+      graph.add_node(),
+      graph.add_node(),
+      graph.add_node(),
+      graph.add_node(),
+      graph.add_node(),
+      graph.add_node(),
+      graph.add_node(),
+      graph.add_node(),
+    ];
+    let edges = [
+      (root, l, vec![sub(b'A', 0, b'C'), sub(b'A', 1, b'C')]),
+      (root, r, vec![sub(b'A', 2, b'C'), sub(b'A', 3, b'C')]),
+      (l, ll, vec![sub(b'A', 4, b'C'), sub(b'A', 5, b'C')]),
+      (l, lr, vec![sub(b'A', 6, b'C'), sub(b'A', 7, b'C')]),
+      (r, rl, vec![sub(b'A', 8, b'C'), sub(b'A', 9, b'C')]),
+      (r, rr, vec![sub(b'A', 10, b'C'), sub(b'A', 11, b'C')]),
+      (ll, tips[0], vec![sub(b'A', 12, b'G')]),
+      (ll, tips[1], vec![sub(b'A', 13, b'G')]),
+      (lr, tips[2], vec![sub(b'A', 14, b'G')]),
+      (lr, tips[3], vec![sub(b'A', 15, b'G')]),
+      (rl, tips[4], vec![sub(b'A', 16, b'G')]),
+      (rl, tips[5], vec![sub(b'A', 17, b'G')]),
+      (rr, tips[6], vec![sub(b'A', 18, b'G')]),
+      (rr, tips[7], vec![sub(b'A', 19, b'G')]),
+    ];
+    let mut subs = Vec::new();
+    for (u, v, s) in edges {
+      let e = graph.add_edge(u, v)?.as_usize();
+      if subs.len() <= e {
+        subs.resize_with(e + 1, Vec::new);
+      }
+      subs[e] = s;
+    }
+    let samples: BTreeMap<GraphNodeKey, usize> = tips.iter().enumerate().map(|(i, &k)| (k, i)).collect();
+    let reference = Seq::try_from_str(&"A".repeat(20))?;
+    let mut mat = Mat::from_parts(graph, root, reference.clone(), subs, samples);
+
+    let tip_seqs: Vec<(String, Seq)> = tips
+      .iter()
+      .enumerate()
+      .map(|(i, &tip)| {
+        let mut s = reference.clone();
+        for (pos, ch) in mat.node_state(tip) {
+          s[pos] = ch;
+        }
+        (format!("t{i}"), s)
+      })
+      .collect();
+    let queries: Vec<Query> = tip_seqs
+      .iter()
+      .map(|(_, s)| Query::from_seq(s, &reference, &alphabet))
+      .collect();
+
+    let original_preorder = mat.preorder();
+    // Every non-root node (8 leaves + 6 non-root internal nodes = 14) is eligible.
+    let expected_eligible = original_preorder.len() - 1;
+
+    let stats = spr_round(&mut mat, &queries, &ProfiledCosts::uniform(), &Phase::silent(&NoopCancel))?;
+    assert_eq!(stats.moves, 0, "perfect binary tree should reject all moves");
+    assert_eq!(
+      stats.tried, expected_eligible,
+      "rejected moves must not invalidate parent node keys in the SPR traversal"
+    );
+    assert_eq!(
+      mat.preorder(),
+      original_preorder,
+      "every original GraphNodeKey must survive rejected moves"
+    );
+    Ok(())
+  }
 }

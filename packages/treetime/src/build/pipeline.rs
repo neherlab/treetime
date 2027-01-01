@@ -81,6 +81,7 @@ pub(crate) fn build_mat(
   monitor: Monitor<'_>,
   log: &dyn LogSink,
 ) -> Result<BuiltMat, Report> {
+  let observed = samples.observed_columns();
   let Samples {
     names,
     alphabet: sample_alphabet,
@@ -118,12 +119,13 @@ pub(crate) fn build_mat(
   };
   rebase_queries(&mut queries, &reference, mat.reference());
   stats.placement_parsimony = mat.parsimony();
-  let (mat, stats, queries) = refine_mat(
+  let (mat, stats, queries, partitions) = refine_mat(
     mat,
     queries,
     alphabet,
     &params.refine,
     base_partitions,
+    &observed,
     monitor,
     log,
     stats,
@@ -134,7 +136,12 @@ pub(crate) fn build_mat(
     reference: mat.reference().clone(),
     queries,
   };
-  Ok(BuiltMat { mat, stats, samples })
+  Ok(BuiltMat {
+    mat,
+    stats,
+    samples,
+    partitions,
+  })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -203,17 +210,18 @@ pub(crate) fn place_samples(
   Ok(())
 }
 
-#[expect(clippy::too_many_arguments, reason = "refinement coordinates MAT, queries, partitions, monitor and log")]
+#[expect(clippy::too_many_arguments, reason = "refinement coordinates MAT, queries, partitions, observed mask, monitor and log")]
 fn refine_mat(
   mut mat: Mat,
   mut queries: Vec<Query>,
   alphabet: &Alphabet,
   params: &RefineParams,
   base_partitions: Option<&[PartitionPlan]>,
+  observed: &[bool],
   monitor: Monitor<'_>,
   log: &dyn LogSink,
   mut stats: BuildStats,
-) -> Result<(Mat, BuildStats, Vec<Query>), Report> {
+) -> Result<(Mat, BuildStats, Vec<Query>, Option<Vec<PartitionPlan>>), Report> {
   let start = mat.parsimony();
   let mut converged_balls = BTreeSet::new();
   let mut already_refreshed_round0 = false;
@@ -225,7 +233,10 @@ fn refine_mat(
     mat = fitch_refresh(mat, &queries, &frame, alphabet, &phase)?;
     rebase_queries(&mut queries, &frame, mat.reference());
     already_refreshed_round0 = true;
-  } else if params.scoring != ParsimonyScoring::Uniform && params.fitch_refresh && params.spr_rounds > 0 {
+  } else if (params.scoring != ParsimonyScoring::Uniform || params.hypervariable_partition)
+    && params.fitch_refresh
+    && params.spr_rounds > 0
+  {
     let frame = mat.reference().clone();
     let phase = monitor.phase("Reconstructing ancestral states (round 1)", REFINE.part(0, params.spr_rounds).part(0, 3));
     mat = fitch_refresh(mat, &queries, &frame, alphabet, &phase)?;
@@ -233,13 +244,13 @@ fn refine_mat(
     already_refreshed_round0 = true;
   }
 
-  let (costs, hyper_sites, discovered_plans) = if params.scoring != ParsimonyScoring::Uniform && params.spr_rounds > 0 {
-    compile_refinement_costs(&mat, alphabet, params, base_partitions, log)?
-  } else {
-    (ProfiledCosts::uniform(), 0, None)
-  };
+  let (costs, hyper_sites, mut finalized_plans) =
+    if params.scoring != ParsimonyScoring::Uniform && params.spr_rounds > 0 {
+      compile_refinement_costs(&mat, alphabet, params, base_partitions, observed, log)?
+    } else {
+      (ProfiledCosts::uniform(), 0, base_partitions.map(<[PartitionPlan]>::to_vec))
+    };
   stats.hypervariable_sites = hyper_sites;
-  stats.discovered_plans = discovered_plans;
 
   let mut prev_score = (!costs.is_uniform()).then(|| (costs.tree_score(&mat), mat.parsimony()));
 
@@ -299,7 +310,46 @@ fn refine_mat(
   }
   stats.collapsed_edges = mat.collapse_empty_internal_edges()?;
   stats.final_parsimony = mat.parsimony();
-  Ok((mat, stats, queries))
+
+  // If hypervariable discovery was requested without profiled refinement (e.g. Uniform scoring or
+  // zero refinement rounds), finalize the discovered partition layout on the finished MAT so
+  // callers always receive a consistent `BuiltTree::partitions`.
+  if params.hypervariable_partition && (params.scoring == ParsimonyScoring::Uniform || params.spr_rounds == 0) {
+    let (plans, discovered_sites) = discover_final_plans(&mat, alphabet, base_partitions, observed)?;
+    stats.hypervariable_sites = discovered_sites;
+    finalized_plans = Some(plans);
+  }
+
+  Ok((mat, stats, queries, finalized_plans))
+}
+
+fn discover_final_plans(
+  mat: &Mat,
+  alphabet: &Alphabet,
+  base_partitions: Option<&[PartitionPlan]>,
+  observed: &[bool],
+) -> Result<(Vec<PartitionPlan>, usize), Report> {
+  let seq_len = mat.reference().len();
+  let base_plans = match base_partitions {
+    Some(plans) if !plans.is_empty() => plans.to_vec(),
+    _ => vec![PartitionPlan {
+      layout: PartitionLayout::whole(1, seq_len),
+      model: GtrModel::default(),
+    }],
+  };
+  let assignment = ColumnAssignment::from_plans(seq_len, &base_plans)?;
+  let mat_stats = collect_mat_mutation_stats(mat, alphabet, &assignment, Some(observed))?;
+  let alignment = base_plans[0].layout.alignment;
+  let discovery = refine_plans_with_hypervariable(
+    &base_plans,
+    alignment,
+    seq_len,
+    &mat_stats.site_hits,
+    Some(observed),
+    &HypervariableParams::default(),
+  )?;
+  let hyper_sites = discovery.hypervariable_columns.len();
+  Ok((discovery.plans, hyper_sites))
 }
 
 fn compile_refinement_costs(
@@ -307,6 +357,7 @@ fn compile_refinement_costs(
   alphabet: &Alphabet,
   params: &RefineParams,
   base_partitions: Option<&[PartitionPlan]>,
+  observed: &[bool],
   log: &dyn LogSink,
 ) -> Result<(ProfiledCosts, usize, Option<Vec<PartitionPlan>>), Report> {
   let seq_len = mat.reference().len();
@@ -318,10 +369,10 @@ fn compile_refinement_costs(
     }],
   };
   let mut assignment = ColumnAssignment::from_plans(seq_len, &base_plans)?;
-  let mut mat_stats = collect_mat_mutation_stats(mat, alphabet, &assignment)?;
+  let mut mat_stats = collect_mat_mutation_stats(mat, alphabet, &assignment, Some(observed))?;
   let mut hyper_partition = None;
   let mut hyper_sites = 0_usize;
-  let mut discovered_plans = None;
+  let mut finalized_plans = (base_partitions.is_some() || params.hypervariable_partition).then(|| base_plans.clone());
 
   if params.hypervariable_partition {
     let alignment = base_plans[0].layout.alignment;
@@ -330,19 +381,20 @@ fn compile_refinement_costs(
       alignment,
       seq_len,
       &mat_stats.site_hits,
+      Some(observed),
       &HypervariableParams::default(),
     )?;
     if let Some(hyper_idx) = discovery.hypervariable_partition_index {
       hyper_sites = discovery.hypervariable_columns.len();
       assignment = ColumnAssignment::from_plans(seq_len, &discovery.plans)?;
-      mat_stats = collect_mat_mutation_stats(mat, alphabet, &assignment)?;
+      mat_stats = collect_mat_mutation_stats(mat, alphabet, &assignment, Some(observed))?;
       hyper_partition = Some(hyper_idx);
-      discovered_plans = Some(discovery.plans);
     }
+    finalized_plans = Some(discovery.plans);
   }
 
   let rate_model = match params.scoring {
-    ParsimonyScoring::Uniform => return Ok((ProfiledCosts::uniform(), 0, None)),
+    ParsimonyScoring::Uniform => return Ok((ProfiledCosts::uniform(), 0, finalized_plans)),
     ParsimonyScoring::ProfiledDirected => RateModel::Directed,
     ParsimonyScoring::ProfiledGtr => RateModel::ReversibleGtr {
       sharing: GtrSharing::default(),
@@ -350,7 +402,7 @@ fn compile_refinement_costs(
   };
 
   let costs = ProfiledCosts::compile(&mat_stats, alphabet, &assignment, hyper_partition, rate_model, 1, log)?;
-  Ok((costs, hyper_sites, discovered_plans))
+  Ok((costs, hyper_sites, finalized_plans))
 }
 
 fn refresh_mat(
@@ -464,7 +516,12 @@ pub(crate) enum SampleOrder {
 }
 
 pub(crate) fn mat_to_tree(built: BuiltMat) -> Result<NativeTree, Report> {
-  let BuiltMat { mat, stats, samples } = built;
+  let BuiltMat {
+    mat,
+    stats,
+    samples,
+    partitions,
+  } = built;
   let length = mat.reference().len().to_f64_exact();
   let root = mat.root();
   let (mut graph, subs, leaf_samples) = mat.into_parts();
@@ -496,6 +553,7 @@ pub(crate) fn mat_to_tree(built: BuiltMat) -> Result<NativeTree, Report> {
     },
     stats,
     samples,
+    partitions,
   })
 }
 
@@ -504,6 +562,7 @@ pub(crate) struct NativeTree {
   pub(crate) tree: NwkParse,
   pub(crate) stats: BuildStats,
   pub(crate) samples: Samples,
+  pub(crate) partitions: Option<Vec<PartitionPlan>>,
 }
 
 #[derive(Debug)]
@@ -511,9 +570,10 @@ pub(crate) struct BuiltMat {
   pub(crate) mat: Mat,
   pub(crate) stats: BuildStats,
   pub(crate) samples: Samples,
+  pub(crate) partitions: Option<Vec<PartitionPlan>>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct BuildStats {
   pub(crate) placement_parsimony: usize,
   pub(crate) final_parsimony: usize,
@@ -525,7 +585,6 @@ pub(crate) struct BuildStats {
   pub(crate) tied_placements: usize,
   pub(crate) tied_targets: usize,
   pub(crate) hypervariable_sites: usize,
-  pub(crate) discovered_plans: Option<Vec<PartitionPlan>>,
 }
 
 impl BuildStats {

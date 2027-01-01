@@ -95,6 +95,12 @@ impl Samples {
       .collect()
   }
 
+  /// True for every column where at least one sample has a non-missing, non-gap observation.
+  pub(crate) fn observed_columns(&self) -> Vec<bool> {
+    let n = self.queries.len();
+    self.coverage(Query::missing).into_iter().map(|m| m < n).collect()
+  }
+
   pub fn variable_columns(&self) -> Vec<bool> {
     let mut shared: Vec<Option<StateSet>> = vec![None; self.length()];
     let mut differing = vec![0_usize; self.length()];

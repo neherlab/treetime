@@ -631,7 +631,7 @@ mod tests {
 
     let mat = star_mat(&ref_str, branches)?;
     let assign = ColumnAssignment::whole(200);
-    let stats = collect_mat_mutation_stats(&mat, &alphabet, &assign)?;
+    let stats = collect_mat_mutation_stats(&mat, &alphabet, &assign, None)?;
     let costs = ProfiledCosts::compile(&stats, &alphabet, &assign, None, RateModel::Directed, 1, &NoopProgress)?;
 
     assert!(!costs.is_uniform());
@@ -656,7 +656,7 @@ mod tests {
     let branches = (0..10).map(|i| vec![sub(b'C', 1 + 4 * i, b'T')]).collect_vec();
     let mat = star_mat(&ref_str, branches)?;
     let assign = ColumnAssignment::whole(1000);
-    let stats = collect_mat_mutation_stats(&mat, &alphabet, &assign)?;
+    let stats = collect_mat_mutation_stats(&mat, &alphabet, &assign, None)?;
     let costs = ProfiledCosts::compile(&stats, &alphabet, &assign, None, RateModel::Directed, 1, &NoopProgress)?;
 
     assert_eq!(costs.branch_cost(0), 0);
@@ -707,7 +707,7 @@ mod tests {
       })
       .collect_vec();
     let assign = ColumnAssignment::from_layouts(120, &layouts)?;
-    let stats = collect_mat_mutation_stats(&mat, &alphabet, &assign)?;
+    let stats = collect_mat_mutation_stats(&mat, &alphabet, &assign, None)?;
 
     let directed = ProfiledCosts::compile(&stats, &alphabet, &assign, Some(4), RateModel::Directed, 7, &NoopProgress)?;
     assert_eq!(directed.n_partitions(), 6);
@@ -756,14 +756,14 @@ mod tests {
     // Zero-mutation tree falls back to uniform cleanly.
     let mat_zero = star_mat("ACGT", vec![vec![]])?;
     let assign4 = ColumnAssignment::whole(4);
-    let stats_zero = collect_mat_mutation_stats(&mat_zero, &alphabet, &assign4)?;
+    let stats_zero = collect_mat_mutation_stats(&mat_zero, &alphabet, &assign4, None)?;
     let costs_zero = ProfiledCosts::compile(&stats_zero, &alphabet, &assign4, None, RateModel::Directed, 1, &NoopProgress)?;
     assert!(costs_zero.is_uniform());
 
     // 1-bp alignment with 1 mutation does not panic or produce NaN/negative costs.
     let mat_tiny = star_mat("A", vec![vec![sub(b'A', 0, b'C')]])?;
     let assign1 = ColumnAssignment::whole(1);
-    let stats_tiny = collect_mat_mutation_stats(&mat_tiny, &alphabet, &assign1)?;
+    let stats_tiny = collect_mat_mutation_stats(&mat_tiny, &alphabet, &assign1, None)?;
     let costs_tiny = ProfiledCosts::compile(&stats_tiny, &alphabet, &assign1, None, RateModel::Directed, 1, &NoopProgress)?;
     assert_eq!(costs_tiny.branch_cost(0), 0);
     assert!(costs_tiny.branch_cost(1) >= 0);

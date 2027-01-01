@@ -116,6 +116,8 @@ fn rebuild_at_with_frame(
   let local_queries = build_local_queries(mat, &ball, &top_state, scratch_frame, queries);
   let ball_seed = local_geometry_seed(&local_queries, scratch_frame);
   let signature = local_problem_signature(
+    mat,
+    &ball.leaves,
     before_score,
     before_parsimony,
     costs.generation(),
@@ -272,6 +274,8 @@ fn local_geometry_seed(local_queries: &[Query], frame: &Seq) -> u64 {
 }
 
 fn local_problem_signature(
+  mat: &Mat,
+  boundary_leaves: &[GraphNodeKey],
   before_score: i64,
   before_parsimony: usize,
   cost_generation: u64,
@@ -283,6 +287,28 @@ fn local_problem_signature(
   before_parsimony.hash(&mut hasher);
   cost_generation.hash(&mut hasher);
   hash_queries(&mut hasher, local_queries, frame);
+  // Include the direct outgoing edge context of every non-sample boundary leaf so changes to
+  // outside edges that affect `simulated_restate_delta` invalidate cached rejections.
+  for &leaf in boundary_leaves {
+    if mat.is_leaf(leaf) {
+      0_u8.hash(&mut hasher);
+      continue;
+    }
+    1_u8.hash(&mut hasher);
+    let mut n_children = 0_usize;
+    for (child, edge) in mat.children(leaf) {
+      n_children += 1;
+      mat.sample_of(child).hash(&mut hasher);
+      let subs = mat.edge_subs(edge);
+      subs.len().hash(&mut hasher);
+      for sub in subs {
+        sub.pos().hash(&mut hasher);
+        sub.reff().inner().hash(&mut hasher);
+        sub.qry().inner().hash(&mut hasher);
+      }
+    }
+    n_children.hash(&mut hasher);
+  }
   hasher.finish_pair()
 }
 
@@ -464,16 +490,62 @@ pub(crate) struct RebuildParams {
 mod tests {
   use super::local_problem_signature;
   use crate::alphabet::alphabet::Alphabet;
+  use crate::build::mat::Mat;
   use crate::build::query::Query;
-  use treetime_primitives::Seq;
+  use crate::seq::mutation::Sub;
+  use eyre::Report;
+  use std::collections::BTreeMap;
+  use treetime_graph::graph::Graph;
+  use treetime_primitives::{AsciiChar, Seq};
+
+  fn sub(reff: u8, pos: usize, qry: u8) -> Sub {
+    Sub::new(
+      AsciiChar::from_byte_unchecked(reff),
+      pos,
+      AsciiChar::from_byte_unchecked(qry),
+    )
+    .expect("valid sub")
+  }
 
   #[test]
-  fn test_rebuild_signature_isolates_different_cost_generations() {
+  fn test_rebuild_signature_isolates_cost_generations_and_outside_boundary_edges() -> Result<(), Report> {
     let alphabet = Alphabet::default();
-    let frame = Seq::try_from_str("ACGTACGT").unwrap();
-    let q = Query::from_seq(&Seq::try_from_str("ATGTACGT").unwrap(), &frame, &alphabet);
-    let sig_gen1 = local_problem_signature(100, 1, 1, std::slice::from_ref(&q), &frame);
-    let sig_gen2 = local_problem_signature(100, 1, 2, std::slice::from_ref(&q), &frame);
+    let frame = Seq::try_from_str("ACGTACGT")?;
+    let q = Query::from_seq(&Seq::try_from_str("ATGTACGT")?, &frame, &alphabet);
+
+    let make_mat = |outside_extra: bool| -> Result<(Mat, treetime_graph::node::GraphNodeKey), Report> {
+      let mut graph = Graph::new();
+      let root = graph.add_node();
+      let boundary = graph.add_node();
+      let c1 = graph.add_node();
+      let c2 = graph.add_node();
+      let e0 = graph.add_edge(root, boundary)?;
+      let e1 = graph.add_edge(boundary, c1)?;
+      let e2 = graph.add_edge(boundary, c2)?;
+      let max_e = e0.as_usize().max(e1.as_usize()).max(e2.as_usize()) + 1;
+      let mut subs = vec![vec![]; max_e];
+      subs[e1.as_usize()] = vec![sub(b'C', 1, b'T')];
+      subs[e2.as_usize()] = if outside_extra {
+        vec![sub(b'G', 2, b'A'), sub(b'T', 3, b'C')]
+      } else {
+        vec![sub(b'G', 2, b'A')]
+      };
+      let samples = BTreeMap::from([(c1, 0), (c2, 1)]);
+      Ok((Mat::from_parts(graph, root, frame.clone(), subs, samples), boundary))
+    };
+
+    let (mat_a, b_a) = make_mat(false)?;
+    let (mat_b, b_b) = make_mat(true)?;
+
+    let sig_gen1 = local_problem_signature(&mat_a, &[b_a], 100, 1, 1, std::slice::from_ref(&q), &frame);
+    let sig_gen2 = local_problem_signature(&mat_a, &[b_a], 100, 1, 2, std::slice::from_ref(&q), &frame);
     assert_ne!(sig_gen1, sig_gen2, "cache signatures must differ across cost generations");
+
+    let sig_outside_changed = local_problem_signature(&mat_b, &[b_b], 100, 1, 1, std::slice::from_ref(&q), &frame);
+    assert_ne!(
+      sig_gen1, sig_outside_changed,
+      "cache signatures must invalidate when an outside child edge of a boundary leaf changes"
+    );
+    Ok(())
   }
 }

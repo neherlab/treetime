@@ -118,6 +118,10 @@ pub(crate) struct MatMutationStats {
 /// Collects exact per-partition `MutationCounts` (`nij[[to, from]]`, `Ti[state]`,
 /// `root_state[state]`) and per-site branch hit counts from a `Mat`.
 ///
+/// When `observed` is `Some(mask)`, columns with `mask[pos] == false` (entirely unobserved across
+/// all samples) are excluded from `root_state`, `Ti`, `nij`, and `site_hits` so fallback consensus
+/// characters do not inject artificial state exposures.
+///
 /// Edge lengths use the standard MAT parsimony convention `len(e) = edge_subs(e).len() / L`.
 /// State exposures `Ti` are accumulated in exact `i128` half-mutation units (`2 * L * Ti`) via a
 /// postorder descendant-mutation telescoping sum:
@@ -134,6 +138,7 @@ pub(crate) fn collect_mat_mutation_stats(
   mat: &Mat,
   alphabet: &Alphabet,
   assignment: &ColumnAssignment,
+  observed: Option<&[bool]>,
 ) -> Result<MatMutationStats, Report> {
   let length = mat.reference().len();
   if assignment.length() != length {
@@ -142,11 +147,22 @@ pub(crate) fn collect_mat_mutation_stats(
       assignment.length()
     ));
   }
+  if let Some(mask) = observed
+    && mask.len() != length
+  {
+    return Err(make_internal_report!(
+      "Observed column mask length {} does not match MAT reference length {length}",
+      mask.len()
+    ));
+  }
 
   let n_states = alphabet.n_canonical();
   let n_partitions = assignment.n_partitions();
   let mut root_counts = vec![vec![0_usize; n_states]; n_partitions];
   for (pos, &ch) in mat.reference().iter().enumerate() {
+    if observed.is_some_and(|mask| !mask[pos]) {
+      continue;
+    }
     let state = alphabet.index(ch)?;
     let part = assignment.partition_of(pos);
     root_counts[part][state] += 1;
@@ -227,6 +243,9 @@ pub(crate) fn collect_mat_mutation_stats(
           return Err(make_internal_report!(
             "Substitution position {pos} exceeds MAT reference length {length}"
           ));
+        }
+        if observed.is_some_and(|mask| !mask[pos]) {
+          continue;
         }
         let from = alphabet.index(sub.reff())?;
         let to = alphabet.index(sub.qry())?;
@@ -403,7 +422,7 @@ mod tests {
     let samples = BTreeMap::from([(c1, 0), (c2, 1)]);
     let mat = Mat::from_parts(graph, root, make_seq("AA"), subs, samples);
 
-    let stats = collect_mat_mutation_stats(&mat, &alphabet, &ColumnAssignment::whole(2))?;
+    let stats = collect_mat_mutation_stats(&mat, &alphabet, &ColumnAssignment::whole(2), None)?;
     let counts = &stats.partitions[0];
     let idx_a = alphabet.index(AsciiChar::from_byte_unchecked(b'A'))?;
     let idx_c = alphabet.index(AsciiChar::from_byte_unchecked(b'C'))?;
@@ -505,8 +524,8 @@ mod tests {
     let part_assign = ColumnAssignment::from_layouts(8, &layouts)?;
     let whole_assign = ColumnAssignment::whole(8);
 
-    let stats_fwd = collect_mat_mutation_stats(&mat_fwd, &alphabet, &part_assign)?;
-    let stats_rev = collect_mat_mutation_stats(&mat_rev, &alphabet, &part_assign)?;
+    let stats_fwd = collect_mat_mutation_stats(&mat_fwd, &alphabet, &part_assign, None)?;
+    let stats_rev = collect_mat_mutation_stats(&mat_rev, &alphabet, &part_assign, None)?;
     let (oracle_parts, oracle_hits) = oracle_counts(&mat_fwd, &alphabet, &part_assign);
 
     // Exact match against independent edge-by-edge oracle.
@@ -522,7 +541,7 @@ mod tests {
     assert_eq!(stats_fwd.site_hits, stats_rev.site_hits);
 
     // Sum across partitions equals whole-alignment counts.
-    let stats_whole = collect_mat_mutation_stats(&mat_fwd, &alphabet, &whole_assign)?;
+    let stats_whole = collect_mat_mutation_stats(&mat_fwd, &alphabet, &whole_assign, None)?;
     let n_states = alphabet.n_canonical();
     let mut sum_nij = Array2::<f64>::zeros((n_states, n_states));
     let mut sum_ti = Array1::<f64>::zeros(n_states);
@@ -615,9 +634,39 @@ mod tests {
 
     let fitch_counts = get_mutation_counts_fitch(&graph, &fitch, &branch_lengths)?;
     let mat = Mat::from_parts(graph, root, root_seq, subs, leaf_map);
-    let mat_stats = collect_mat_mutation_stats(&mat, &alphabet, &ColumnAssignment::whole(8))?;
+    let mat_stats = collect_mat_mutation_stats(&mat, &alphabet, &ColumnAssignment::whole(8), None)?;
 
     assert_counts_close(&mat_stats.partitions, &[fitch_counts], 1e-12);
+    Ok(())
+  }
+
+  #[test]
+  fn unobserved_columns_do_not_inflate_root_state_or_exposures() -> Result<(), Report> {
+    let alphabet = Alphabet::new(AlphabetName::Nuc)?;
+    let mut graph = Graph::new();
+    let root = graph.add_node();
+    let c1 = graph.add_node();
+    let c2 = graph.add_node();
+    let e1 = graph.add_edge(root, c1)?;
+    let e2 = graph.add_edge(root, c2)?;
+    let mut subs = vec![vec![]; e1.as_usize().max(e2.as_usize()) + 1];
+    subs[e1.as_usize()] = vec![sub(b'A', 0, b'C')];
+    subs[e2.as_usize()] = vec![sub(b'A', 1, b'C')];
+    let samples = BTreeMap::from([(c1, 0), (c2, 1)]);
+    // Columns 2..10 are completely unobserved fallback 'A's.
+    let mat = Mat::from_parts(graph, root, make_seq("AAAAAAAAAA"), subs, samples);
+    let mut observed = vec![false; 10];
+    observed[0] = true;
+    observed[1] = true;
+
+    let stats = collect_mat_mutation_stats(&mat, &alphabet, &ColumnAssignment::whole(10), Some(&observed))?;
+    let counts = &stats.partitions[0];
+    let idx_a = alphabet.index(AsciiChar::from_byte_unchecked(b'A'))?;
+    let idx_c = alphabet.index(AsciiChar::from_byte_unchecked(b'C'))?;
+    // Only the 2 observed sites contribute to root_state and Ti (branch len = 1/10 = 0.1 each).
+    assert!((counts.root_state[idx_a] - 2.0).abs() < 1e-12);
+    assert!((counts.Ti[idx_a] - 0.3).abs() < 1e-12, "Ti[A] = {}", counts.Ti[idx_a]);
+    assert!((counts.Ti[idx_c] - 0.1).abs() < 1e-12, "Ti[C] = {}", counts.Ti[idx_c]);
     Ok(())
   }
 }
