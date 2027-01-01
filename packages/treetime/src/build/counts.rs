@@ -14,15 +14,14 @@ use treetime_utils::cast::ToF64Exact;
 pub(crate) struct ColumnAssignment {
   n_partitions: usize,
   site_partition: Vec<usize>,
-  partition_sizes: Vec<usize>,
 }
 
 impl ColumnAssignment {
+  #[cfg(test)]
   pub(crate) fn whole(length: usize) -> Self {
     Self {
       n_partitions: 1,
       site_partition: vec![0; length],
-      partition_sizes: vec![length],
     }
   }
 
@@ -31,6 +30,7 @@ impl ColumnAssignment {
     Self::from_layout_refs(length, &layouts)
   }
 
+  #[cfg(test)]
   pub(crate) fn from_layouts(length: usize, layouts: &[PartitionLayout]) -> Result<Self, Report> {
     let refs: Vec<&PartitionLayout> = layouts.iter().collect();
     Self::from_layout_refs(length, &refs)
@@ -42,7 +42,6 @@ impl ColumnAssignment {
     }
     let first_alignment = layouts[0].alignment;
     let mut assigned = vec![None::<usize>; length];
-    let mut partition_sizes = vec![0_usize; layouts.len()];
 
     for (part_idx, layout) in layouts.iter().enumerate() {
       if layout.alignment != first_alignment {
@@ -67,7 +66,6 @@ impl ColumnAssignment {
           ));
         }
         *slot = Some(part_idx);
-        partition_sizes[part_idx] += 1;
       }
     }
 
@@ -84,7 +82,6 @@ impl ColumnAssignment {
     Ok(Self {
       n_partitions: layouts.len(),
       site_partition,
-      partition_sizes,
     })
   }
 
@@ -106,11 +103,6 @@ impl ColumnAssignment {
   #[inline]
   pub(crate) fn site_partition(&self) -> &[usize] {
     &self.site_partition
-  }
-
-  #[inline]
-  pub(crate) fn partition_sizes(&self) -> &[usize] {
-    &self.partition_sizes
   }
 }
 

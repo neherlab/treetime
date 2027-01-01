@@ -1,3 +1,4 @@
+use crate::build::costs::ProfiledCosts;
 use crate::build::mat::Mat;
 use crate::build::monitor::Phase;
 use crate::build::pipeline::{BuildStats, place_samples};
@@ -14,20 +15,21 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use treetime_graph::node::GraphNodeKey;
-use treetime_primitives::Seq;
+use treetime_primitives::{AsciiChar, Seq};
 use treetime_utils::cast::usize_to_u64;
 use treetime_utils::sync::random::get_random_number_generator;
 
 const SEED_MIX: u64 = 0x9E37_79B9_7F4A_7C15;
 
-/// Deterministic 128-bit fingerprint of a local rebuild subproblem, used to skip balls whose
-/// boundary queries and current cost are identical to an already-converged attempt in a prior round.
+/// Deterministic 128-bit fingerprint of a local rebuild subproblem, including the active cost-table
+/// generation so cached results are strictly isolated across layouts and cost tables.
 pub(crate) type BallSignature = (u64, u64);
 
 pub(crate) fn rebuild_round(
   mat: &mut Mat,
   queries: &[Query],
   params: &RebuildParams,
+  costs: &ProfiledCosts,
   converged_balls: &mut BTreeSet<BallSignature>,
   phase: &Phase<'_>,
 ) -> Result<RebuildStats, Report> {
@@ -43,6 +45,7 @@ pub(crate) fn rebuild_round(
       &reference,
       &mut scratch_frame,
       params,
+      costs,
       center,
       Some(converged_balls),
       phase.cancel(),
@@ -53,11 +56,13 @@ pub(crate) fn rebuild_round(
 }
 
 #[cfg(test)]
+#[expect(clippy::too_many_arguments, reason = "test helper mirrors rebuild_at_with_frame")]
 pub(crate) fn rebuild_at(
   mat: &mut Mat,
   queries: &[Query],
   reference: &Seq,
   params: &RebuildParams,
+  costs: &ProfiledCosts,
   center: GraphNodeKey,
   cancel: &dyn Cancel,
   stats: &mut RebuildStats,
@@ -69,6 +74,7 @@ pub(crate) fn rebuild_at(
     reference,
     &mut scratch_frame,
     params,
+    costs,
     center,
     None,
     cancel,
@@ -83,6 +89,7 @@ fn rebuild_at_with_frame(
   reference: &Seq,
   scratch_frame: &mut Arc<Seq>,
   params: &RebuildParams,
+  costs: &ProfiledCosts,
   center: GraphNodeKey,
   converged_balls: Option<&mut BTreeSet<BallSignature>>,
   cancel: &dyn Cancel,
@@ -98,7 +105,7 @@ fn rebuild_at_with_frame(
   if ball.interior.is_empty() || ball.leaves.len() < 3 {
     return Ok(());
   }
-  let before = ball.cost(mat);
+  let (before_score, before_parsimony) = ball.score(mat, costs);
   let top_state = mat.node_state(ball.top);
   {
     let frame_mut = Arc::make_mut(scratch_frame);
@@ -107,29 +114,73 @@ fn rebuild_at_with_frame(
     }
   }
   let local_queries = build_local_queries(mat, &ball, &top_state, scratch_frame, queries);
-  let signature = local_problem_signature(before, &local_queries, scratch_frame);
+  let ball_seed = local_geometry_seed(&local_queries, scratch_frame);
+  let signature = local_problem_signature(
+    before_score,
+    before_parsimony,
+    costs.generation(),
+    &local_queries,
+    scratch_frame,
+  );
   if converged_balls.as_deref().is_some_and(|cache| cache.contains(&signature)) {
     restore_frame(scratch_frame, &top_state, reference);
     return Ok(());
   }
   stats.tried += 1;
-  let local = best_local_tree(&local_queries, scratch_frame, params, signature.0, cancel)?;
-  if local.parsimony() < before {
-    stats.improved += 1;
-    stats.gain += before - local.parsimony();
-    let old_states = ball
-      .leaves
+  let local = best_local_tree(&local_queries, scratch_frame, params, ball_seed, costs, cancel)?;
+  let local_score = costs.tree_score(&local);
+  let local_parsimony = local.parsimony();
+
+  let allows = |sample: usize, pos: usize, state| {
+    queries[sample]
+      .states(pos, reference)
+      .is_none_or(|states| states.contains(state))
+  };
+
+  // Account for exact boundary restating on non-sample boundary leaves before accepting the splice.
+  let old_states = ball
+    .leaves
+    .iter()
+    .enumerate()
+    .filter(|&(_, &leaf)| !mat.is_leaf(leaf))
+    .map(|(index, &leaf)| (index, leaf, mat.node_state(leaf)))
+    .collect_vec();
+
+  let mut restate_delta_score = 0_i64;
+  let mut restate_delta_parsimony = 0_isize;
+  if !old_states.is_empty() {
+    let local_leaf_by_index: BTreeMap<usize, GraphNodeKey> = local
+      .samples()
       .iter()
-      .filter(|&&leaf| !mat.is_leaf(leaf))
-      .map(|&leaf| (leaf, mat.node_state(leaf)))
-      .collect_vec();
+      .map(|(&local_leaf, &index)| (index, local_leaf))
+      .collect();
+    for (index, leaf, old_state) in &old_states {
+      let Some(&local_leaf) = local_leaf_by_index.get(index) else {
+        continue;
+      };
+      let new_state = compose_with_top_state(mat, &top_state, &local.node_state(local_leaf));
+      let (ds, dp) = mat.simulated_restate_delta(*leaf, old_state, &new_state, &allows, costs)?;
+      restate_delta_score = restate_delta_score.saturating_add(ds);
+      restate_delta_parsimony += dp;
+    }
+  }
+
+  let total_delta_score = local_score
+    .saturating_sub(before_score)
+    .saturating_add(restate_delta_score);
+  let total_delta_parsimony = (isize::try_from(local_parsimony).unwrap_or(isize::MAX)
+    - isize::try_from(before_parsimony).unwrap_or(isize::MAX))
+    + restate_delta_parsimony;
+
+  let strictly_improved = total_delta_score < 0 || (total_delta_score == 0 && total_delta_parsimony < 0);
+  if strictly_improved {
+    stats.improved += 1;
+    stats.score_gain = stats.score_gain.saturating_add(total_delta_score.saturating_neg());
+    if total_delta_parsimony < 0 {
+      stats.gain += usize::try_from(-total_delta_parsimony).unwrap_or(0);
+    }
     mat.splice(ball.top, &ball.members, &ball.interior, &local, &ball.leaves)?;
-    let allows = |sample: usize, pos: usize, state| {
-      queries[sample]
-        .states(pos, reference)
-        .is_none_or(|states| states.contains(state))
-    };
-    for (leaf, old_state) in &old_states {
+    for (_, leaf, old_state) in &old_states {
       mat.restate(*leaf, old_state, allows)?;
     }
   } else if let Some(cache) = converged_balls {
@@ -140,7 +191,32 @@ fn rebuild_at_with_frame(
   Ok(())
 }
 
-fn restore_frame(scratch_frame: &mut Arc<Seq>, top_state: &[(usize, treetime_primitives::AsciiChar)], reference: &Seq) {
+/// Composes `local_state` (relative to `top_state`) onto `top_state` (relative to `mat.reference()`),
+/// returning the resulting sparse state relative to `mat.reference()`.
+fn compose_with_top_state(
+  mat: &Mat,
+  top_state: &[(usize, AsciiChar)],
+  local_state: &[(usize, AsciiChar)],
+) -> Vec<(usize, AsciiChar)> {
+  let reference = mat.reference();
+  let mut state = top_state.to_vec();
+  for &(pos, ch) in local_state {
+    let idx = state.partition_point(|&(p, _)| p < pos);
+    let present = state.get(idx).is_some_and(|&(p, _)| p == pos);
+    let back_to_ref = ch == reference[pos];
+    match (present, back_to_ref) {
+      (true, true) => {
+        state.remove(idx);
+      },
+      (true, false) => state[idx].1 = ch,
+      (false, false) => state.insert(idx, (pos, ch)),
+      (false, true) => {},
+    }
+  }
+  state
+}
+
+fn restore_frame(scratch_frame: &mut Arc<Seq>, top_state: &[(usize, AsciiChar)], reference: &Seq) {
   let frame_mut = Arc::make_mut(scratch_frame);
   for &(pos, _) in top_state {
     frame_mut[pos] = reference[pos];
@@ -152,13 +228,14 @@ pub(crate) struct RebuildStats {
   pub(crate) tried: usize,
   pub(crate) improved: usize,
   pub(crate) gain: usize,
+  pub(crate) score_gain: i64,
   pub(crate) too_large: usize,
 }
 
 fn build_local_queries(
   mat: &Mat,
   ball: &Ball,
-  top_state: &[(usize, treetime_primitives::AsciiChar)],
+  top_state: &[(usize, AsciiChar)],
   frame: &Seq,
   queries: &[Query],
 ) -> Vec<Query> {
@@ -186,20 +263,40 @@ fn build_local_queries(
     .collect_vec()
 }
 
-fn local_problem_signature(before: usize, local_queries: &[Query], frame: &Seq) -> BallSignature {
+/// Geometry-only seed independent of objective score scaling so RNG leaf order stays stable across
+/// scoring modes.
+fn local_geometry_seed(local_queries: &[Query], frame: &Seq) -> u64 {
   let mut hasher = PairHasher::new();
-  before.hash(&mut hasher);
-  local_queries.len().hash(&mut hasher);
-  for query in local_queries {
-    query.entries().len().hash(&mut hasher);
-    for &(pos, states) in query.entries() {
-      pos.hash(&mut hasher);
-      states.hash(&mut hasher);
-      frame[pos].inner().hash(&mut hasher);
-    }
-    query.missing().hash(&mut hasher);
-  }
+  hash_queries(&mut hasher, local_queries, frame);
+  hasher.finish_pair().0
+}
+
+fn local_problem_signature(
+  before_score: i64,
+  before_parsimony: usize,
+  cost_generation: u64,
+  local_queries: &[Query],
+  frame: &Seq,
+) -> BallSignature {
+  let mut hasher = PairHasher::new();
+  before_score.hash(&mut hasher);
+  before_parsimony.hash(&mut hasher);
+  cost_generation.hash(&mut hasher);
+  hash_queries(&mut hasher, local_queries, frame);
   hasher.finish_pair()
+}
+
+fn hash_queries(hasher: &mut PairHasher, local_queries: &[Query], frame: &Seq) {
+  local_queries.len().hash(hasher);
+  for query in local_queries {
+    query.entries().len().hash(hasher);
+    for &(pos, states) in query.entries() {
+      pos.hash(hasher);
+      states.hash(hasher);
+      frame[pos].inner().hash(hasher);
+    }
+    query.missing().hash(hasher);
+  }
 }
 
 struct PairHasher(u64, u64);
@@ -255,6 +352,7 @@ fn best_local_tree(
   frame: &Arc<Seq>,
   rebuild: &RebuildParams,
   ball_seed: u64,
+  costs: &ProfiledCosts,
   cancel: &dyn Cancel,
 ) -> Result<Mat, Report> {
   let phase = Phase::silent(cancel);
@@ -271,25 +369,30 @@ fn best_local_tree(
       local_queries,
       &order,
       1,
+      costs,
       &phase,
       &mut BuildStats::default(),
     )?;
     starts.push(local);
   }
-  let mut best: Option<Mat> = None;
+  let mut best: Option<(Mat, (i64, usize))> = None;
   for mut local in starts {
     loop {
-      let before = local.parsimony();
-      spr_round(&mut local, local_queries, &phase)?;
-      if local.parsimony() >= before {
+      let before = (costs.tree_score(&local), local.parsimony());
+      spr_round(&mut local, local_queries, costs, &phase)?;
+      let after = (costs.tree_score(&local), local.parsimony());
+      if after >= before {
         break;
       }
     }
-    if best.as_ref().is_none_or(|best| local.parsimony() < best.parsimony()) {
-      best = Some(local);
+    let key = (costs.tree_score(&local), local.parsimony());
+    if best.as_ref().is_none_or(|(_, best_key)| key < *best_key) {
+      best = Some((local, key));
     }
   }
-  best.ok_or_else(|| make_internal_report!("Local rebuild produced no tree"))
+  best
+    .map(|(local, _)| local)
+    .ok_or_else(|| make_internal_report!("Local rebuild produced no tree"))
 }
 
 struct Ball {
@@ -335,13 +438,17 @@ impl Ball {
     })
   }
 
-  fn cost(&self, mat: &Mat) -> usize {
-    self
-      .members
-      .iter()
-      .filter_map(|&node| mat.parent(node))
-      .map(|(_, edge)| mat.edge_subs(edge).len())
-      .sum()
+  fn score(&self, mat: &Mat, costs: &ProfiledCosts) -> (i64, usize) {
+    let mut score = 0_i64;
+    let mut parsimony = 0_usize;
+    for &node in &self.members {
+      if let Some((_, edge)) = mat.parent(node) {
+        let subs = mat.edge_subs(edge);
+        score = score.saturating_add(costs.edge_cost(subs));
+        parsimony += subs.len();
+      }
+    }
+    (score, parsimony)
   }
 }
 
@@ -351,4 +458,22 @@ pub(crate) struct RebuildParams {
   pub(crate) max_leaves: usize,
   pub(crate) orders: usize,
   pub(crate) seed: u64,
+}
+
+#[cfg(test)]
+mod tests {
+  use super::local_problem_signature;
+  use crate::alphabet::alphabet::Alphabet;
+  use crate::build::query::Query;
+  use treetime_primitives::Seq;
+
+  #[test]
+  fn test_rebuild_signature_isolates_different_cost_generations() {
+    let alphabet = Alphabet::default();
+    let frame = Seq::try_from_str("ACGTACGT").unwrap();
+    let q = Query::from_seq(&Seq::try_from_str("ATGTACGT").unwrap(), &frame, &alphabet);
+    let sig_gen1 = local_problem_signature(100, 1, 1, std::slice::from_ref(&q), &frame);
+    let sig_gen2 = local_problem_signature(100, 1, 2, std::slice::from_ref(&q), &frame);
+    assert_ne!(sig_gen1, sig_gen2, "cache signatures must differ across cost generations");
+  }
 }

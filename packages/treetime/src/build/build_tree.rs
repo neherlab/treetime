@@ -9,6 +9,7 @@ use crate::build::samples::{Samples, check_names};
 use crate::cancel::Cancel;
 use crate::error::OperationError;
 use crate::o;
+use crate::partition::resolve::PartitionPlan;
 use crate::progress::{LogSink, StageSink};
 use crate::progress_info;
 use crate::seq::alignment::common_length;
@@ -30,6 +31,16 @@ pub fn build_tree(
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<BuiltTree, OperationError> {
+  build_tree_with_partitions(request, None, cancel, stages, log)
+}
+
+pub fn build_tree_with_partitions(
+  request: TreeBuildRequest<'_>,
+  partitions: Option<&[PartitionPlan]>,
+  cancel: &dyn Cancel,
+  stages: &dyn StageSink,
+  log: &dyn LogSink,
+) -> Result<BuiltTree, OperationError> {
   let TreeBuildRequest {
     names,
     seqs,
@@ -39,7 +50,7 @@ pub fn build_tree(
   } = request;
   check_alignment(names, seqs, alphabet)?;
   let method = resolve_method(&method)?;
-  let input = MethodInput::Alignment { names, seqs };
+  let input = MethodInput::Alignment { names, seqs, partitions };
   finish_build(run_method(method, input, alphabet, seed, cancel, stages, log)?, log)
 }
 
@@ -126,15 +137,16 @@ fn run_method(
   let ResolvedMethod { preset, params } = method;
   let (library, library_input) = match &params {
     MethodParams::NativeParsimony { parameters } => {
+      let partitions = input.partitions();
       let samples = input.into_samples(alphabet, cancel)?;
-      let native = build_native_parsimony(samples, alphabet, parameters, seed, cancel, stages)
+      let native = build_native_parsimony(samples, alphabet, parameters, seed, partitions, cancel, stages, log)
         .map_err(OperationError::classify)?;
       return Ok(native_tree(native, preset, params, seed));
     },
     MethodParams::NativeNj { parameters } => {
       let samples = input.into_samples(alphabet, cancel)?;
       let native =
-        build_native_nj(samples, alphabet, parameters, seed, cancel, stages).map_err(OperationError::classify)?;
+        build_native_nj(samples, alphabet, parameters, seed, cancel, stages, log).map_err(OperationError::classify)?;
       return Ok(native_tree(native, preset, params, seed));
     },
     MethodParams::Cmaple { parameters } => (Library::Cmaple, parameters.library_input()),
@@ -146,7 +158,7 @@ fn run_method(
   };
   let buffered: (Vec<String>, Vec<Seq>);
   let (names, seqs) = match input {
-    MethodInput::Alignment { names, seqs } => (names, seqs),
+    MethodInput::Alignment { names, seqs, .. } => (names, seqs),
     MethodInput::Records(records) => {
       buffered = records.process_results(|rows| rows.unzip()).map_err(record_error)?;
       check_alignment(&buffered.0, &buffered.1, alphabet)?;
@@ -204,14 +216,25 @@ fn check_alphabet(alphabet: &Alphabet) -> Result<(), OperationError> {
 }
 
 enum MethodInput<'a> {
-  Alignment { names: &'a [String], seqs: &'a [Seq] },
+  Alignment {
+    names: &'a [String],
+    seqs: &'a [Seq],
+    partitions: Option<&'a [PartitionPlan]>,
+  },
   Records(&'a mut dyn Iterator<Item = Result<(String, Seq), Report>>),
 }
 
-impl MethodInput<'_> {
+impl<'a> MethodInput<'a> {
+  fn partitions(&self) -> Option<&'a [PartitionPlan]> {
+    match self {
+      Self::Alignment { partitions, .. } => *partitions,
+      Self::Records(_) => None,
+    }
+  }
+
   fn into_samples(self, alphabet: &Alphabet, cancel: &dyn Cancel) -> Result<Samples, OperationError> {
     match self {
-      Self::Alignment { names, seqs } => {
+      Self::Alignment { names, seqs, .. } => {
         Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), alphabet, cancel).map_err(OperationError::classify)
       },
       Self::Records(records) => {

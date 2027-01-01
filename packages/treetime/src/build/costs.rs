@@ -166,11 +166,13 @@ impl ProfiledCosts {
     self.generation
   }
 
+  #[cfg(test)]
   #[inline]
   pub(crate) const fn n_partitions(&self) -> usize {
     self.n_partitions
   }
 
+  #[cfg(test)]
   #[inline]
   pub(crate) const fn hyper_partition(&self) -> Option<usize> {
     self.hyper_partition
@@ -643,7 +645,7 @@ mod tests {
     // Directed asymmetry: C->T is far cheaper than T->C.
     assert!(pen_ct < pen_tc, "expected pen(C->T)={pen_ct} < pen(T->C)={pen_tc}");
     // Absent substitution G->A gets finite shrunk penalty strictly greater than observed transitions.
-    assert!(pen_ga > pen_ag && pen_ga < i64::MAX / 4, "pen(G->A)={pen_ga}");
+    assert!(pen_ga > pen_ag && pen_ga < i64::MAX.div_euclid(4), "pen(G->A)={pen_ga}");
     Ok(())
   }
 
@@ -763,7 +765,7 @@ mod tests {
     let assign1 = ColumnAssignment::whole(1);
     let stats_tiny = collect_mat_mutation_stats(&mat_tiny, &alphabet, &assign1)?;
     let costs_tiny = ProfiledCosts::compile(&stats_tiny, &alphabet, &assign1, None, RateModel::Directed, 1, &NoopProgress)?;
-    assert!(costs_tiny.branch_cost(0) == 0);
+    assert_eq!(costs_tiny.branch_cost(0), 0);
     assert!(costs_tiny.branch_cost(1) >= 0);
 
     // Inference errors from infer_gtr_group are propagated visibly rather than swallowed.

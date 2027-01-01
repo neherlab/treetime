@@ -66,7 +66,9 @@ pub(crate) fn built_partitions(names: &[String], seqs: &[Seq]) -> Result<BuiltPa
     &alphabet,
     &NativeParsimonyParams::default(),
     1,
+    None,
     &NoopCancel,
+    &NoopProgress,
     &NoopProgress,
   )?;
   let tree = native.tree;

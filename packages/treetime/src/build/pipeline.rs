@@ -1,9 +1,11 @@
 use crate::alphabet::alphabet::Alphabet;
+use crate::build::costs::{ProfiledCosts, RateModel};
+use crate::build::counts::{ColumnAssignment, collect_mat_mutation_stats};
 use crate::build::insert::{Insertee, insert};
 use crate::build::mat::Mat;
 use crate::build::monitor::{FINISH, Monitor, Phase, REFINE, START};
 use crate::build::nj::{jc_distances, neighbor_joining};
-use crate::build::params::{NativeNjParams, NativeParsimonyParams};
+use crate::build::params::{NativeNjParams, NativeParsimonyParams, ParsimonyScoring, RefreshMode};
 use crate::build::placement::{Target, place_exhaustive};
 use crate::build::query::Query;
 use crate::build::rebuild::{RebuildParams, RebuildStats, rebuild_round};
@@ -11,14 +13,21 @@ use crate::build::refresh::fitch_refresh;
 use crate::build::samples::Samples;
 use crate::build::spr::{SprStats, spr_round};
 use crate::cancel::Cancel;
+use crate::gtr::get_gtr::GtrModel;
+use crate::gtr::infer_gtr::common::GtrSharing;
 use crate::make_error;
+use crate::partition::hypervariable::{HypervariableParams, refine_plans_with_hypervariable};
+use crate::partition::resolve::{PartitionLayout, PartitionPlan};
 use crate::progress::{LogSink, StageSink};
+use crate::reroot::date_free::{LengthsAdvice, reroot_date_free};
+use crate::reroot::params::{RerootMethod, RerootSpec};
 use crate::{progress_debug, progress_info};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use rand::seq::SliceRandom;
 use rayon::iter::{IntoParallelRefIterator, IntoParallelRefMutIterator, ParallelIterator};
 use std::collections::BTreeSet;
+use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::node_names::{InputNodeNames, NodeNames};
 use treetime_graph::reroot::remove_stem_root;
@@ -28,19 +37,24 @@ use treetime_utils::cast::ToF64Exact;
 use treetime_utils::fmt::string::counted;
 use treetime_utils::sync::random::get_random_number_generator;
 
+#[expect(clippy::too_many_arguments, reason = "builder pipeline entry point")]
 pub(crate) fn build_native_parsimony(
   samples: Samples,
   alphabet: &Alphabet,
   params: &NativeParsimonyParams,
   seed: u64,
+  base_partitions: Option<&[PartitionPlan]>,
   cancel: &dyn Cancel,
   stages: &dyn StageSink,
+  log: &dyn LogSink,
 ) -> Result<NativeTree, Report> {
   let built = build_mat(
     samples,
     alphabet,
     &params.build_params(seed),
+    base_partitions,
     Monitor::new(cancel, stages),
+    log,
   )?;
   mat_to_tree(built)
 }
@@ -52,9 +66,10 @@ pub(crate) fn build_native_nj(
   seed: u64,
   cancel: &dyn Cancel,
   stages: &dyn StageSink,
+  log: &dyn LogSink,
 ) -> Result<NativeTree, Report> {
   let params = params.build_params(samples.len(), seed);
-  let built = build_mat(samples, alphabet, &params, Monitor::new(cancel, stages))?;
+  let built = build_mat(samples, alphabet, &params, None, Monitor::new(cancel, stages), log)?;
   mat_to_tree(built)
 }
 
@@ -62,7 +77,9 @@ pub(crate) fn build_mat(
   samples: Samples,
   alphabet: &Alphabet,
   params: &BuildParams,
+  base_partitions: Option<&[PartitionPlan]>,
   monitor: Monitor<'_>,
+  log: &dyn LogSink,
 ) -> Result<BuiltMat, Report> {
   let Samples {
     names,
@@ -71,12 +88,13 @@ pub(crate) fn build_mat(
     mut queries,
   } = samples;
   let mut stats = BuildStats::default();
+  let uniform = ProfiledCosts::uniform();
   let mat = match params.start {
     Start::Placement { order, batch_size } => {
       let order = sample_order(&queries, order);
       let mut mat = Mat::new(reference.clone());
       let phase = monitor.phase("Placing samples", START);
-      place_samples(&mut mat, &queries, &order, batch_size, &phase, &mut stats)?;
+      place_samples(&mut mat, &queries, &order, batch_size, &uniform, &phase, &mut stats)?;
       mat
     },
     Start::NeighborJoining { top_hits } => {
@@ -100,7 +118,16 @@ pub(crate) fn build_mat(
   };
   rebase_queries(&mut queries, &reference, mat.reference());
   stats.placement_parsimony = mat.parsimony();
-  let (mat, stats, queries) = refine_mat(mat, queries, alphabet, &params.refine, monitor, stats)?;
+  let (mat, stats, queries) = refine_mat(
+    mat,
+    queries,
+    alphabet,
+    &params.refine,
+    base_partitions,
+    monitor,
+    log,
+    stats,
+  )?;
   let samples = Samples {
     names,
     alphabet: sample_alphabet,
@@ -127,6 +154,7 @@ pub(crate) fn place_samples(
   queries: &[Query],
   order: &[usize],
   batch_size: usize,
+  costs: &ProfiledCosts,
   phase: &Phase<'_>,
   stats: &mut BuildStats,
 ) -> Result<(), Report> {
@@ -135,7 +163,7 @@ pub(crate) fn place_samples(
       return make_error!("Cannot build a tree without sequences");
     };
     let root = mat.root();
-    insert(mat, &queries[first], Target::Node(root), Insertee::Sample(first))?;
+    insert(mat, &queries[first], Target::Node(root), Insertee::Sample(first), costs)?;
     rest
   } else {
     order
@@ -149,7 +177,7 @@ pub(crate) fn place_samples(
       .par_iter()
       .map(|&sample| {
         cancel.check()?;
-        place_exhaustive(mat, &queries[sample], None)
+        place_exhaustive(mat, &queries[sample], None, costs)
       })
       .collect::<Result<Vec<_>, Report>>()?;
     let mut touched: BTreeSet<GraphNodeKey> = BTreeSet::new();
@@ -158,7 +186,7 @@ pub(crate) fn place_samples(
       let query = &queries[sample];
       let placement = if is_stale(mat, placement.target, &touched) {
         stats.replaced_in_batch += 1;
-        place_exhaustive(mat, query, None)?
+        place_exhaustive(mat, query, None, costs)?
       } else {
         placement
       };
@@ -167,7 +195,7 @@ pub(crate) fn place_samples(
         stats.tied_placements += 1;
         stats.tied_targets += placement.n_best;
       }
-      let inserted = insert(mat, query, placement.target, Insertee::Sample(sample))?;
+      let inserted = insert(mat, query, placement.target, Insertee::Sample(sample), costs)?;
       touched.extend(inserted.touched);
     }
     placed += batch.len();
@@ -175,39 +203,70 @@ pub(crate) fn place_samples(
   Ok(())
 }
 
+#[expect(clippy::too_many_arguments, reason = "refinement coordinates MAT, queries, partitions, monitor and log")]
 fn refine_mat(
   mut mat: Mat,
   mut queries: Vec<Query>,
   alphabet: &Alphabet,
   params: &RefineParams,
+  base_partitions: Option<&[PartitionPlan]>,
   monitor: Monitor<'_>,
+  log: &dyn LogSink,
   mut stats: BuildStats,
 ) -> Result<(Mat, BuildStats, Vec<Query>), Report> {
   let start = mat.parsimony();
   let mut converged_balls = BTreeSet::new();
+  let mut already_refreshed_round0 = false;
+
+  if params.reroot_before_refine && params.spr_rounds > 0 {
+    mat = reroot_mat_min_dev(mat, log)?;
+    let frame = mat.reference().clone();
+    let phase = monitor.phase("Reconstructing ancestral states (round 1)", REFINE.part(0, params.spr_rounds).part(0, 3));
+    mat = fitch_refresh(mat, &queries, &frame, alphabet, &phase)?;
+    rebase_queries(&mut queries, &frame, mat.reference());
+    already_refreshed_round0 = true;
+  } else if params.scoring != ParsimonyScoring::Uniform && params.fitch_refresh && params.spr_rounds > 0 {
+    let frame = mat.reference().clone();
+    let phase = monitor.phase("Reconstructing ancestral states (round 1)", REFINE.part(0, params.spr_rounds).part(0, 3));
+    mat = fitch_refresh(mat, &queries, &frame, alphabet, &phase)?;
+    rebase_queries(&mut queries, &frame, mat.reference());
+    already_refreshed_round0 = true;
+  }
+
+  let (costs, hyper_sites, discovered_plans) = if params.scoring != ParsimonyScoring::Uniform && params.spr_rounds > 0 {
+    compile_refinement_costs(&mat, alphabet, params, base_partitions, log)?
+  } else {
+    (ProfiledCosts::uniform(), 0, None)
+  };
+  stats.hypervariable_sites = hyper_sites;
+  stats.discovered_plans = discovered_plans;
+
+  let mut prev_score = (!costs.is_uniform()).then(|| (costs.tree_score(&mat), mat.parsimony()));
+
   for round in 0..params.spr_rounds {
     let span = REFINE.part(round, params.spr_rounds);
     let number = round + 1;
-    if params.fitch_refresh {
-      let frame = mat.reference().clone();
+    let should_refresh = params.fitch_refresh && !(round == 0 && already_refreshed_round0);
+    if should_refresh {
       let phase = monitor.phase(
         format!("Reconstructing ancestral states (round {number})"),
         span.part(0, 3),
       );
-      mat = fitch_refresh(mat, &queries, &frame, alphabet, &phase)?;
-      rebase_queries(&mut queries, &frame, mat.reference());
+      mat = refresh_mat(mat, &mut queries, alphabet, &costs, params.refresh_mode, &phase)?;
     }
+
     let phase = monitor.phase(
       format!("Pruning and regrafting subtrees (round {number})"),
       span.part(1, 3),
     );
-    let mut round_stats = spr_round(&mut mat, &queries, &phase)?;
+    let mut round_stats = spr_round(&mut mat, &queries, &costs, &phase)?;
     if let Some(rebuild) = &params.rebuild {
       let phase = monitor.phase(format!("Rebuilding local subtrees (round {number})"), span.part(2, 3));
       stats.rebuild.push(rebuild_round(
         &mut mat,
         &queries,
         rebuild,
+        &costs,
         &mut converged_balls,
         &phase,
       )?);
@@ -215,19 +274,139 @@ fn refine_mat(
     round_stats.parsimony_before = stats.spr.last().map_or(start, |last| last.parsimony_after);
     round_stats.parsimony_after = mat.parsimony();
     stats.spr.push(round_stats);
-    if round_stats.parsimony_after >= round_stats.parsimony_before {
-      break;
+
+    if costs.is_uniform() {
+      if round_stats.parsimony_after >= round_stats.parsimony_before {
+        break;
+      }
+    } else {
+      let after = (costs.tree_score(&mat), mat.parsimony());
+      let improved = prev_score.is_none_or(|before| after < before);
+      prev_score = Some(after);
+      if !improved {
+        break;
+      }
     }
   }
+
   if params.fitch_refresh {
-    let frame = mat.reference().clone();
     let phase = monitor.phase("Reconstructing ancestral states", FINISH);
-    mat = fitch_refresh(mat, &queries, &frame, alphabet, &phase)?;
-    rebase_queries(&mut queries, &frame, mat.reference());
+    mat = refresh_mat(mat, &mut queries, alphabet, &costs, params.refresh_mode, &phase)?;
   }
   stats.collapsed_edges = mat.collapse_empty_internal_edges()?;
   stats.final_parsimony = mat.parsimony();
   Ok((mat, stats, queries))
+}
+
+fn compile_refinement_costs(
+  mat: &Mat,
+  alphabet: &Alphabet,
+  params: &RefineParams,
+  base_partitions: Option<&[PartitionPlan]>,
+  log: &dyn LogSink,
+) -> Result<(ProfiledCosts, usize, Option<Vec<PartitionPlan>>), Report> {
+  let seq_len = mat.reference().len();
+  let base_plans = match base_partitions {
+    Some(plans) if !plans.is_empty() => plans.to_vec(),
+    _ => vec![PartitionPlan {
+      layout: PartitionLayout::whole(1, seq_len),
+      model: GtrModel::default(),
+    }],
+  };
+  let mut assignment = ColumnAssignment::from_plans(seq_len, &base_plans)?;
+  let mut mat_stats = collect_mat_mutation_stats(mat, alphabet, &assignment)?;
+  let mut hyper_partition = None;
+  let mut hyper_sites = 0_usize;
+  let mut discovered_plans = None;
+
+  if params.hypervariable_partition {
+    let alignment = base_plans[0].layout.alignment;
+    let discovery = refine_plans_with_hypervariable(
+      &base_plans,
+      alignment,
+      seq_len,
+      &mat_stats.site_hits,
+      &HypervariableParams::default(),
+    )?;
+    if let Some(hyper_idx) = discovery.hypervariable_partition_index {
+      hyper_sites = discovery.hypervariable_columns.len();
+      assignment = ColumnAssignment::from_plans(seq_len, &discovery.plans)?;
+      mat_stats = collect_mat_mutation_stats(mat, alphabet, &assignment)?;
+      hyper_partition = Some(hyper_idx);
+      discovered_plans = Some(discovery.plans);
+    }
+  }
+
+  let rate_model = match params.scoring {
+    ParsimonyScoring::Uniform => return Ok((ProfiledCosts::uniform(), 0, None)),
+    ParsimonyScoring::ProfiledDirected => RateModel::Directed,
+    ParsimonyScoring::ProfiledGtr => RateModel::ReversibleGtr {
+      sharing: GtrSharing::default(),
+    },
+  };
+
+  let costs = ProfiledCosts::compile(&mat_stats, alphabet, &assignment, hyper_partition, rate_model, 1, log)?;
+  Ok((costs, hyper_sites, discovered_plans))
+}
+
+fn refresh_mat(
+  mat: Mat,
+  queries: &mut [Query],
+  alphabet: &Alphabet,
+  costs: &ProfiledCosts,
+  refresh_mode: RefreshMode,
+  phase: &Phase<'_>,
+) -> Result<Mat, Report> {
+  match refresh_mode {
+    RefreshMode::Fitch => {
+      let frame = mat.reference().clone();
+      if costs.is_uniform() {
+        let refreshed = fitch_refresh(mat, queries, &frame, alphabet, phase)?;
+        rebase_queries(queries, &frame, refreshed.reference());
+        return Ok(refreshed);
+      }
+      // Guarded Fitch refresh under profiled scoring: only adopt if it strictly improves `(score, parsimony)`.
+      let before = (costs.tree_score(&mat), mat.parsimony());
+      let candidate = fitch_refresh(mat.clone(), queries, &frame, alphabet, phase)?;
+      let after = (costs.tree_score(&candidate), candidate.parsimony());
+      if after < before {
+        rebase_queries(queries, &frame, candidate.reference());
+        Ok(candidate)
+      } else {
+        Ok(mat)
+      }
+    },
+  }
+}
+
+fn reroot_mat_min_dev(mat: Mat, log: &dyn LogSink) -> Result<Mat, Report> {
+  if mat.samples().len() < 3 || mat.parsimony() == 0 {
+    return Ok(mat);
+  }
+  let reference = mat.reference().clone();
+  let old_root = mat.root();
+  let (mut graph, subs, samples) = mat.into_parts();
+  graph.build()?;
+  remove_stem_root(&mut graph, old_root)?;
+  let mut branch_lengths: EdgeMap<Option<f64>> = graph
+    .get_edges()
+    .map(|edge| {
+      let count = subs.get(edge.key().as_usize()).map_or(0, Vec::len);
+      (edge.key(), Some(count.to_f64_exact()))
+    })
+    .collect();
+  let mut names = NodeNames::from_input(NodeMap::new(), &graph)?.names;
+  let result = reroot_date_free(
+    &mut graph,
+    &mut branch_lengths,
+    &RerootSpec::Method(RerootMethod::MinDev),
+    &|_| false,
+    LengthsAdvice::InitialBranchLengths,
+    &mut names,
+    log,
+  )?;
+  // Callers immediately run `fitch_refresh` to reconstruct directed substitutions on the rerooted graph.
+  Ok(Mat::from_parts(graph, result.new_root_key, reference, vec![], samples))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -235,6 +414,10 @@ pub(crate) struct RefineParams {
   pub(crate) spr_rounds: usize,
   pub(crate) fitch_refresh: bool,
   pub(crate) rebuild: Option<RebuildParams>,
+  pub(crate) scoring: ParsimonyScoring,
+  pub(crate) hypervariable_partition: bool,
+  pub(crate) reroot_before_refine: bool,
+  pub(crate) refresh_mode: RefreshMode,
 }
 
 pub(crate) fn rebase_queries(queries: &mut [Query], from: &Seq, to: &Seq) {
@@ -332,7 +515,7 @@ pub(crate) struct BuiltMat {
   pub(crate) samples: Samples,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct BuildStats {
   pub(crate) placement_parsimony: usize,
   pub(crate) final_parsimony: usize,
@@ -343,6 +526,8 @@ pub(crate) struct BuildStats {
   pub(crate) collapsed_edges: usize,
   pub(crate) tied_placements: usize,
   pub(crate) tied_targets: usize,
+  pub(crate) hypervariable_sites: usize,
+  pub(crate) discovered_plans: Option<Vec<PartitionPlan>>,
 }
 
 impl BuildStats {
@@ -360,6 +545,13 @@ impl BuildStats {
       ),
       counted(self.collapsed_edges, "collapsed internal edge")
     );
+    if self.hypervariable_sites > 0 {
+      progress_info!(
+        log,
+        "Hypervariable discovery assigned {} to a separate partition",
+        counted(self.hypervariable_sites, "site")
+      );
+    }
     if self.visited > 0 {
       progress_debug!(
         log,

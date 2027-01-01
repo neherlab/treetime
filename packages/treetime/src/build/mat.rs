@@ -1,3 +1,4 @@
+use crate::build::costs::ProfiledCosts;
 use crate::build::query::Query;
 use crate::make_internal_report;
 use crate::seq::mutation::{Sub, compose_substitutions};
@@ -330,7 +331,12 @@ impl Mat {
     Ok(())
   }
 
-  pub(crate) fn subs_to_query(&self, node_state: &[(usize, AsciiChar)], query: &Query) -> Result<Vec<Sub>, Report> {
+  pub(crate) fn subs_to_query(
+    &self,
+    node_state: &[(usize, AsciiChar)],
+    query: &Query,
+    costs: &ProfiledCosts,
+  ) -> Result<Vec<Sub>, Report> {
     query
       .entries()
       .iter()
@@ -342,8 +348,17 @@ impl Mat {
           EitherOrBoth::Right(&(pos, from)) => (pos, from, query.states(pos, &self.reference)),
         };
         let states = states?;
-        let to = states.iter().next()?;
-        (!states.contains(from)).then(|| Sub::new(from, pos, to))
+        if states.contains(from) {
+          return None;
+        }
+        let to = if costs.is_uniform() {
+          states.iter().next()?
+        } else {
+          states
+            .iter()
+            .min_by_key(|&cand| costs.transition_penalty(pos, from, cand))?
+        };
+        Some(Sub::new(from, pos, to))
       })
       .collect()
   }
@@ -377,6 +392,46 @@ impl Mat {
       .collect()
   }
 
+  /// Computes the exact `(delta_score, delta_parsimony)` that `restate(node, old_state, allows)`
+  /// would cause on `node`'s direct child edges if `node`'s state changes from `old_state` to
+  /// `new_state`, without mutating `self`.
+  pub(crate) fn simulated_restate_delta(
+    &self,
+    node: GraphNodeKey,
+    old_state: &[(usize, AsciiChar)],
+    new_state: &[(usize, AsciiChar)],
+    allows: &impl Fn(usize, usize, AsciiChar) -> bool,
+    costs: &ProfiledCosts,
+  ) -> Result<(i64, isize), Report> {
+    let changes = state_changes(old_state, new_state, &self.reference);
+    if changes.is_empty() {
+      return Ok((0, 0));
+    }
+    let mut delta_score = 0_i64;
+    let mut delta_parsimony = 0_isize;
+    for (child, edge) in self.children(node) {
+      let old_subs = self.edge_subs(edge);
+      let old_cost = costs.edge_cost(old_subs);
+      let old_count = old_subs.len();
+      let mut new_subs: BTreeMap<usize, Sub> = old_subs.iter().map(|sub| (sub.pos(), sub.clone())).collect();
+      let sample = self.sample_of(child);
+      for &(pos, old, new) in &changes {
+        let child_state = new_subs.remove(&pos).map_or(old, |sub| sub.qry());
+        let free = sample.is_some_and(|sample| allows(sample, pos, new));
+        if child_state != new && !free {
+          new_subs.insert(pos, Sub::new(new, pos, child_state)?);
+        }
+      }
+      let new_subs_vec = new_subs.into_values().collect_vec();
+      let new_cost = costs.edge_cost(&new_subs_vec);
+      let new_count = new_subs_vec.len();
+      delta_score = delta_score.saturating_add(new_cost.saturating_sub(old_cost));
+      delta_parsimony += isize::try_from(new_count).unwrap_or(isize::MAX)
+        - isize::try_from(old_count).unwrap_or(isize::MAX);
+    }
+    Ok((delta_score, delta_parsimony))
+  }
+
   pub(crate) fn restate(
     &mut self,
     node: GraphNodeKey,
@@ -384,18 +439,7 @@ impl Mat {
     allows: impl Fn(usize, usize, AsciiChar) -> bool,
   ) -> Result<(), Report> {
     let new_state = self.node_state(node);
-    let changes = old_state
-      .iter()
-      .merge_join_by(&new_state, |a, b| a.0.cmp(&b.0))
-      .filter_map(|entry| {
-        let (pos, old, new) = match entry {
-          EitherOrBoth::Both(&(pos, old), &(_, new)) => (pos, old, new),
-          EitherOrBoth::Left(&(pos, old)) => (pos, old, self.reference[pos]),
-          EitherOrBoth::Right(&(pos, new)) => (pos, self.reference[pos], new),
-        };
-        (old != new).then_some((pos, old, new))
-      })
-      .collect_vec();
+    let changes = state_changes(old_state, &new_state, &self.reference);
     if changes.is_empty() {
       return Ok(());
     }
@@ -481,35 +525,82 @@ impl Mat {
     Ok(node)
   }
 
-  pub(crate) fn detach(&mut self, subtree: GraphNodeKey) -> Result<Detached, Report> {
+  pub(crate) fn detach_with_undo(
+    &mut self,
+    subtree: GraphNodeKey,
+    costs: &ProfiledCosts,
+  ) -> Result<DetachUndo, Report> {
     let (parent, edge) = self
       .parent(subtree)
       .ok_or_else(|| make_internal_report!("Cannot detach the root {subtree}"))?;
-    self.take_subs(edge);
+    let old_edge_subs = self.take_subs(edge);
+    let mut delta_score = -costs.edge_cost(&old_edge_subs);
     self.graph.remove_edge(edge)?;
-    let reattach_hint = match self.collapse_unary(parent)? {
-      Some((grandparent, child)) => [Some(grandparent), Some(child)],
-      None => [Some(parent), None],
+    let (collapsed, reattach_hint) = match self.collapse_unary_with_undo(parent, costs)? {
+      Some((collapsed, collapse_delta)) => {
+        delta_score = delta_score.saturating_add(collapse_delta);
+        let hint = [Some(collapsed.grandparent), Some(collapsed.sibling)];
+        (Some(collapsed), hint)
+      },
+      None => (None, [Some(parent), None]),
     };
-    Ok(Detached { reattach_hint })
+    Ok(DetachUndo {
+      parent,
+      old_edge_subs,
+      collapsed,
+      reattach_hint,
+      delta_score,
+    })
   }
 
-  fn collapse_unary(&mut self, node: GraphNodeKey) -> Result<Option<(GraphNodeKey, GraphNodeKey)>, Report> {
+  /// Restores the exact topology and edge substitutions prior to `detach_with_undo(subtree, ...)`.
+  pub(crate) fn restore_detach(&mut self, subtree: GraphNodeKey, undo: DetachUndo) -> Result<(), Report> {
+    let parent = match undo.collapsed {
+      Some(collapsed) => {
+        self.take_subs(collapsed.merged_edge);
+        self.graph.remove_edge(collapsed.merged_edge)?;
+        let restored_parent = self.graph.add_node();
+        self.connect(collapsed.grandparent, restored_parent, collapsed.upper_subs)?;
+        self.connect(restored_parent, collapsed.sibling, collapsed.lower_subs)?;
+        restored_parent
+      },
+      None => undo.parent,
+    };
+    self.connect(parent, subtree, undo.old_edge_subs)?;
+    Ok(())
+  }
+
+  fn collapse_unary_with_undo(
+    &mut self,
+    node: GraphNodeKey,
+    costs: &ProfiledCosts,
+  ) -> Result<Option<(CollapsedUnary, i64)>, Report> {
     if self.is_leaf(node) || self.n_children(node) != 1 {
       return Ok(None);
     }
     let Some((grandparent, upper_edge)) = self.parent(node) else {
       return Ok(None);
     };
-    let Some((child, lower_edge)) = self.children(node).next() else {
+    let Some((sibling, lower_edge)) = self.children(node).next() else {
       return Ok(None);
     };
-    let upper = self.take_subs(upper_edge);
-    let lower = self.take_subs(lower_edge);
-    let composed = compose_substitutions(&upper, &lower)?;
+    let upper_subs = self.take_subs(upper_edge);
+    let lower_subs = self.take_subs(lower_edge);
+    let old_score = costs.edge_cost(&upper_subs).saturating_add(costs.edge_cost(&lower_subs));
+    let composed = compose_substitutions(&upper_subs, &lower_subs)?;
+    let new_score = costs.edge_cost(&composed);
     self.graph.remove_node(node)?;
-    self.connect(grandparent, child, composed)?;
-    Ok(Some((grandparent, child)))
+    let merged_edge = self.connect(grandparent, sibling, composed)?;
+    Ok(Some((
+      CollapsedUnary {
+        grandparent,
+        sibling,
+        upper_subs,
+        lower_subs,
+        merged_edge,
+      },
+      new_score.saturating_sub(old_score),
+    )))
   }
 
   pub(crate) fn collapse_empty_internal_edges(&mut self) -> Result<usize, Report> {
@@ -540,7 +631,39 @@ impl Mat {
   }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Detached {
+fn state_changes(
+  old_state: &[(usize, AsciiChar)],
+  new_state: &[(usize, AsciiChar)],
+  reference: &Seq,
+) -> Vec<(usize, AsciiChar, AsciiChar)> {
+  old_state
+    .iter()
+    .merge_join_by(new_state, |a, b| a.0.cmp(&b.0))
+    .filter_map(|entry| {
+      let (pos, old, new) = match entry {
+        EitherOrBoth::Both(&(pos, old), &(_, new)) => (pos, old, new),
+        EitherOrBoth::Left(&(pos, old)) => (pos, old, reference[pos]),
+        EitherOrBoth::Right(&(pos, new)) => (pos, reference[pos], new),
+      };
+      (old != new).then_some((pos, old, new))
+    })
+    .collect_vec()
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct CollapsedUnary {
+  pub(crate) grandparent: GraphNodeKey,
+  pub(crate) sibling: GraphNodeKey,
+  pub(crate) upper_subs: Vec<Sub>,
+  pub(crate) lower_subs: Vec<Sub>,
+  pub(crate) merged_edge: GraphEdgeKey,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct DetachUndo {
+  pub(crate) parent: GraphNodeKey,
+  pub(crate) old_edge_subs: Vec<Sub>,
+  pub(crate) collapsed: Option<CollapsedUnary>,
   pub(crate) reattach_hint: [Option<GraphNodeKey>; 2],
+  pub(crate) delta_score: i64,
 }

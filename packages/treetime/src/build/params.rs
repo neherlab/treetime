@@ -11,6 +11,31 @@ use strum_macros::VariantNames;
 use treetime_schema::skip_serializing_optionals;
 use treetime_utils::cast::{ToF64Exact, f64_to_usize_saturating};
 
+/// Scoring criterion used during native parsimony refinement rounds (Pass 2+).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[schemars(rename_all = "kebab-case")]
+#[deser(rename_all = "kebab-case")]
+pub enum ParsimonyScoring {
+  /// Standard unweighted Fitch parsimony.
+  #[default]
+  Uniform,
+  /// Empirical directed profile-ML substitution and concave branch-length costs compiled once
+  /// after initial placement.
+  ProfiledDirected,
+  /// Reversible GTR profile-ML control compiled via `infer_gtr_group` after initial placement.
+  ProfiledGtr,
+}
+
+/// Ancestral-state refresh strategy between refinement rounds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[schemars(rename_all = "kebab-case")]
+#[deser(rename_all = "kebab-case")]
+pub enum RefreshMode {
+  /// Unweighted Fitch refresh (guarded by `(score, parsimony)` when profiled scoring is active).
+  #[default]
+  Fitch,
+}
+
 pub const BATCH_SIZE_MIN: usize = 1;
 pub const REBUILD_MAX_LEAVES_MIN: usize = 3;
 pub const REBUILD_ORDERS_MIN: usize = 1;
@@ -45,6 +70,16 @@ pub struct NativeParsimonyArgs {
   /// keeps the subtree with the lowest parsimony score.
   #[schemars(range(min = REBUILD_ORDERS_MIN))]
   pub rebuild_orders: Option<usize>,
+  /// Scoring criterion used during refinement rounds (initial placement is always unweighted).
+  pub scoring: Option<ParsimonyScoring>,
+  /// Carve empirically discovered within-partition hypervariable sites into their own partition
+  /// before compiling profiled refinement costs.
+  pub hypervariable_partition: Option<bool>,
+  /// Reroot the initial placement tree by minimum root-to-tip variance (`min-dev`) before the
+  /// first ancestral refresh and cost compilation.
+  pub reroot_before_refine: Option<bool>,
+  /// Ancestral-state refresh strategy between refinement rounds.
+  pub refresh_mode: Option<RefreshMode>,
 }
 
 impl ParamArgs for NativeParsimonyArgs {
@@ -75,6 +110,10 @@ impl ParamArgs for NativeParsimonyArgs {
       rebuild_radius,
       rebuild_max_leaves,
       rebuild_orders,
+      scoring,
+      hypervariable_partition,
+      reroot_before_refine,
+      refresh_mode,
     } = *self;
     NativeParsimonyParams {
       order: order.unwrap_or(params.order),
@@ -84,6 +123,10 @@ impl ParamArgs for NativeParsimonyArgs {
       rebuild_radius: rebuild_radius.unwrap_or(params.rebuild_radius),
       rebuild_max_leaves: rebuild_max_leaves.unwrap_or(params.rebuild_max_leaves),
       rebuild_orders: rebuild_orders.unwrap_or(params.rebuild_orders),
+      scoring: scoring.unwrap_or(params.scoring),
+      hypervariable_partition: hypervariable_partition.unwrap_or(params.hypervariable_partition),
+      reroot_before_refine: reroot_before_refine.unwrap_or(params.reroot_before_refine),
+      refresh_mode: refresh_mode.unwrap_or(params.refresh_mode),
     }
   }
 }
@@ -121,6 +164,22 @@ pub struct NativeParsimonyParams {
   #[default = 4]
   #[schemars(range(min = REBUILD_ORDERS_MIN))]
   pub rebuild_orders: usize,
+  /// Scoring criterion used during refinement rounds (initial placement is always unweighted).
+  #[deser(default)]
+  pub scoring: ParsimonyScoring,
+  /// Carve empirically discovered within-partition hypervariable sites into their own partition
+  /// before compiling profiled refinement costs.
+  #[default = false]
+  #[deser(default)]
+  pub hypervariable_partition: bool,
+  /// Reroot the initial placement tree by minimum root-to-tip variance (`min-dev`) before the
+  /// first ancestral refresh and cost compilation.
+  #[default = false]
+  #[deser(default)]
+  pub reroot_before_refine: bool,
+  /// Ancestral-state refresh strategy between refinement rounds.
+  #[deser(default)]
+  pub refresh_mode: RefreshMode,
 }
 
 impl NativeParsimonyParams {
@@ -140,16 +199,20 @@ impl NativeParsimonyParams {
         order,
         batch_size: self.batch_size,
       },
-      refine: refine_params(
-        self.spr_rounds,
-        self.fitch_refresh,
-        RebuildParams {
+      refine: RefineParams {
+        spr_rounds: self.spr_rounds,
+        fitch_refresh: self.fitch_refresh,
+        rebuild: (self.rebuild_radius > 0).then_some(RebuildParams {
           radius: self.rebuild_radius,
           max_leaves: self.rebuild_max_leaves,
           orders: self.rebuild_orders,
           seed,
-        },
-      ),
+        }),
+        scoring: self.scoring,
+        hypervariable_partition: self.hypervariable_partition,
+        reroot_before_refine: self.reroot_before_refine,
+        refresh_mode: self.refresh_mode,
+      },
     }
   }
 }
@@ -321,6 +384,10 @@ fn refine_params(spr_rounds: usize, fitch_refresh: bool, rebuild: RebuildParams)
     spr_rounds,
     fitch_refresh,
     rebuild: (rebuild.radius > 0).then_some(rebuild),
+    scoring: ParsimonyScoring::Uniform,
+    hypervariable_partition: false,
+    reroot_before_refine: false,
+    refresh_mode: RefreshMode::Fitch,
   }
 }
 

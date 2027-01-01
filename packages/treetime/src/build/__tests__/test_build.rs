@@ -1,7 +1,9 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::Alphabet;
-  use crate::build::build_tree::{TreeBuildProvenance, TreeBuildRequest, build_tree, build_tree_streamed};
+  use crate::build::build_tree::{
+    TreeBuildProvenance, TreeBuildRequest, build_tree, build_tree_streamed, build_tree_with_partitions,
+  };
   use crate::build::error::TreeBuildError;
   use crate::build::library_params::cmaple::CmapleArgs;
   use crate::build::library_params::fasttree::FasttreeArgs;
@@ -11,11 +13,13 @@ mod tests {
   use crate::build::monitor::Phase;
   use crate::build::nj::neighbor_joining;
   use crate::build::params::{
-    NativeNjArgs, NativeNjParams, NativeParsimonyArgs, NativeParsimonyParams, PlacementOrder,
+    NativeNjArgs, NativeNjParams, NativeParsimonyArgs, NativeParsimonyParams, ParsimonyScoring, PlacementOrder,
   };
   use crate::cancel::NoopCancel;
   use crate::error::OperationError;
+  use crate::gtr::get_gtr::GtrModel;
   use crate::o;
+  use crate::partition::resolve::{PartitionLayout, PartitionOrigin, PartitionPlan};
   use crate::progress::NoopProgress;
   use crate::vec_of_owned;
   use eyre::Report;
@@ -331,6 +335,77 @@ mod tests {
     Ok(())
   }
 
+  #[rstest]
+  #[case::profiled_directed(ParsimonyScoring::ProfiledDirected, false, false, 10)]
+  #[case::profiled_directed_hyper_mindev(ParsimonyScoring::ProfiledDirected, true, true, 10)]
+  #[case::profiled_gtr(ParsimonyScoring::ProfiledGtr, false, false, 10)]
+  #[case::profiled_zero_rounds(ParsimonyScoring::ProfiledDirected, true, true, 0)]
+  fn test_profiled_parsimony_recovers_perfect_phylogeny_and_records_provenance(
+    #[case] scoring: ParsimonyScoring,
+    #[case] hypervariable_partition: bool,
+    #[case] reroot_before_refine: bool,
+    #[case] spr_rounds: usize,
+  ) -> Result<(), Report> {
+    let truth = helpers::perfect_phylogeny(40, 7)?;
+    let len = truth.seqs[0].len();
+    let partitions = vec![
+      PartitionPlan {
+        layout: PartitionLayout {
+          number: 1,
+          name: Some("even".to_owned()),
+          alignment: 1,
+          columns: (0..len).step_by(2).collect(),
+          origin: PartitionOrigin::default(),
+        },
+        model: GtrModel::default(),
+      },
+      PartitionPlan {
+        layout: PartitionLayout {
+          number: 2,
+          name: Some("odd".to_owned()),
+          alignment: 1,
+          columns: (1..len).step_by(2).collect(),
+          origin: PartitionOrigin::default(),
+        },
+        model: GtrModel::default(),
+      },
+    ];
+    let args = NativeParsimonyArgs {
+      scoring: Some(scoring),
+      hypervariable_partition: Some(hypervariable_partition),
+      reroot_before_refine: Some(reroot_before_refine),
+      spr_rounds: Some(spr_rounds),
+      ..NativeParsimonyArgs::default()
+    };
+    let request = TreeBuildRequest {
+      names: &truth.sample_names,
+      seqs: &truth.seqs,
+      alphabet: &Alphabet::default(),
+      method: MethodArgs::NativeParsimony(args),
+      seed: 7,
+    };
+    let built = build_tree_with_partitions(request, Some(&partitions), &NoopCancel, &NoopProgress, &NoopProgress)?;
+    let MethodParams::NativeParsimony { parameters } = &built.provenance.parameters else {
+      panic!("expected NativeParsimony provenance");
+    };
+    assert_eq!(parameters.scoring, scoring);
+    assert_eq!(parameters.hypervariable_partition, hypervariable_partition);
+    assert_eq!(parameters.reroot_before_refine, reroot_before_refine);
+    assert_eq!(built.tree.graph.get_leaves().count(), truth.sample_names.len());
+    if spr_rounds > 0 {
+      let splits = helpers::compare_splits(&built.tree.graph, &built.tree.names, &truth.graph, &truth.names)?;
+      assert_eq!(
+        splits,
+        helpers::SplitComparison {
+          shared: 40 - 3,
+          only_built: 0,
+          only_truth: 0,
+        }
+      );
+    }
+    Ok(())
+  }
+
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
     use crate::build::params::{NativeNjParams, NativeParsimonyParams};
@@ -369,11 +444,18 @@ mod tests {
         let alphabet = Alphabet::default();
         let samples = Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), &alphabet, &NoopCancel)?;
         match self {
-          Self::Parsimony(params) => {
-            build_native_parsimony(samples, &alphabet, params, seed, &NoopCancel, &NoopProgress)
-          },
+          Self::Parsimony(params) => build_native_parsimony(
+            samples,
+            &alphabet,
+            params,
+            seed,
+            None,
+            &NoopCancel,
+            &NoopProgress,
+            &NoopProgress,
+          ),
           Self::NeighborJoining(params) => {
-            build_native_nj(samples, &alphabet, params, seed, &NoopCancel, &NoopProgress)
+            build_native_nj(samples, &alphabet, params, seed, &NoopCancel, &NoopProgress, &NoopProgress)
           },
         }
       }

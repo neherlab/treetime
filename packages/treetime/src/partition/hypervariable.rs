@@ -342,7 +342,7 @@ pub fn negbin_or_poisson_survival(k: usize, mean: f64, var: f64) -> f64 {
   }
   let kf = k.to_f64_exact();
   let survival = if var.is_finite() && var > mean + 1e-12 * mean {
-    let r = (mean * mean) / (var - mean);
+    let r = mean.powi(2) / (var - mean);
     let q = mean / (r + mean);
     if !r.is_finite() || !q.is_finite() || r <= 0.0 || q <= 0.0 {
       gamma_lr(kf, mean)
@@ -408,7 +408,7 @@ mod tests {
   }
 
   fn direct_negbin_survival(k: usize, mean: f64, var: f64) -> f64 {
-    let r = (mean * mean) / (var - mean);
+    let r = mean.powi(2) / (var - mean);
     let p = r / (r + mean);
     let q = mean / (r + mean);
     let mut cdf = 0.0;
