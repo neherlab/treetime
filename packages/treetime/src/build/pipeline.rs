@@ -5,7 +5,7 @@ use crate::build::insert::{Insertee, insert};
 use crate::build::mat::Mat;
 use crate::build::monitor::{FINISH, Monitor, Phase, REFINE, START};
 use crate::build::nj::{jc_distances, neighbor_joining};
-use crate::build::params::{NativeNjParams, NativeParsimonyParams, ParsimonyScoring, RefreshMode};
+use crate::build::params::{NativeNjParams, NativeParsimonyParams, ParsimonyScoring};
 use crate::build::placement::{Target, place_exhaustive};
 use crate::build::query::Query;
 use crate::build::rebuild::{RebuildParams, RebuildStats, rebuild_round};
@@ -252,7 +252,7 @@ fn refine_mat(
         format!("Reconstructing ancestral states (round {number})"),
         span.part(0, 3),
       );
-      mat = refresh_mat(mat, &mut queries, alphabet, &costs, params.refresh_mode, &phase)?;
+      mat = refresh_mat(mat, &mut queries, alphabet, &costs, &phase)?;
     }
 
     let phase = monitor.phase(
@@ -281,7 +281,11 @@ fn refine_mat(
       }
     } else {
       let after = (costs.tree_score(&mat), mat.parsimony());
-      let improved = prev_score.is_none_or(|before| after < before);
+      let improved = prev_score.is_none_or(|before| {
+        let gain = before.0.saturating_sub(after.0);
+        let min_gain = 128_i64.max(before.0.div_euclid(50_000));
+        gain >= min_gain || (after.0 == before.0 && after.1 < before.1)
+      });
       prev_score = Some(after);
       if !improved {
         break;
@@ -291,7 +295,7 @@ fn refine_mat(
 
   if params.fitch_refresh {
     let phase = monitor.phase("Reconstructing ancestral states", FINISH);
-    mat = refresh_mat(mat, &mut queries, alphabet, &costs, params.refresh_mode, &phase)?;
+    mat = refresh_mat(mat, &mut queries, alphabet, &costs, &phase)?;
   }
   stats.collapsed_edges = mat.collapse_empty_internal_edges()?;
   stats.final_parsimony = mat.parsimony();
@@ -354,28 +358,23 @@ fn refresh_mat(
   queries: &mut [Query],
   alphabet: &Alphabet,
   costs: &ProfiledCosts,
-  refresh_mode: RefreshMode,
   phase: &Phase<'_>,
 ) -> Result<Mat, Report> {
-  match refresh_mode {
-    RefreshMode::Fitch => {
-      let frame = mat.reference().clone();
-      if costs.is_uniform() {
-        let refreshed = fitch_refresh(mat, queries, &frame, alphabet, phase)?;
-        rebase_queries(queries, &frame, refreshed.reference());
-        return Ok(refreshed);
-      }
-      // Guarded Fitch refresh under profiled scoring: only adopt if it strictly improves `(score, parsimony)`.
-      let before = (costs.tree_score(&mat), mat.parsimony());
-      let candidate = fitch_refresh(mat.clone(), queries, &frame, alphabet, phase)?;
-      let after = (costs.tree_score(&candidate), candidate.parsimony());
-      if after < before {
-        rebase_queries(queries, &frame, candidate.reference());
-        Ok(candidate)
-      } else {
-        Ok(mat)
-      }
-    },
+  let frame = mat.reference().clone();
+  if costs.is_uniform() {
+    let refreshed = fitch_refresh(mat, queries, &frame, alphabet, phase)?;
+    rebase_queries(queries, &frame, refreshed.reference());
+    return Ok(refreshed);
+  }
+  // Guarded Fitch refresh under profiled scoring: only adopt if it strictly improves `(score, parsimony)`.
+  let before = (costs.tree_score(&mat), mat.parsimony());
+  let candidate = fitch_refresh(mat.clone(), queries, &frame, alphabet, phase)?;
+  let after = (costs.tree_score(&candidate), candidate.parsimony());
+  if after < before {
+    rebase_queries(queries, &frame, candidate.reference());
+    Ok(candidate)
+  } else {
+    Ok(mat)
   }
 }
 
@@ -417,7 +416,6 @@ pub(crate) struct RefineParams {
   pub(crate) scoring: ParsimonyScoring,
   pub(crate) hypervariable_partition: bool,
   pub(crate) reroot_before_refine: bool,
-  pub(crate) refresh_mode: RefreshMode,
 }
 
 pub(crate) fn rebase_queries(queries: &mut [Query], from: &Seq, to: &Seq) {

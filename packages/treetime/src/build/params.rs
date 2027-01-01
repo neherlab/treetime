@@ -26,16 +26,6 @@ pub enum ParsimonyScoring {
   ProfiledGtr,
 }
 
-/// Ancestral-state refresh strategy between refinement rounds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, SmartDefault, JsonSchema, Serialize, Deserialize)]
-#[schemars(rename_all = "kebab-case")]
-#[deser(rename_all = "kebab-case")]
-pub enum RefreshMode {
-  /// Unweighted Fitch refresh (guarded by `(score, parsimony)` when profiled scoring is active).
-  #[default]
-  Fitch,
-}
-
 pub const BATCH_SIZE_MIN: usize = 1;
 pub const REBUILD_MAX_LEAVES_MIN: usize = 3;
 pub const REBUILD_ORDERS_MIN: usize = 1;
@@ -78,8 +68,6 @@ pub struct NativeParsimonyArgs {
   /// Reroot the initial placement tree by minimum root-to-tip variance (`min-dev`) before the
   /// first ancestral refresh and cost compilation.
   pub reroot_before_refine: Option<bool>,
-  /// Ancestral-state refresh strategy between refinement rounds.
-  pub refresh_mode: Option<RefreshMode>,
 }
 
 impl ParamArgs for NativeParsimonyArgs {
@@ -113,7 +101,6 @@ impl ParamArgs for NativeParsimonyArgs {
       scoring,
       hypervariable_partition,
       reroot_before_refine,
-      refresh_mode,
     } = *self;
     NativeParsimonyParams {
       order: order.unwrap_or(params.order),
@@ -126,7 +113,6 @@ impl ParamArgs for NativeParsimonyArgs {
       scoring: scoring.unwrap_or(params.scoring),
       hypervariable_partition: hypervariable_partition.unwrap_or(params.hypervariable_partition),
       reroot_before_refine: reroot_before_refine.unwrap_or(params.reroot_before_refine),
-      refresh_mode: refresh_mode.unwrap_or(params.refresh_mode),
     }
   }
 }
@@ -177,9 +163,6 @@ pub struct NativeParsimonyParams {
   #[default = false]
   #[deser(default)]
   pub reroot_before_refine: bool,
-  /// Ancestral-state refresh strategy between refinement rounds.
-  #[deser(default)]
-  pub refresh_mode: RefreshMode,
 }
 
 impl NativeParsimonyParams {
@@ -211,7 +194,6 @@ impl NativeParsimonyParams {
         scoring: self.scoring,
         hypervariable_partition: self.hypervariable_partition,
         reroot_before_refine: self.reroot_before_refine,
-        refresh_mode: self.refresh_mode,
       },
     }
   }
@@ -387,7 +369,6 @@ fn refine_params(spr_rounds: usize, fitch_refresh: bool, rebuild: RebuildParams)
     scoring: ParsimonyScoring::Uniform,
     hypervariable_partition: false,
     reroot_before_refine: false,
-    refresh_mode: RefreshMode::Fitch,
   }
 }
 
