@@ -16,6 +16,7 @@ use crate::commands::shared::output_args::{
   DivergenceUnits, OptimizeOutputSelectionArgs, OutputCoreArgs, OutputRequest, TreeOutputPaths, selected_outputs,
 };
 use crate::commands::shared::partition::partition_items;
+use crate::commands::shared::partition_output::PartitionLayoutOutputArgs;
 use crate::commands::shared::representation::{RepresentationArgs, representation_dense};
 use crate::commands::shared::required::missing_required_args_with_tip;
 use crate::commands::shared::reroot::{RerootTarget, RootingArgs};
@@ -105,6 +106,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       },
       output_node_data,
       gtr_output,
+      partition_layout_output,
       output_tracelog,
       output_selection,
       topology_order,
@@ -155,6 +157,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
         alignment.len(),
         output_node_data,
         gtr_output,
+        partition_layout_output,
         output_tracelog,
       )
       .with_inferred_tree(built_tree, output_inferred_tree_nwk),
@@ -216,6 +219,7 @@ fn optimize_outputs(
   alignment_count: usize,
   output_node_data: Option<PathBuf>,
   GtrOutputArgs { output_model }: GtrOutputArgs,
+  PartitionLayoutOutputArgs { output_partitions }: PartitionLayoutOutputArgs,
   output_tracelog: Option<PathBuf>,
 ) -> OutputRequest {
   OutputRequest {
@@ -240,6 +244,7 @@ fn optimize_outputs(
     file_paths: vec![
       (OutputSelection::NodeData, output_node_data),
       (OutputSelection::Model, output_model),
+      (OutputSelection::Partitions, output_partitions),
       (OutputSelection::Tracelog, output_tracelog),
     ],
   }
@@ -538,6 +543,11 @@ pub struct TreetimeOptimizeArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub gtr_output: GtrOutputArgs,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(flatten)]
+  #[deser(flatten)]
+  pub partition_layout_output: PartitionLayoutOutputArgs,
 
   /// Path to output the convergence values of every iteration as a table
   ///

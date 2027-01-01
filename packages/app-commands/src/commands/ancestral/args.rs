@@ -23,6 +23,7 @@ use crate::commands::shared::output_args::{
   AncestralOutputSelectionArgs, OutputCoreArgs, OutputRequest, TreeOutputPaths, selected_outputs,
 };
 use crate::commands::shared::partition::{PartitionItem, partition_items};
+use crate::commands::shared::partition_output::PartitionLayoutOutputArgs;
 use crate::commands::shared::reconstructed_fasta::ReconstructedFastaOutputArgs;
 use crate::commands::shared::representation::{RepresentationArgs, RepresentationCli, representation_dense};
 use crate::commands::shared::required::missing_required_args_with_tip;
@@ -164,6 +165,7 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
       output_node_data,
       node_data_sequences,
       gtr_output,
+      partition_layout_output,
       reconstructed_fasta_output,
       translations,
       cds_selection,
@@ -250,7 +252,8 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
         reconstructed_fasta_output,
         output_translations,
       )
-      .with_inferred_tree(built_tree, output_inferred_tree_nwk),
+      .with_inferred_tree(built_tree, output_inferred_tree_nwk)
+      .with_partitions(partition_layout_output.output_partitions),
       sequences: ancestral_sequence_inputs(
         alignment,
         partitions,
@@ -625,6 +628,11 @@ pub struct TreetimeAncestralArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub gtr_output: GtrOutputArgs,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(flatten)]
+  #[deser(flatten)]
+  pub partition_layout_output: PartitionLayoutOutputArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

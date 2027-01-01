@@ -1,5 +1,6 @@
 use crate::commands::shared::dates_input::read_input_dates;
 use crate::commands::shared::gtr_output::{partition_models, write_gtr_output};
+use crate::commands::shared::partition_output::write_partition_layout_output;
 use crate::commands::shared::segment_outputs::{segment_graphs, write_whole_graph_outputs};
 use crate::commands::shared::sequence_inputs::{TreeAndSources, read_segment_trees_and_sources};
 use crate::commands::shared::tree_input::TreeInput;
@@ -90,6 +91,10 @@ pub(crate) fn run_segment_timetree_command(
     cross_parent_messages: args.cross_parent_messages,
     refinement_rounds: args.dating.max_iter,
   };
+  let exported_partitions = resolved
+    .path(OutputSelection::Partitions)
+    .is_some()
+    .then(|| partitions.clone());
   let input = SegmentTimetreeInput {
     graph,
     names,
@@ -105,6 +110,15 @@ pub(crate) fn run_segment_timetree_command(
   let output = run_segment_timetree(&params, input, cancel, stages, log).map_err(|err| err.into_report())?;
 
   stages.report("Writing output", 0.95, "");
+  if let Some(exported_partitions) = &exported_partitions {
+    write_partition_layout_output(
+      &resolved,
+      &args.sequences.alignments,
+      exported_partitions,
+      &share_groups,
+      log,
+    )?;
+  }
   write_gtr_output(
     &resolved,
     &partition_models(

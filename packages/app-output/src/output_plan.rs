@@ -646,6 +646,7 @@ pub enum OutputSelection {
   RttChart,
   HomoplasyStats,
   HomoplasyReport,
+  Partitions,
 }
 
 impl OutputSelection {
@@ -739,6 +740,7 @@ impl OutputSelection {
       Self::RttChart           => OutputFacts::new(".rtt.svg",                  "--output-rtt-chart",             CHART,  false, "Root-to-tip regression chart (SVG, PNG or PDF, by the file extension)"),
       Self::HomoplasyStats     => OutputFacts::new(".stats.json",               "--output-homoplasy-stats",       SINGLE, false, "Recurrent mutations: counts, histograms and ranked lists (JSON)"),
       Self::HomoplasyReport    => OutputFacts::new(".report.txt",               "--output-homoplasy-report",      SINGLE, false, "Recurrent mutations: text report"),
+      Self::Partitions         => OutputFacts::new(".partitions.yaml",          "--output-partitions",            SINGLE, false, "Finalized partition layout configuration (YAML or JSON)"),
     }
   }
 }

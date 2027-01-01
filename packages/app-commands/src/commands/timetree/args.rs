@@ -19,6 +19,7 @@ use crate::commands::shared::output_args::{
   ClockOutputArgs, OutputCoreArgs, OutputRequest, TimetreeOutputSelectionArgs, TreeOutputPaths, selected_outputs,
 };
 use crate::commands::shared::partition::{PartitionItem, partition_items};
+use crate::commands::shared::partition_output::PartitionLayoutOutputArgs;
 use crate::commands::shared::reconstructed_fasta::ReconstructedFastaOutputArgs;
 use crate::commands::shared::representation::RepresentationArgs;
 use crate::commands::shared::required::{missing_required_args, missing_required_args_with_tip};
@@ -155,6 +156,7 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
       output_divergence_tree_nexus,
       output_node_data,
       gtr_output: GtrOutputArgs { output_model },
+      partition_layout_output: PartitionLayoutOutputArgs { output_partitions },
       reconstructed_fasta_output: ReconstructedFastaOutputArgs { output_sequences },
       clock_output: ClockOutputArgs {
         output_clock_model,
@@ -234,6 +236,7 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
     let file_paths = vec![
       (OutputSelection::NodeData, output_node_data),
       (OutputSelection::Model, output_model),
+      (OutputSelection::Partitions, output_partitions),
       (OutputSelection::Sequences, output_sequences),
       (OutputSelection::ClockModel, output_clock_model),
       (OutputSelection::Rtt, output_rtt),
@@ -865,6 +868,11 @@ pub struct TreetimeTimetreeArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub gtr_output: GtrOutputArgs,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(flatten)]
+  #[deser(flatten)]
+  pub partition_layout_output: PartitionLayoutOutputArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

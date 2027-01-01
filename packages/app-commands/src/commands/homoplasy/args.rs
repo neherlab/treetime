@@ -7,18 +7,19 @@ use crate::commands::shared::gap_fill::GapFillArgs;
 use crate::commands::shared::jobs::JobsArgs;
 use crate::commands::shared::method_anc::{
   MarginalReconstruction, MethodAncArgs, SampleFromProfileArgs, check_model_with_method_anc,
-  check_partition_with_method_anc,
+  check_partition_with_method_anc, check_site_model_with_method_anc,
 };
 use crate::commands::shared::model::{ModelArgs, resolve_model};
 use crate::commands::shared::output_args::{
   HomoplasyOutputSelectionArgs, OutputCoreArgs, OutputRequest, TreeOutputPaths, selected_outputs,
 };
 use crate::commands::shared::partition::partition_items;
+use crate::commands::shared::partition_output::PartitionLayoutOutputArgs;
 use crate::commands::shared::representation::{RepresentationArgs, representation_dense};
 use crate::commands::shared::required::missing_required_args_with_tip;
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::sequence_inputs::{MissingSequenceArgs, SequenceInputs, missing_leaf_limit};
-use crate::commands::shared::site_model::SiteModel;
+use crate::commands::shared::site_model::{SiteModelArgs, site_model};
 use crate::commands::shared::tip_sequences::ImputeMissingDataArgs;
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
 use crate::commands::shared::tree_builder::{BuildTreeArgs, MISSING_TREE_TIP};
@@ -102,6 +103,7 @@ impl TryFrom<TreetimeHomoplasyArgsRaw> for TreetimeHomoplasyArgs {
       newick_dialect: TreeDialectArgs { newick_dialect },
       alphabet_args: AlphabetArgs { alphabet },
       model_args,
+      site_model_args,
       method_anc: MethodAncArgs { method_anc },
       representation: RepresentationArgs { representation },
       gap_fill_args: GapFillArgs { gap_fill },
@@ -121,6 +123,7 @@ impl TryFrom<TreetimeHomoplasyArgsRaw> for TreetimeHomoplasyArgs {
       output,
       output_homoplasy_stats,
       output_homoplasy_report,
+      partition_layout_output,
       output_selection,
       topology_order,
     } = raw;
@@ -138,12 +141,14 @@ impl TryFrom<TreetimeHomoplasyArgsRaw> for TreetimeHomoplasyArgs {
     check_one_alignment(&alignment)?;
     let ModelArgs { model, model_params } = model_args;
     check_model_with_method_anc(method_anc, model, &model_params)?;
+    check_site_model_with_method_anc(method_anc, &site_model_args)?;
     check_partition_with_method_anc(method_anc, has_partition_rules)?;
     MarginalReconstruction {
       runs: method_anc.is_marginal(),
       condition: "--method-anc marginal",
     }
     .check("representation", representation.is_some())?;
+    let site_model = site_model(&site_model_args)?;
     Ok(Self {
       tree_input,
       newick_dialect: newick_dialect.dialect(),
@@ -154,7 +159,7 @@ impl TryFrom<TreetimeHomoplasyArgsRaw> for TreetimeHomoplasyArgs {
         missing_leaves: missing_leaf_limit(allow_missing_sequences),
         items,
         document: None,
-        site_model: SiteModel::default(),
+        site_model,
       },
       positions: PositionBase::from_zero_based(zero_based),
       method_anc: method_anc.into(),
@@ -174,6 +179,7 @@ impl TryFrom<TreetimeHomoplasyArgsRaw> for TreetimeHomoplasyArgs {
         output_selection,
         output_homoplasy_stats,
         output_homoplasy_report,
+        partition_layout_output,
       )
       .with_inferred_tree(built_tree, output_inferred_tree_nwk),
     })
@@ -197,6 +203,7 @@ fn homoplasy_outputs(
   HomoplasyOutputSelectionArgs { output_selection }: HomoplasyOutputSelectionArgs,
   output_homoplasy_stats: Option<PathBuf>,
   output_homoplasy_report: Option<PathBuf>,
+  PartitionLayoutOutputArgs { output_partitions }: PartitionLayoutOutputArgs,
 ) -> OutputRequest {
   OutputRequest {
     command: CommandKind::Homoplasy,
@@ -220,6 +227,7 @@ fn homoplasy_outputs(
     file_paths: vec![
       (OutputSelection::HomoplasyStats, output_homoplasy_stats),
       (OutputSelection::HomoplasyReport, output_homoplasy_report),
+      (OutputSelection::Partitions, output_partitions),
     ],
   }
 }
@@ -330,6 +338,11 @@ pub struct TreetimeHomoplasyArgsRaw {
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]
   #[deser(flatten)]
+  pub site_model_args: SiteModelArgs,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(flatten)]
+  #[deser(flatten)]
   pub method_anc: MethodAncArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
@@ -430,6 +443,11 @@ pub struct TreetimeHomoplasyArgsRaw {
   #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
   #[schemars(extend("x-path" = "output"))]
   pub output_homoplasy_report: Option<PathBuf>,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(flatten)]
+  #[deser(flatten)]
+  pub partition_layout_output: PartitionLayoutOutputArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

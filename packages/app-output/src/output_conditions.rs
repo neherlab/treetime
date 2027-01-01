@@ -13,6 +13,9 @@ impl OutputSettings {
   pub(crate) const fn unavailable(self, selection: OutputSelection) -> Option<NotReconstructed> {
     match (selection, self.sequences) {
       (OutputSelection::Sequences, SequenceOutputs::NotReconstructed(cause)) => Some(cause),
+      (OutputSelection::Partitions, SequenceOutputs::NotReconstructed(NotReconstructed::NoAlignment)) => {
+        Some(NotReconstructed::NoAlignment)
+      },
       (OutputSelection::InferredTreeNwk, _) if !self.built_tree => Some(NotReconstructed::NoTreeBuild),
       _ => None,
     }

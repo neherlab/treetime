@@ -1,6 +1,7 @@
 use crate::commands::build::args::TreetimeBuildArgs;
 use crate::commands::shared::build_alignment::{BuildAlignment, read_build_alignment, stream_build_alignment};
 use crate::commands::shared::partition::resolve_items;
+use crate::commands::shared::partition_output::write_partition_layout_output;
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::tree_builder::BUILD_TREE_RANDOM_STEP;
 use app_output::annotated_graph::{AnnotatedGraph, Divergence};
@@ -13,7 +14,8 @@ use treetime::build::method::MethodArgs;
 use treetime::cancel::Cancel;
 use treetime::error::OperationError;
 use treetime::gtr::get_gtr::GtrModel;
-use treetime::partition::resolve::{PartitionPlan, RunDefaults};
+use treetime::partition::resolve::{PartitionLayout, PartitionOrigin, PartitionPlan, RunDefaults};
+use treetime::partition::share::default_share_groups;
 use treetime::progress::{LogSink, StageSink};
 use treetime_io::nwk::NwkParse;
 
@@ -34,7 +36,12 @@ pub fn run_build(
     MethodArgs::NativeParsimony(params) if params.hypervariable_partition == Some(true)
   );
   let has_rules = args.items.iter().any(|item| item.rules.is_some());
-  let BuiltTree { tree, .. } = if let [path] = args.alignments.as_slice() {
+  let BuiltTree {
+    tree,
+    samples,
+    partitions,
+    ..
+  } = if let [path] = args.alignments.as_slice() {
     stream_build_alignment(path, &alphabet, args.gap_fill, log, |records| {
       let resolve_partitions = |length: usize| -> Result<Option<Vec<PartitionPlan>>, Report> {
         if has_rules || wants_hyper {
@@ -78,6 +85,28 @@ pub fn run_build(
 
   cancel.check()?;
   stages.report("Writing output", 1.0, "");
+  let exported_partitions = partitions.unwrap_or_else(|| {
+    let length = samples.as_ref().map_or(0, |samples| samples.length());
+    args
+      .items
+      .iter()
+      .map(|item| PartitionPlan {
+        layout: PartitionLayout {
+          number: item.label.number,
+          name: item.label.name.clone(),
+          alignment: item.label.number,
+          columns: (0..length).collect(),
+          origin: PartitionOrigin {
+            alignment_name: item.label.name.clone(),
+            ..PartitionOrigin::default()
+          },
+        },
+        model: GtrModel::Infer,
+      })
+      .collect()
+  });
+  let share_groups = default_share_groups(&exported_partitions);
+  write_partition_layout_output(&resolved, &args.alignments, &exported_partitions, &share_groups, log)?;
   let NwkParse {
     graph,
     names,

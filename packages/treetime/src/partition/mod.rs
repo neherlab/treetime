@@ -8,6 +8,7 @@ pub(crate) mod create;
 pub mod fitch;
 pub(crate) mod history;
 pub mod hypervariable;
+pub mod layout_export;
 pub mod marginal;
 pub mod optimize;
 pub(crate) mod rate_rule;

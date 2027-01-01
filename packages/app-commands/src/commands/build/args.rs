@@ -12,12 +12,14 @@ use crate::commands::shared::output_args::{
   BuildOutputSelectionArgs, OutputCoreArgs, OutputRequest, TreeOutputPaths, selected_outputs,
 };
 use crate::commands::shared::partition::{PartitionItem, partition_items};
+use crate::commands::shared::partition_output::PartitionLayoutOutputArgs;
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::tree_builder::TreeBuilderArgs;
 #[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use app_output::command_outputs::CommandKind;
 use app_output::output_conditions::OutputSettings;
+use app_output::output_plan::OutputSelection;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
 use schemars::JsonSchema;
@@ -77,6 +79,7 @@ impl TryFrom<TreetimeBuildArgsRaw> for TreetimeBuildArgs {
           output_tree_dot,
         },
       output_selection: BuildOutputSelectionArgs { output_selection },
+      partition_layout_output: PartitionLayoutOutputArgs { output_partitions },
       jobs_args: _,
     } = raw;
     let alignments = AlignmentList {
@@ -113,7 +116,7 @@ impl TryFrom<TreetimeBuildArgsRaw> for TreetimeBuildArgs {
           graph_json: output_tree_graph_json,
           dot: output_tree_dot,
         },
-        file_paths: vec![],
+        file_paths: vec![(OutputSelection::Partitions, output_partitions)],
       },
       alignments: alignment,
       items,
@@ -169,6 +172,11 @@ pub struct TreetimeBuildArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output_selection: BuildOutputSelectionArgs,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(flatten)]
+  #[deser(flatten)]
+  pub partition_layout_output: PartitionLayoutOutputArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

@@ -10,6 +10,7 @@ use crate::commands::shared::ancestral_trees::{
 };
 use crate::commands::shared::gtr_output::{partition_models, write_gtr_output};
 use crate::commands::shared::partition::log_annotation_notes;
+use crate::commands::shared::partition_output::write_partition_layout_output;
 use crate::commands::shared::reconstructed_fasta::NucFastaWriters;
 use crate::commands::shared::run_paths::RunPaths;
 use crate::commands::shared::seed::SeedArgs;
@@ -112,6 +113,10 @@ pub fn run_ancestral_reconstruction(
     .zip(1..)
     .map(|(AlignmentSource { source, descs, .. }, alignment)| (source, (alignment, descs)))
     .unzip();
+  let exported_partitions = resolved
+    .path(OutputSelection::Partitions)
+    .is_some()
+    .then(|| partitions.clone());
   let sequences = SequenceInput {
     alignments: sources,
     partitions,
@@ -188,6 +193,15 @@ pub fn run_ancestral_reconstruction(
   stages.report("Writing output", 0.9, "");
 
   write_gtr_output(&resolved, &models, "no GTR model was fitted (use --model=infer)", log)?;
+  if let Some(exported_partitions) = &exported_partitions {
+    write_partition_layout_output(
+      &resolved,
+      &args.sequences.alignments,
+      exported_partitions,
+      &share_groups,
+      log,
+    )?;
+  }
 
   let trees = AncestralTrees {
     graph: &graph,

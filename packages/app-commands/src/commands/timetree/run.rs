@@ -1,4 +1,5 @@
 use crate::commands::shared::gtr_output::{partition_models, write_gtr_output};
+use crate::commands::shared::partition_output::write_partition_layout_output;
 use crate::commands::shared::reconstructed_fasta::NucFastaWriters;
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::tree_builder::BUILD_TREE_RANDOM_STEP;
@@ -83,6 +84,10 @@ pub fn run_timetree_estimation(
   )?;
   let tree_build = input_data.tree_build.clone();
   let share_groups = input_data.share_groups.clone();
+  let exported_partitions = resolved
+    .path(OutputSelection::Partitions)
+    .is_some()
+    .then(|| input_data.partitions.clone());
   let input_leaf_order = input_data.input_leaf_order.clone();
   let branch_length_mode = input_data.branch_length_mode.mode;
   let (sources, aln_descs): (Vec<_>, BTreeMap<_, _>) = input_data
@@ -178,6 +183,15 @@ pub fn run_timetree_estimation(
     relaxed: !args.clock.relax.is_empty(),
   };
   write_model_outputs(&resolved, &output, &share_groups, clock, log)?;
+  if let Some(exported_partitions) = &exported_partitions {
+    write_partition_layout_output(
+      &resolved,
+      &args.sequences.alignments,
+      exported_partitions,
+      &share_groups,
+      log,
+    )?;
+  }
   let tree_inputs = TreeOutputInputs {
     input_leaf_order,
     report_ambiguous: args.tip_sequences.report_ambiguous,

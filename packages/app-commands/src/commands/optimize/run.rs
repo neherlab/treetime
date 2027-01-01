@@ -1,6 +1,7 @@
 use crate::commands::optimize::args::TreetimeOptimizeArgs;
 use crate::commands::shared::gtr_output::{partition_models, write_gtr_output};
 use crate::commands::shared::model::check_final_partition_rates;
+use crate::commands::shared::partition_output::write_partition_layout_output;
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::segment_outputs::{segment_graphs, write_whole_graph_outputs};
 use crate::commands::shared::sequence_inputs::{TreeAndSources, TreeSource, read_tree_input_and_sources};
@@ -68,6 +69,10 @@ pub fn run_optimize(
     branch_lengths,
     ..
   } = tree;
+  let exported_partitions = resolved
+    .path(OutputSelection::Partitions)
+    .is_some()
+    .then(|| partitions.clone());
   let sequences = SequenceInput {
     alignments: sources.into_iter().map(|source| source.source).collect(),
     partitions,
@@ -131,6 +136,15 @@ pub fn run_optimize(
   stages.report("Writing output", 0.9, "");
 
   write_gtr_output(&resolved, &models, "no GTR model was fitted", log)?;
+  if let Some(exported_partitions) = &exported_partitions {
+    write_partition_layout_output(
+      &resolved,
+      &args.sequences.alignments,
+      exported_partitions,
+      &share_groups,
+      log,
+    )?;
+  }
   if let Some(path) = resolved.path(OutputSelection::Tracelog) {
     write_optimize_trace_file(path, &trace)?;
     progress_info!(

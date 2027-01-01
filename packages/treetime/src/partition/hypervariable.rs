@@ -295,11 +295,10 @@ pub fn refine_plans_with_hypervariable(
     })
     .collect();
 
-  let hyper_index = plans.len();
-  plans.push(PartitionPlan {
+  let hyper_plan = PartitionPlan {
     layout: PartitionLayout {
-      number: hyper_index + 1,
-      name: Some(full_name),
+      number: plans.len() + 1,
+      name: Some(full_name.clone()),
       alignment,
       columns: hypervariable_columns.clone(),
       origin: PartitionOrigin {
@@ -312,16 +311,39 @@ pub fn refine_plans_with_hypervariable(
       },
     },
     model: template_plan.model.clone(),
-  });
+  };
+  plans.push(hyper_plan);
 
+  // Order the refined alignment's partitions by their first column to match `resolve_rules` on
+  // `RuleSelection::Sites`, so integrated runs and frozen-layout replays assign identical partition
+  // indices and floating-point accumulation order.
+  let mut aligned: Vec<PartitionPlan> = plans
+    .iter()
+    .filter(|plan| plan.layout.alignment == alignment)
+    .cloned()
+    .collect();
+  aligned.sort_by_key(|plan| plan.layout.columns.first().copied().unwrap_or(usize::MAX));
+  let mut aligned_iter = aligned.into_iter();
+  for plan in &mut plans {
+    if plan.layout.alignment == alignment
+      && let Some(sorted_plan) = aligned_iter.next()
+    {
+      *plan = sorted_plan;
+    }
+  }
+
+  let mut hyper_index = None;
   for (idx, plan) in plans.iter_mut().enumerate() {
     plan.layout.number = idx + 1;
+    if plan.layout.alignment == alignment && plan.layout.name.as_deref() == Some(full_name.as_str()) {
+      hyper_index = Some(idx);
+    }
   }
 
   Ok(HypervariableDiscovery {
     plans,
     hypervariable_columns,
-    hypervariable_partition_index: Some(hyper_index),
+    hypervariable_partition_index: hyper_index,
     per_partition_cutoffs,
   })
 }

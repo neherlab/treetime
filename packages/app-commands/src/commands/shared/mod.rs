@@ -23,6 +23,7 @@ pub mod mirror_enum;
 pub mod model;
 pub mod output_args;
 pub mod partition;
+pub mod partition_output;
 pub mod partition_preview;
 pub mod partition_rules;
 pub mod reconstructed_fasta;

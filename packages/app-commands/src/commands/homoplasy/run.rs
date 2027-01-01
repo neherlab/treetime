@@ -6,6 +6,7 @@ use crate::commands::homoplasy::summary::{ResultContext, homoplasy_result};
 use crate::commands::shared::ancestral_trees::{
   AncestralAlignmentTrees, AncestralOutputMaps, AncestralTrees, write_ancestral_trees,
 };
+use crate::commands::shared::partition_output::write_partition_layout_output;
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::sequence_inputs::{
   AlignmentSource, TreeAndSources, TreeSource, ancestral_input, read_tree_input_and_sources,
@@ -86,10 +87,14 @@ pub fn run_homoplasy(
     branch_lengths,
     ..
   } = tree;
+  let exported_partitions = resolved
+    .path(OutputSelection::Partitions)
+    .is_some()
+    .then(|| partitions.clone());
   let sequences = SequenceInput {
     alignments: vec![source],
     partitions,
-    share_groups,
+    share_groups: share_groups.clone(),
   };
   let mut input = ancestral_input(graph, branch_lengths, sequences, None);
   for edge in input.edges.values_mut() {
@@ -143,6 +148,15 @@ pub fn run_homoplasy(
 
   stages.report("Writing output", 0.9, "");
   write_homoplasy_outputs(&resolved, &result, &report)?;
+  if let Some(exported_partitions) = &exported_partitions {
+    write_partition_layout_output(
+      &resolved,
+      &args.sequences.alignments,
+      exported_partitions,
+      &share_groups,
+      log,
+    )?;
+  }
   topology_order.apply(&mut graph, &names, &branch_lengths)?;
   let maps = AncestralOutputMaps {
     root_sequence: sequences.root_sequence,

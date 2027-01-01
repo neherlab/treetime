@@ -55,6 +55,7 @@ impl CommandKind {
         (OutputSelection::Model, DefaultRule::Default),
         (OutputSelection::Sequences, DefaultRule::Default),
         (OutputSelection::Translations, DefaultRule::OnRequest),
+        (OutputSelection::Partitions, DefaultRule::OnRequest),
       ],
       Self::Timetree => &[
         (OutputSelection::Nwk, DefaultRule::Default),
@@ -76,6 +77,7 @@ impl CommandKind {
         (OutputSelection::Tracelog, DefaultRule::OnRequest),
         (OutputSelection::Coalescent, DefaultRule::WithCoalescent),
         (OutputSelection::CoalescentJson, DefaultRule::OnRequest),
+        (OutputSelection::Partitions, DefaultRule::OnRequest),
       ],
       Self::Optimize => &[
         (OutputSelection::Nwk, DefaultRule::Default),
@@ -89,6 +91,7 @@ impl CommandKind {
         (OutputSelection::NodeData, DefaultRule::Default),
         (OutputSelection::Model, DefaultRule::Default),
         (OutputSelection::Tracelog, DefaultRule::OnRequest),
+        (OutputSelection::Partitions, DefaultRule::OnRequest),
       ],
       Self::Mugration => &[
         (OutputSelection::Nwk, DefaultRule::Default),
@@ -115,7 +118,7 @@ impl CommandKind {
         (OutputSelection::Rtt, DefaultRule::Default),
         (OutputSelection::RttChart, DefaultRule::Default),
       ],
-      Self::Prune | Self::Build => &[
+      Self::Prune => &[
         (OutputSelection::Nwk, DefaultRule::Default),
         (OutputSelection::Nexus, DefaultRule::Default),
         (OutputSelection::Auspice, DefaultRule::OnRequest),
@@ -123,6 +126,16 @@ impl CommandKind {
         (OutputSelection::MatJson, DefaultRule::OnRequest),
         (OutputSelection::GraphJson, DefaultRule::OnRequest),
         (OutputSelection::Dot, DefaultRule::OnRequest),
+      ],
+      Self::Build => &[
+        (OutputSelection::Nwk, DefaultRule::Default),
+        (OutputSelection::Nexus, DefaultRule::Default),
+        (OutputSelection::Auspice, DefaultRule::OnRequest),
+        (OutputSelection::MatPb, DefaultRule::OnRequest),
+        (OutputSelection::MatJson, DefaultRule::OnRequest),
+        (OutputSelection::GraphJson, DefaultRule::OnRequest),
+        (OutputSelection::Dot, DefaultRule::OnRequest),
+        (OutputSelection::Partitions, DefaultRule::OnRequest),
       ],
       Self::Homoplasy => &[
         (OutputSelection::Nwk, DefaultRule::Default),
@@ -135,6 +148,7 @@ impl CommandKind {
         (OutputSelection::InferredTreeNwk, DefaultRule::Default),
         (OutputSelection::HomoplasyStats, DefaultRule::Default),
         (OutputSelection::HomoplasyReport, DefaultRule::Default),
+        (OutputSelection::Partitions, DefaultRule::OnRequest),
       ],
     }
   }

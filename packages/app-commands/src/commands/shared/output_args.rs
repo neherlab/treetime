@@ -147,6 +147,7 @@ command_outputs!(
     Model,
     Sequences,
     Translations,
+    Partitions,
   }
 );
 command_outputs!(
@@ -164,6 +165,7 @@ command_outputs!(
     Tracelog,
     Coalescent,
     CoalescentJson,
+    Partitions,
   }
 );
 command_outputs!(
@@ -190,16 +192,18 @@ command_outputs!(
     NodeData,
     Model,
     Tracelog,
+    Partitions,
   }
 );
 command_outputs!(PruneOutputSelection, PruneOutputSelectionArgs {});
-command_outputs!(BuildOutputSelection, BuildOutputSelectionArgs {});
+command_outputs!(BuildOutputSelection, BuildOutputSelectionArgs { Partitions });
 command_outputs!(
   HomoplasyOutputSelection,
   HomoplasyOutputSelectionArgs {
     InferredTreeNwk,
     HomoplasyStats,
     HomoplasyReport,
+    Partitions,
   }
 );
 
@@ -325,6 +329,11 @@ impl OutputRequest {
   pub(crate) fn with_inferred_tree(mut self, built_tree: bool, path: Option<PathBuf>) -> Self {
     self.settings.built_tree = built_tree;
     self.file_paths.push((OutputSelection::InferredTreeNwk, path));
+    self
+  }
+
+  pub(crate) fn with_partitions(mut self, path: Option<PathBuf>) -> Self {
+    self.file_paths.push((OutputSelection::Partitions, path));
     self
   }
 
