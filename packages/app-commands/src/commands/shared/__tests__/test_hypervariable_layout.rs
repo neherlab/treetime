@@ -857,7 +857,12 @@ seq\ttest\tCDS\t61\t120\t.\t+\t0\tID=geneB;Name=geneB
       .expect("native-nj export preserves requested partitions");
     let names: Vec<&str> = rules.iter().filter_map(|r| r["name"].as_str()).collect();
     assert_eq!(names, vec!["geneA", "geneB"]);
-    assert_eq!(doc["shared_params"][0]["partitions"], json!(["geneA", "geneB"]));
+    // Single share group covering every exported partition omits `partitions` for unambiguous replay.
+    assert_eq!(doc["shared_params"][0].get("partitions"), None);
+    assert_eq!(
+      doc["shared_params"][0]["params"],
+      json!(["exchange-rates", "frequencies"])
+    );
     Ok(())
   }
 
@@ -937,6 +942,62 @@ seq\ttest\tCDS\t61\t120\t.\t+\t0\tID=geneB;Name=geneB
       read_file_to_string(&int_trace)?,
       read_file_to_string(&rep_trace)?,
       "leading noncoding layout preserves bit-for-bit log-likelihood trace on replay"
+    );
+    Ok(())
+  }
+
+  #[test]
+  fn test_named_alignment_hypervariable_with_sharing_replays_cleanly_end_to_end() -> Result<(), Report> {
+    let dir = tempdir().wrap_err("When creating tempdir")?;
+    let fasta = dir.path().join("seg1.fasta");
+    write_fasta(&fasta, &make_alignment(true))?;
+
+    let built_nwk = dir.path().join("built.nwk");
+    let layout_yaml = dir.path().join("layout.yaml");
+    let int_model = dir.path().join("int.model.json");
+    let int_raw: TreetimeOptimizeArgsRaw = raw_from_json(&json!({
+      "alignment": [{
+        "path": fasta.display().to_string(),
+        "name": "seg1",
+      }],
+      "shared_params": ["exchange-rates"],
+      "build_tree": true,
+      "tree_builder": "native-parsimony",
+      "tree_builder_params": profiled_hyper_builder(),
+      "representation": "sparse",
+      "seed": SEED,
+      "output_inferred_tree_nwk": built_nwk.display().to_string(),
+      "output_partitions": layout_yaml.display().to_string(),
+      "output_model": int_model.display().to_string(),
+    }))?;
+    run_optimize(
+      &TreetimeOptimizeArgs::try_from(int_raw)?,
+      &NoopCancel,
+      &NoopProgress,
+      &NoopProgress,
+    )?;
+
+    let rep_model = dir.path().join("rep.model.json");
+    let rep_raw: TreetimeOptimizeArgsRaw = load_raw_with_config(
+      &layout_yaml,
+      &json!({
+        "tree": built_nwk.display().to_string(),
+        "representation": "sparse",
+        "seed": SEED,
+        "output_model": rep_model.display().to_string(),
+      }),
+    )?;
+    run_optimize(
+      &TreetimeOptimizeArgs::try_from(rep_raw)?,
+      &NoopCancel,
+      &NoopProgress,
+      &NoopProgress,
+    )?;
+
+    assert_eq!(
+      normalize_model_paths(read_file_to_string(&int_model)?)?,
+      normalize_model_paths(read_file_to_string(&rep_model)?)?,
+      "named alignment + hypervariable + shared_params replays without AmbiguousReference"
     );
     Ok(())
   }
