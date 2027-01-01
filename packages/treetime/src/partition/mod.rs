@@ -7,6 +7,7 @@ pub mod coding;
 pub(crate) mod create;
 pub mod fitch;
 pub(crate) mod history;
+pub mod hypervariable;
 pub mod marginal;
 pub mod optimize;
 pub(crate) mod rate_rule;
