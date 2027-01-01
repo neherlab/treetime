@@ -99,6 +99,7 @@ mod tests {
         name: name.map(|name| name.to_owned().try_into().unwrap()),
         selection,
         model: None,
+        order: None,
       })
     }
 

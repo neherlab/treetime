@@ -48,6 +48,7 @@ pub(crate) fn build_input_tree(
         },
         descs,
         n_records,
+        ..
       } = stream_build_alignment(path, &alphabet, sequences.gap_fill, log, |records| {
         let resolve_partitions = |length: usize| -> Result<Option<Vec<PartitionPlan>>, Report> {
           if let Some(document) = &sequences.document {
@@ -88,8 +89,14 @@ pub(crate) fn build_input_tree(
       (tree, provenance, AlignmentContent::Encoded(encoded), vec![], partitions)
     },
     alignments => {
+      if alignments.len() > 1 && wants_hyper {
+        return Err(argument_error(
+          &["tree_builder_params", "alignment"],
+          "`tree_builder_params.native-parsimony.hypervariable_partition` applies only to a single --alignment file",
+        ));
+      }
       let files = sequences.read_files(&alphabet)?;
-      let BuildAlignment { names, seqs } = join_build_alignment(alignments, &files)?;
+      let BuildAlignment { names, seqs, .. } = join_build_alignment(alignments, &files)?;
       let BuiltTree { tree, provenance, .. } = build_tree(
         TreeBuildRequest {
           names: &names,

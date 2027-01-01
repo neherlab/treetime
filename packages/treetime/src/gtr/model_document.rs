@@ -352,6 +352,7 @@ impl DocumentPartition {
       name,
       selection: RuleSelection::Sites(self.site_ranges.clone()),
       model: None,
+      order: None,
     })
   }
 }

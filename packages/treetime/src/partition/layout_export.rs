@@ -7,6 +7,7 @@ use deser::{Deserialize, Serialize};
 use eyre::Report;
 use itertools::Itertools;
 use std::collections::BTreeSet;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
 /// Layout-only TreeTime configuration carrying finalized alignment site partitions and share groups without fixing
@@ -41,6 +42,8 @@ pub struct SitePartitionRule {
   #[deser(default, skip_serializing_if = Option::is_none)]
   pub name: Option<String>,
   pub sites: Vec<SiteRange>,
+  #[deser(default, skip_serializing_if = Option::is_none)]
+  pub order: Option<NonZeroUsize>,
 }
 
 /// One share group in an exported layout configuration.
@@ -81,9 +84,17 @@ pub fn export_partition_layout(
     let partitions = if alignment_plans.len() == 1 {
       None
     } else {
+      let needs_explicit_order = !alignment_plans
+        .iter()
+        .tuple_windows()
+        .all(|(a, b)| a.layout.columns.first() < b.layout.columns.first());
       let rules = alignment_plans
         .iter()
-        .map(|plan| site_partition_rule(&plan.layout, n_alignments))
+        .enumerate()
+        .map(|(idx, plan)| {
+          let order = needs_explicit_order.then(|| NonZeroUsize::new(idx + 1)).flatten();
+          site_partition_rule(&plan.layout, n_alignments, order)
+        })
         .collect_vec();
       Some(rules)
     };
@@ -101,12 +112,17 @@ pub fn export_partition_layout(
   })
 }
 
-fn site_partition_rule(layout: &PartitionLayout, n_alignments: usize) -> SitePartitionRule {
+fn site_partition_rule(
+  layout: &PartitionLayout,
+  n_alignments: usize,
+  order: Option<NonZeroUsize>,
+) -> SitePartitionRule {
   let columns: BTreeSet<usize> = layout.columns.iter().copied().collect();
   let name = exported_rule_name(layout, n_alignments);
   SitePartitionRule {
     name,
     sites: site_ranges_from_columns(&columns),
+    order,
   }
 }
 
@@ -192,6 +208,7 @@ mod tests {
                     .transpose()?,
                   selection: RuleSelection::Sites(rule.sites.clone()),
                   model: None,
+                  order: rule.order,
                 })
               })
               .collect::<Result<Vec<_>, Report>>()
@@ -295,11 +312,13 @@ mod tests {
         name: Some(RuleName::try_from("part_a".to_owned())?),
         selection: RuleSelection::Sites(vec!["1-50".parse()?]),
         model: None,
+        order: None,
       },
       RuleSpec {
         name: Some(RuleName::try_from("part_b".to_owned())?),
         selection: RuleSelection::Sites(vec!["51-100".parse()?]),
         model: None,
+        order: None,
       },
     ];
     let resolution = resolve_rules(

@@ -8,6 +8,7 @@ use crate::partition::rules::{Axis, RuleSelection, RuleSpec};
 use crate::partition::sites::SiteRange;
 use itertools::Itertools;
 use std::collections::BTreeSet;
+use std::num::NonZeroUsize;
 use treetime_utils::fmt::string::counted;
 
 const MAX_UNNAMED_BLOCK: usize = 3;
@@ -74,7 +75,7 @@ fn item_drafts(item: &Item<'_>) -> Result<ItemPartitions, ResolveError> {
   check_rule_names(item)?;
   check_partition_names(item, &named)?;
   Ok(ItemPartitions {
-    drafts: ordered(named),
+    drafts: ordered(item, named),
     cds_without_sites: cds_without_sites
       .into_iter()
       .filter_map(|cds| item.coding.and_then(|view| view.cds()[cds].label.clone()))
@@ -97,6 +98,7 @@ fn cds_rest_rule() -> RuleSpec {
       sites: None,
     },
     model: None,
+    order: None,
   }
 }
 
@@ -435,7 +437,31 @@ fn rule_reference(item: &Item<'_>, index: usize) -> String {
   }
 }
 
-fn ordered(named: Vec<NamedDraft>) -> Vec<NamedDraft> {
+fn ordered(item: &Item<'_>, named: Vec<NamedDraft>) -> Vec<NamedDraft> {
+  let rule_order = |draft: &Draft| {
+    draft
+      .rule
+      .and_then(|index| item.rules.get(index))
+      .and_then(|rule| rule.order.map(NonZeroUsize::get))
+  };
+  if named.iter().any(|named| rule_order(&named.draft).is_some()) {
+    return named
+      .into_iter()
+      .sorted_by_key(|named| {
+        (
+          rule_order(&named.draft).unwrap_or(usize::MAX),
+          named.draft.kind.is_tail(),
+          named.draft.order_site,
+          named
+            .draft
+            .codon_positions
+            .as_ref()
+            .map(|positions| positions.iter().copied().collect_vec()),
+          named.name.clone(),
+        )
+      })
+      .collect();
+  }
   let (tail, head): (Vec<NamedDraft>, Vec<NamedDraft>) =
     named.into_iter().partition(|named| named.draft.kind.is_tail());
   head

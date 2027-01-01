@@ -14,6 +14,7 @@ use crate::commands::shared::output_args::{
 use crate::commands::shared::partition::{PartitionItem, partition_items};
 use crate::commands::shared::partition_output::PartitionLayoutOutputArgs;
 use crate::commands::shared::seed::SeedArgs;
+use crate::commands::shared::site_model::{SiteModel, SiteModelArgs, site_model};
 use crate::commands::shared::tree_builder::TreeBuilderArgs;
 #[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
@@ -36,6 +37,7 @@ pub const BUILD_ABOUT: &str = "Build a tree from an alignment";
 pub struct TreetimeBuildArgs {
   pub(crate) alignments: Vec<PathBuf>,
   pub(crate) items: Vec<PartitionItem>,
+  pub(crate) site_model: SiteModel,
   pub(crate) alphabet: AlphabetName,
   pub(crate) gap_fill: GapFill,
   pub(crate) method: MethodArgs,
@@ -63,6 +65,7 @@ impl TryFrom<TreetimeBuildArgsRaw> for TreetimeBuildArgs {
       alignment: AlignmentArgs { alignment },
       alphabet_args: AlphabetArgs { alphabet },
       gap_fill_args: GapFillArgs { gap_fill },
+      site_model_args,
       tree_builder,
       seed_args: SeedArgs { seed },
       output:
@@ -96,6 +99,18 @@ impl TryFrom<TreetimeBuildArgsRaw> for TreetimeBuildArgs {
       ));
     }
     let method = tree_builder.method_args()?;
+    if alignment.len() > 1
+      && matches!(
+        &method,
+        MethodArgs::NativeParsimony(args) if args.hypervariable_partition == Some(true)
+      )
+    {
+      return Err(argument_error(
+        &["tree_builder_params", "alignment"],
+        "`tree_builder_params.native-parsimony.hypervariable_partition` applies only to a single --alignment file",
+      ));
+    }
+    let site_model = site_model(&site_model_args)?;
     Ok(Self {
       outputs: OutputRequest {
         command: CommandKind::Build,
@@ -120,6 +135,7 @@ impl TryFrom<TreetimeBuildArgsRaw> for TreetimeBuildArgs {
       },
       alignments: alignment,
       items,
+      site_model,
       alphabet: alphabet.map(Into::into).unwrap_or_default(),
       gap_fill: gap_fill.into(),
       method,
@@ -152,6 +168,11 @@ pub struct TreetimeBuildArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alphabet_args: AlphabetArgs,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(flatten)]
+  #[deser(flatten)]
+  pub site_model_args: SiteModelArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

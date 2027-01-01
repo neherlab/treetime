@@ -51,6 +51,7 @@ pub(crate) fn stream_build_alignment<T>(
   let mut duplicates = vec![];
   let mut descs = BTreeMap::new();
   let mut n_records = 0;
+  let mut length = None;
   let mut exhausted = false;
   let built = {
     let mut records = iter::from_fn(|| {
@@ -72,6 +73,9 @@ pub(crate) fn stream_build_alignment<T>(
           descs.insert(seq_name.clone(), desc);
         }
         apply_gap_fill(&mut seq, gap_fill, alphabet.gap(), alphabet.unknown());
+        if length.is_none() {
+          length = Some(seq.len());
+        }
         Some(Ok((seq_name, seq)))
       });
       if next.is_none() && !exhausted {
@@ -92,6 +96,7 @@ pub(crate) fn stream_build_alignment<T>(
     built,
     descs,
     n_records,
+    length,
   })
 }
 
@@ -99,6 +104,7 @@ pub(crate) struct StreamedBuild<T> {
   pub(crate) built: T,
   pub(crate) descs: BTreeMap<String, String>,
   pub(crate) n_records: usize,
+  pub(crate) length: Option<usize>,
 }
 
 pub(crate) fn join_build_alignment(
@@ -108,14 +114,17 @@ pub(crate) fn join_build_alignment(
   let files = izip!(alignments, files)
     .map(|(path, records)| first_sequence_of_each_name(path, records))
     .collect_vec();
+  let mut lengths = Vec::with_capacity(files.len());
   for file in &files {
-    common_length(file.sequences.iter().copied())
+    let length = common_length(file.sequences.iter().copied())
       .wrap_err_with(|| format!("In alignment '{}'", file.path.display()))?;
+    lengths.push(length);
   }
   let Some((first, rest)) = files.split_first() else {
     return Ok(BuildAlignment {
       names: vec![],
       seqs: vec![],
+      lengths: vec![],
     });
   };
   for other in rest {
@@ -135,13 +144,14 @@ pub(crate) fn join_build_alignment(
         .collect()
     })
     .collect();
-  Ok(BuildAlignment { names, seqs })
+  Ok(BuildAlignment { names, seqs, lengths })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct BuildAlignment {
   pub(crate) names: Vec<String>,
   pub(crate) seqs: Vec<Seq>,
+  pub(crate) lengths: Vec<usize>,
 }
 
 fn first_sequence_of_each_name<'a>(path: &'a Path, records: &'a [FastaRecord]) -> AlignmentFile<'a> {

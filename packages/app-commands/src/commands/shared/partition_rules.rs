@@ -14,6 +14,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::fmt::Display;
+use std::num::NonZeroUsize;
 use std::slice;
 use strum_macros::{EnumIter, EnumString};
 use treetime::gtr::get_gtr::GtrModel;
@@ -215,6 +216,11 @@ pub struct PartitionRule {
   /// Parameters of the model of the rule, as the `key=value` items of `--model-params`; they replace the run's list.
   /// Left out, the run's `--model-params` when the rule sets no `model`, else none, so every key keeps its default
   pub model_params: Option<Vec<String>>,
+
+  /// Explicit 1-based partition sort key used by exported frozen layouts to preserve exact partition ordering
+  /// (for example when a leading non-coding region or appended hypervariable partition precedes or follows other
+  /// partitions); left out, partitions are ordered by TreeTime's default rule ordering
+  pub order: Option<NonZeroUsize>,
 }
 
 impl PartitionRule {
@@ -278,6 +284,7 @@ impl PartitionRule {
       name: self.name.clone(),
       selection,
       model,
+      order: self.order,
     })
   }
 

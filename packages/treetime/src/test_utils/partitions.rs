@@ -174,6 +174,7 @@ impl SiteEntry {
       name: self.name.clone().map(RuleName::try_from).transpose()?,
       selection: self.sites.clone().map_or(RuleSelection::Fallback, RuleSelection::Sites),
       model: Some(self.model.clone()),
+      order: None,
     })
   }
 }

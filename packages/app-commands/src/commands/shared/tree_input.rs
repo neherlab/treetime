@@ -165,6 +165,12 @@ pub(crate) fn resolve_tree_input(
           "--build-tree builds the tree from the alignment: add --alignment",
         ));
       },
+      (None, Some(build)) if alignment.len() > 1 && build.has_hypervariable_partition() => {
+        return Err(argument_error(
+          &["tree_builder_params", "alignment"],
+          "`tree_builder_params.native-parsimony.hypervariable_partition` applies only to a single --alignment file",
+        ));
+      },
       (None, Some(build)) => TreeInput::Build(build),
       (None, None) => return Err(missing_tree()),
     };

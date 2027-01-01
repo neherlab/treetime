@@ -478,6 +478,7 @@ mod tests {
         name: None,
         selection,
         model: None,
+        order: None,
       }
     }
   }

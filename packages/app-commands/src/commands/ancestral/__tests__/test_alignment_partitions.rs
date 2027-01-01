@@ -95,6 +95,7 @@ mod tests {
       "ancestral.dot",
       "ancestral.graph.json",
       "ancestral.model.json",
+      "ancestral.partitions.yaml",
     ]
     .iter()
     .chain(newick_per_alignment)

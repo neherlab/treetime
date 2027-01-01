@@ -235,13 +235,36 @@ seq\ttest\tCDS\t61\t120\t.\t+\t0\tID=geneB;Name=geneB
     let exported_rules = layout_doc["alignment"][0]["partitions"]
       .as_array()
       .expect("exported partitions array");
-    assert_eq!(exported_rules.len(), 3, "geneA, hypervariable, and geneB");
-    assert_eq!(exported_rules[1]["name"], json!("hypervariable"));
+    assert_eq!(exported_rules.len(), 3, "geneA, geneB, and hypervariable");
+    assert_eq!(exported_rules[2]["name"], json!("hypervariable"));
     let exported_shared = layout_doc["shared_params"]
       .as_array()
       .expect("default CDS sharing preserved");
     assert_eq!(exported_shared.len(), 1);
     assert_eq!(exported_shared[0]["partitions"], json!(["geneA", "geneB"]));
+
+    // 1b. Standalone `build` can replay a layout containing `shared_params` and preserve it on re-export
+    let re_exported_json = dir.path().join("re_exported.json");
+    let replay_build_raw: TreetimeBuildArgsRaw = load_raw_with_config(
+      &layout_yaml,
+      &json!({
+        "tree_builder": "native-parsimony",
+        "seed": SEED,
+        "output_tree_nwk": dir.path().join("rebuilt.nwk").display().to_string(),
+        "output_partitions": re_exported_json.display().to_string(),
+      }),
+    )?;
+    run_build(
+      &TreetimeBuildArgs::try_from(replay_build_raw)?,
+      &NoopCancel,
+      &NoopProgress,
+      &NoopProgress,
+    )?;
+    assert_eq!(
+      layout_doc,
+      json_value_read_str(read_file_to_string(&re_exported_json)?)?,
+      "standalone build preserves exported partitions, order, and shared_params on replay"
+    );
 
     // 2. Optimize: integrated --build-tree vs supplied-tree replay with layout.yaml
     let opt_int_model = dir.path().join("opt_int.model.json");
@@ -579,7 +602,7 @@ seq\ttest\tCDS\t61\t120\t.\t+\t0\tID=geneB;Name=geneB
       .iter()
       .filter_map(|m| m["name"].as_str())
       .collect();
-    assert_eq!(names, vec!["Hypervariable", "hypervariable_2", "other"]);
+    assert_eq!(names, vec!["Hypervariable", "other", "hypervariable_2"]);
     // All 3 partitions share exchange-rates (including the discovered hypervariable_2!)
     assert_eq!(int_model["shared_params"][0]["partitions"], json!([1, 2, 3]));
 
@@ -613,8 +636,8 @@ seq\ttest\tCDS\t61\t120\t.\t+\t0\tID=geneB;Name=geneB
     run_optimize(&TreetimeOptimizeArgs::try_from(jc_raw)?, &NoopCancel, &NoopProgress, &NoopProgress)?;
     let jc_doc = json_value_read_str(read_file_to_string(&jc_model)?)?;
     assert_eq!(jc_doc["models"].as_array().expect("models").len(), 3);
-    assert_eq!(jc_doc["models"][1]["name"], json!("hypervariable_2"));
-    assert_eq!(jc_doc["models"][1]["model_name"], json!("jc69"));
+    assert_eq!(jc_doc["models"][2]["name"], json!("hypervariable_2"));
+    assert_eq!(jc_doc["models"][2]["model_name"], json!("jc69"));
 
     // Replay never triggers discovery: exporting a 2-partition layout without hypervariable and replaying stays 2 partitions
     let plain_layout = dir.path().join("plain_layout.yaml");
@@ -765,6 +788,156 @@ seq\ttest\tCDS\t61\t120\t.\t+\t0\tID=geneB;Name=geneB
       "unexpected error: {mf_err:#}"
     );
 
+    Ok(())
+  }
+
+  #[test]
+  fn test_multi_alignment_hypervariable_discovery_is_rejected() -> Result<(), Report> {
+    let dir = tempdir().wrap_err("When creating tempdir")?;
+    let a = dir.path().join("a.fasta");
+    let b = dir.path().join("b.fasta");
+    write_fasta(&a, &make_alignment(true))?;
+    write_fasta(&b, &make_alignment(false))?;
+
+    // Standalone build rejects hypervariable_partition with multiple alignments
+    let build_raw: TreetimeBuildArgsRaw = raw_from_json(&json!({
+      "alignment": [a.display().to_string(), b.display().to_string()],
+      "tree_builder": "native-parsimony",
+      "tree_builder_params": profiled_hyper_builder(),
+      "output_tree_nwk": dir.path().join("multi_build.nwk").display().to_string(),
+    }))?;
+    let build_err = TreetimeBuildArgs::try_from(build_raw).unwrap_err();
+    assert!(
+      format!("{build_err:#}").contains("single --alignment"),
+      "unexpected error: {build_err:#}"
+    );
+
+    // Integrated --build-tree (optimize) also rejects hypervariable_partition with multiple alignments
+    let opt_raw: TreetimeOptimizeArgsRaw = raw_from_json(&json!({
+      "alignment": [a.display().to_string(), b.display().to_string()],
+      "build_tree": true,
+      "tree_builder": "native-parsimony",
+      "tree_builder_params": profiled_hyper_builder(),
+      "output_tree_nwk": dir.path().join("multi_opt.nwk").display().to_string(),
+    }))?;
+    let opt_err = TreetimeOptimizeArgs::try_from(opt_raw).unwrap_err();
+    assert!(
+      format!("{opt_err:#}").contains("single --alignment"),
+      "unexpected error: {opt_err:#}"
+    );
+    Ok(())
+  }
+
+  #[test]
+  fn test_standalone_build_with_native_nj_preserves_partitions_and_sharing_on_export() -> Result<(), Report> {
+    let dir = tempdir().wrap_err("When creating tempdir")?;
+    let fasta = dir.path().join("aln.fasta");
+    let gff = dir.path().join("ann.gff3");
+    write_fasta(&fasta, &make_alignment(false))?;
+    write_gff3(&gff)?;
+
+    let layout_json = dir.path().join("nj_layout.json");
+    let build_raw: TreetimeBuildArgsRaw = raw_from_json(&json!({
+      "alignment": [cds_alignment_item(&fasta, &gff)],
+      "tree_builder": "native-nj",
+      "seed": SEED,
+      "output_tree_nwk": dir.path().join("nj.nwk").display().to_string(),
+      "output_partitions": layout_json.display().to_string(),
+    }))?;
+    run_build(
+      &TreetimeBuildArgs::try_from(build_raw)?,
+      &NoopCancel,
+      &NoopProgress,
+      &NoopProgress,
+    )?;
+
+    let doc = json_value_read_str(read_file_to_string(&layout_json)?)?;
+    let rules = doc["alignment"][0]["partitions"]
+      .as_array()
+      .expect("native-nj export preserves requested partitions");
+    let names: Vec<&str> = rules.iter().filter_map(|r| r["name"].as_str()).collect();
+    assert_eq!(names, vec!["geneA", "geneB"]);
+    assert_eq!(doc["shared_params"][0]["partitions"], json!(["geneA", "geneB"]));
+    Ok(())
+  }
+
+  #[test]
+  fn test_leading_noncoding_layout_without_outliers_preserves_exact_order_on_replay() -> Result<(), Report> {
+    let dir = tempdir().wrap_err("When creating tempdir")?;
+    let fasta = dir.path().join("clean.fasta");
+    let gff = dir.path().join("utr.gff3");
+    write_fasta(&fasta, &make_alignment(false))?;
+    // Leading 5' UTR non-coding region (sites 1..=18), followed by coding CDS (19..=120)
+    std::fs::write(
+      &gff,
+      "##gff-version 3\n##sequence-region seq 1 120\nseq\ttest\tCDS\t19\t120\t.\t+\t0\tID=orf1;Name=orf1\n",
+    )?;
+
+    let built_nwk = dir.path().join("built.nwk");
+    let layout_yaml = dir.path().join("layout.yaml");
+    let int_model = dir.path().join("int.model.json");
+    let int_trace = dir.path().join("int.trace.tsv");
+    let int_raw: TreetimeOptimizeArgsRaw = raw_from_json(&json!({
+      "alignment": [{
+        "path": fasta.display().to_string(),
+        "annotation": gff.display().to_string(),
+        "partitions": "codon-positions",
+      }],
+      "build_tree": true,
+      "tree_builder": "native-parsimony",
+      "tree_builder_params": profiled_hyper_builder(),
+      "representation": "sparse",
+      "seed": SEED,
+      "output_inferred_tree_nwk": built_nwk.display().to_string(),
+      "output_partitions": layout_yaml.display().to_string(),
+      "output_model": int_model.display().to_string(),
+      "output_tracelog": int_trace.display().to_string(),
+    }))?;
+    run_optimize(
+      &TreetimeOptimizeArgs::try_from(int_raw)?,
+      &NoopCancel,
+      &NoopProgress,
+      &NoopProgress,
+    )?;
+
+    let int_doc = normalize_model_paths(read_file_to_string(&int_model)?)?;
+    let int_names: Vec<&str> = int_doc["models"]
+      .as_array()
+      .expect("models")
+      .iter()
+      .filter_map(|m| m["name"].as_str())
+      .collect();
+    assert_eq!(int_names, vec!["cp1", "cp2", "cp3", "noncoding"]);
+
+    let rep_model = dir.path().join("rep.model.json");
+    let rep_trace = dir.path().join("rep.trace.tsv");
+    let rep_raw: TreetimeOptimizeArgsRaw = load_raw_with_config(
+      &layout_yaml,
+      &json!({
+        "tree": built_nwk.display().to_string(),
+        "representation": "sparse",
+        "seed": SEED,
+        "output_model": rep_model.display().to_string(),
+        "output_tracelog": rep_trace.display().to_string(),
+      }),
+    )?;
+    run_optimize(
+      &TreetimeOptimizeArgs::try_from(rep_raw)?,
+      &NoopCancel,
+      &NoopProgress,
+      &NoopProgress,
+    )?;
+
+    assert_eq!(
+      int_doc,
+      normalize_model_paths(read_file_to_string(&rep_model)?)?,
+      "leading noncoding layout without outliers preserves exact partition order and fitted models on replay"
+    );
+    assert_eq!(
+      read_file_to_string(&int_trace)?,
+      read_file_to_string(&rep_trace)?,
+      "leading noncoding layout preserves bit-for-bit log-likelihood trace on replay"
+    );
     Ok(())
   }
 }

@@ -21,6 +21,7 @@ mod tests {
         Seq::try_from_str("ACGTGG").unwrap(),
         Seq::try_from_str("ACGATT").unwrap(),
       ],
+      lengths: vec![4, 2],
     };
     assert_eq!(expected, join_build_alignment(&paths, &files).unwrap());
   }

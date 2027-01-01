@@ -56,7 +56,7 @@ Evaluated at seed 1 (`-j 1` builds, `-j 8` fixed-topology `treetime optimize --n
 | | `orig + sankoff` | `65.92s` | 2,205 MB | 18,977 | 9 | **`+570.2`** | — |
 | **`sim_artifact`** (500 tips) | all three refresh modes | `0.43–0.48s` | 25–26 MB | 3,984 | 4 | `+9.3` | `+11.2` |
 
-**Decision:** Retain **guarded `Fitch` only** (zero extra DP code in `build/refresh.rs`). `TieBreakFitch` never beat guarded `Fitch`, while `Sankoff` lost badly on deep trees (`-734` LL and 1.9× slower on `lassa_500`, `-23` LL and +51 MB RSS on `dengue_2000`). After fixing SPR parent-key preservation (Fix #1), guarded `Fitch` alone also surpassed the earlier `Sankoff` prototype on every single outbreak benchmark (`+206.8` LL on masked `sc2_5100`, `+211.4` LL on `ncov_10k`, `+457.9` LL on `mpox_10k`).
+**Decision:** Retain **guarded `Fitch` only** (zero extra DP code in `build/refresh.rs`). `TieBreakFitch` never beat guarded `Fitch`, while `Sankoff` lost badly on deep trees (`-734` LL and 1.9× slower on `lassa_500`, `-23` LL and +51 MB RSS on `dengue_2000`). After fixing SPR parent-key preservation (Fix #1), guarded `Fitch` alone also surpassed the earlier pre-Fix-#1 `Sankoff` prototype on every single outbreak benchmark (`+206.8` LL on masked `sc2_5100`, `+211.4` LL on `ncov_10k`, `+457.9` LL on `mpox_10k`). Note that because Fix #1 substantially improved search coverage, that cross-check compares post-fix guarded `Fitch` against pre-fix `Sankoff`; deferring `Sankoff` is justified by its complexity and deep-tree regressions, while its incremental effect on top of the corrected SPR traversal remains an open experimental question.
 
 ## 3. Step 6: Post-Fix Validation (`aa0d75524`, Guarded Fitch, `-j 1` Builds)
 
