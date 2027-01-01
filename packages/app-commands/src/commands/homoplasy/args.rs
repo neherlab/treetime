@@ -7,6 +7,7 @@ use crate::commands::shared::gap_fill::GapFillArgs;
 use crate::commands::shared::jobs::JobsArgs;
 use crate::commands::shared::method_anc::{
   MarginalReconstruction, MethodAncArgs, SampleFromProfileArgs, check_model_with_method_anc,
+  check_partition_with_method_anc,
 };
 use crate::commands::shared::model::{ModelArgs, resolve_model};
 use crate::commands::shared::output_args::{
@@ -100,7 +101,7 @@ impl TryFrom<TreetimeHomoplasyArgsRaw> for TreetimeHomoplasyArgs {
       build,
       newick_dialect: TreeDialectArgs { newick_dialect },
       alphabet_args: AlphabetArgs { alphabet },
-      model_args: ModelArgs { model, model_params },
+      model_args,
       method_anc: MethodAncArgs { method_anc },
       representation: RepresentationArgs { representation },
       gap_fill_args: GapFillArgs { gap_fill },
@@ -130,11 +131,14 @@ impl TryFrom<TreetimeHomoplasyArgsRaw> for TreetimeHomoplasyArgs {
       missing_required_args_with_tip::<TreetimeHomoplasyArgsRaw>(&["tree"], MISSING_TREE_TIP)
     })?;
     let alignment = alignment_item_paths(AppCommand::Homoplasy, &alignments, false, alphabet.map(Into::into))?;
-    let items = partition_items(&alignments.items, &ModelArgs::default())?;
+    let items = partition_items(&alignments.items, &model_args)?;
+    let has_partition_rules = items.iter().any(|item| item.rules.is_some());
     check_required_alignment_paths(&alignment)?;
     check_rescale(rescale)?;
     check_one_alignment(&alignment)?;
+    let ModelArgs { model, model_params } = model_args;
     check_model_with_method_anc(method_anc, model, &model_params)?;
+    check_partition_with_method_anc(method_anc, has_partition_rules)?;
     MarginalReconstruction {
       runs: method_anc.is_marginal(),
       condition: "--method-anc marginal",

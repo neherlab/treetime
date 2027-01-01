@@ -356,6 +356,7 @@ mod tests {
         let sequences = args.sequences.with_document(document);
         sequences.read_partitions(
           sequences.read_records()?,
+          None,
           &args.model,
           &tree.graph,
           &tree.names,

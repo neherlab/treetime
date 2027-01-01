@@ -59,6 +59,7 @@ pub struct TreetimeOptimizeArgs {
   pub(crate) initial_branch_lengths: InitialGuessMode,
   pub(crate) reroot: Option<RerootTarget>,
   pub(crate) loop_settings: OptimizeLoopSettings,
+  pub(crate) partition_rates_given: bool,
   pub(crate) mutation_units: bool,
   pub(crate) topology_order: TopologyOrder,
   pub(crate) seed: Option<u64>,
@@ -138,6 +139,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       partition_rates,
       alignment.len(),
       items.iter().any(|item| item.rules.is_some()),
+      tree_input.has_hypervariable_partition(),
     )?;
     let dense = representation_dense(representation);
     let ModelArgs { model, model_params } = model_args;
@@ -188,6 +190,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
           max_cycles: spr_max_cycles,
         }),
       },
+      partition_rates_given: partition_rates.is_some(),
       mutation_units: divergence_units == DivergenceUnits::Mutations,
       topology_order: optimize_topology_order(topology_order)?,
       seed,

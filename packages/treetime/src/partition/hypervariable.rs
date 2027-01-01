@@ -331,15 +331,16 @@ fn unique_hypervariable_name(
   n_alignments: usize,
   used_names: &BTreeSet<String>,
 ) -> (String, String) {
+  let collides = |candidate: &str| used_names.iter().any(|used| used.eq_ignore_ascii_case(candidate));
   let bare = HYPERVARIABLE_PARTITION_NAME.to_owned();
   let full = partition_full_name(alignment_label, Some(&bare), n_alignments);
-  if !used_names.contains(&full) {
+  if !collides(&full) {
     return (bare, full);
   }
   for suffix in 2_usize.. {
     let bare = format!("{HYPERVARIABLE_PARTITION_NAME}_{suffix}");
     let full = partition_full_name(alignment_label, Some(&bare), n_alignments);
-    if !used_names.contains(&full) {
+    if !collides(&full) {
       return (bare, full);
     }
   }

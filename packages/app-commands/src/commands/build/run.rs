@@ -1,5 +1,6 @@
 use crate::commands::build::args::TreetimeBuildArgs;
 use crate::commands::shared::build_alignment::{BuildAlignment, read_build_alignment, stream_build_alignment};
+use crate::commands::shared::partition::resolve_items;
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::tree_builder::BUILD_TREE_RANDOM_STEP;
 use app_output::annotated_graph::{AnnotatedGraph, Divergence};
@@ -7,9 +8,12 @@ use app_output::command_outputs::CommandKind;
 use app_output::tree_output::write_run_tree_outputs;
 use eyre::Report;
 use treetime::alphabet::alphabet::Alphabet;
-use treetime::build::build_tree::{BuiltTree, TreeBuildRequest, build_tree, build_tree_streamed};
+use treetime::build::build_tree::{BuiltTree, TreeBuildRequest, build_tree, build_tree_streamed_with_partitions};
+use treetime::build::method::MethodArgs;
 use treetime::cancel::Cancel;
 use treetime::error::OperationError;
+use treetime::gtr::get_gtr::GtrModel;
+use treetime::partition::resolve::{PartitionPlan, RunDefaults};
 use treetime::progress::{LogSink, StageSink};
 use treetime_io::nwk::NwkParse;
 
@@ -25,10 +29,34 @@ pub fn run_build(
   stages.report("Reading input", 0.0, "");
   let alphabet = Alphabet::new(args.alphabet)?;
   let seed = SeedArgs::resolve(args.seed, &[BUILD_TREE_RANDOM_STEP], log);
+  let wants_hyper = matches!(
+    &args.method,
+    MethodArgs::NativeParsimony(params) if params.hypervariable_partition == Some(true)
+  );
+  let has_rules = args.items.iter().any(|item| item.rules.is_some());
   let BuiltTree { tree, .. } = if let [path] = args.alignments.as_slice() {
     stream_build_alignment(path, &alphabet, args.gap_fill, log, |records| {
-      build_tree_streamed(records, &alphabet, &args.method, seed, cancel, stages, log)
-        .map_err(OperationError::into_report)
+      let resolve_partitions = |length: usize| -> Result<Option<Vec<PartitionPlan>>, Report> {
+        if has_rules || wants_hyper {
+          let run = RunDefaults {
+            model: GtrModel::Infer,
+            alphabet: Some(args.alphabet),
+          };
+          return Ok(Some(resolve_items(&args.items, &[length], &run, log)?));
+        }
+        Ok(None)
+      };
+      build_tree_streamed_with_partitions(
+        records,
+        &alphabet,
+        &args.method,
+        seed,
+        resolve_partitions,
+        cancel,
+        stages,
+        log,
+      )
+      .map_err(OperationError::into_report)
     })?
     .built
   } else {

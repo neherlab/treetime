@@ -1,5 +1,6 @@
 use crate::commands::optimize::args::TreetimeOptimizeArgs;
 use crate::commands::shared::gtr_output::{partition_models, write_gtr_output};
+use crate::commands::shared::model::check_final_partition_rates;
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::segment_outputs::{segment_graphs, write_whole_graph_outputs};
 use crate::commands::shared::sequence_inputs::{TreeAndSources, TreeSource, read_tree_input_and_sources};
@@ -60,6 +61,7 @@ pub fn run_optimize(
     stages,
     log,
   )?;
+  check_final_partition_rates(args.partition_rates_given, partitions.len())?;
   let NwkParse {
     graph,
     names,

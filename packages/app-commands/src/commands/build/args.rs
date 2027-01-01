@@ -3,12 +3,15 @@ use crate::commands::shared::alignment::{
   AlignmentArgs, AlignmentList, alignment_item_paths, check_required_alignment_paths,
 };
 use crate::commands::shared::alphabet::AlphabetArgs;
+use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::config::ConfigArgs;
 use crate::commands::shared::gap_fill::GapFillArgs;
 use crate::commands::shared::jobs::JobsArgs;
+use crate::commands::shared::model::ModelArgs;
 use crate::commands::shared::output_args::{
   BuildOutputSelectionArgs, OutputCoreArgs, OutputRequest, TreeOutputPaths, selected_outputs,
 };
+use crate::commands::shared::partition::{PartitionItem, partition_items};
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::tree_builder::TreeBuilderArgs;
 #[cfg(feature = "clap")]
@@ -30,6 +33,7 @@ pub const BUILD_ABOUT: &str = "Build a tree from an alignment";
 #[derive(Debug, Clone)]
 pub struct TreetimeBuildArgs {
   pub(crate) alignments: Vec<PathBuf>,
+  pub(crate) items: Vec<PartitionItem>,
   pub(crate) alphabet: AlphabetName,
   pub(crate) gap_fill: GapFill,
   pub(crate) method: MethodArgs,
@@ -81,6 +85,13 @@ impl TryFrom<TreetimeBuildArgsRaw> for TreetimeBuildArgs {
     };
     let alignment = alignment_item_paths(AppCommand::Build, &alignments, false, alphabet.map(Into::into))?;
     check_required_alignment_paths(&alignment)?;
+    let items = partition_items(&alignments.items, &ModelArgs::default())?;
+    if alignment.len() > 1 && items.iter().any(|item| item.rules.is_some()) {
+      return Err(argument_error(
+        &["alignment"],
+        "`build` reads `partitions` only on a single --alignment file",
+      ));
+    }
     let method = tree_builder.method_args()?;
     Ok(Self {
       outputs: OutputRequest {
@@ -105,6 +116,7 @@ impl TryFrom<TreetimeBuildArgsRaw> for TreetimeBuildArgs {
         file_paths: vec![],
       },
       alignments: alignment,
+      items,
       alphabet: alphabet.map(Into::into).unwrap_or_default(),
       gap_fill: gap_fill.into(),
       method,

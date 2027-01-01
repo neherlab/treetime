@@ -53,16 +53,19 @@ pub(crate) fn timetree_sequence_model(
   RepresentationArgs { representation }: RepresentationArgs,
   PartitionRatesArgs { partition_rates }: PartitionRatesArgs,
   sequences: &SequenceInputs,
+  may_discover_partitions: bool,
 ) -> Result<TimetreeSequenceModel, Report> {
   check_partition_rates(
     partition_rates,
     sequences.alignments.len(),
     sequences.has_partition_rules(),
+    may_discover_partitions,
   )?;
   Ok(TimetreeSequenceModel {
     model,
     dense: representation_dense(representation),
     partition_rates: resolve_partition_rates(partition_rates),
+    partition_rates_given: partition_rates.is_some(),
   })
 }
 
@@ -71,6 +74,7 @@ pub(crate) struct TimetreeSequenceModel {
   pub(crate) model: GtrModel,
   pub(crate) dense: Option<bool>,
   pub(crate) partition_rates: PartitionRates,
+  pub(crate) partition_rates_given: bool,
 }
 
 #[deny(unused_variables)]

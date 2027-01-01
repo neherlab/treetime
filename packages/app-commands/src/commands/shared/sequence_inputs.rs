@@ -56,12 +56,13 @@ pub(crate) fn read_tree_input_and_sources(
     tree,
     records,
     tree_build,
-  } = read_tree_and_records(source, sequences, cancel, stages, log)?;
+    partitions: built_partitions,
+  } = read_tree_and_records(source, sequences, model, cancel, stages, log)?;
   let SequenceSources {
     alignments,
     partitions,
     share_groups,
-  } = sequences.read_partitions(records, model, &tree.graph, &tree.names, log)?;
+  } = sequences.read_partitions(records, built_partitions, model, &tree.graph, &tree.names, log)?;
   Ok((
     TreeAndSources {
       tree,
@@ -77,6 +78,7 @@ pub(crate) fn read_tree_input_and_sources(
 pub(crate) fn read_tree_and_records(
   source: &TreeSource<'_>,
   sequences: &SequenceInputs,
+  model: &GtrModel,
   cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
@@ -88,17 +90,20 @@ pub(crate) fn read_tree_and_records(
       tree: read_input_tree(path, source.newick_dialect, log)?,
       records: sequences.read_records()?,
       tree_build: None,
+      partitions: None,
     }),
     TreeInput::Build(build) => {
       let BuiltInputTree {
         tree,
         provenance,
         records,
-      } = build_input_tree(build, sequences, source, cancel, stages, log)?;
+        partitions,
+      } = build_input_tree(build, sequences, model, source, cancel, stages, log)?;
       Ok(InputTree {
         tree,
         records,
         tree_build: Some(provenance),
+        partitions,
       })
     },
     TreeInput::Segments(_) => make_internal_error!("Segment trees reached the reader of a single tree"),
@@ -136,7 +141,7 @@ pub(crate) fn read_segment_trees_and_sources(
     alignments,
     partitions,
     share_groups,
-  } = sequences.read_partitions(sequences.read_records()?, model, &graph, &names, log)?;
+  } = sequences.read_partitions(sequences.read_records()?, None, model, &graph, &names, log)?;
   let tree = NwkParse {
     graph,
     names,
@@ -270,6 +275,7 @@ impl SequenceInputs {
   pub(crate) fn read_partitions(
     &self,
     records: AlignmentRecords,
+    built_partitions: Option<Vec<PartitionPlan>>,
     model: &GtrModel,
     graph: &Graph,
     names: &NodeNames,
@@ -283,6 +289,9 @@ impl SequenceInputs {
         .partition_plans(&labels, &lengths, self.alphabet)
         .map_err(|report| argument_error(&["model_file", "alignment"], report_to_string(&report)))?;
       (plans, share_groups)
+    } else if let Some(partitions) = built_partitions {
+      let share_groups = share_groups(&self.site_model.shared_params, &partitions).map_err(share_argument_error)?;
+      (partitions, share_groups)
     } else {
       let run = RunDefaults {
         model: model.clone(),
@@ -314,6 +323,7 @@ pub(crate) struct InputTree {
   pub(crate) tree: NwkParse,
   pub(crate) records: AlignmentRecords,
   pub(crate) tree_build: Option<TreeBuildProvenance>,
+  pub(crate) partitions: Option<Vec<PartitionPlan>>,
 }
 
 pub(crate) struct TreeSource<'a> {

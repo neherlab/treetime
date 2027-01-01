@@ -171,15 +171,13 @@ pub const fn alignment_item_keys(command: AppCommand) -> AlignmentItemKeys {
       partitions: true,
       translation_annotation: true,
     },
-    AppCommand::Timetree | AppCommand::Optimize => AlignmentItemKeys {
+    AppCommand::Timetree | AppCommand::Optimize | AppCommand::Build | AppCommand::Homoplasy => AlignmentItemKeys {
       partitions: true,
       translation_annotation: false,
     },
-    AppCommand::Prune | AppCommand::Homoplasy | AppCommand::Clock | AppCommand::Mugration | AppCommand::Build => {
-      AlignmentItemKeys {
-        partitions: false,
-        translation_annotation: false,
-      }
+    AppCommand::Prune | AppCommand::Clock | AppCommand::Mugration => AlignmentItemKeys {
+      partitions: false,
+      translation_annotation: false,
     },
   }
 }

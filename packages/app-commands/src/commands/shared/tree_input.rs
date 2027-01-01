@@ -280,9 +280,22 @@ impl TreeInput {
   pub fn is_build(&self) -> bool {
     matches!(self, Self::Build(_))
   }
+
+  pub fn has_hypervariable_partition(&self) -> bool {
+    matches!(self, Self::Build(build) if build.has_hypervariable_partition())
+  }
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TreeBuild {
   pub method: MethodArgs,
+}
+
+impl TreeBuild {
+  pub fn has_hypervariable_partition(&self) -> bool {
+    matches!(
+      &self.method,
+      MethodArgs::NativeParsimony(args) if args.hypervariable_partition == Some(true)
+    )
+  }
 }

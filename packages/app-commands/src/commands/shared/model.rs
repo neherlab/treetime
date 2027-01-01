@@ -397,12 +397,13 @@ pub fn check_partition_rates(
   partition_rates: Option<PartitionRatesCli>,
   alignment_files: usize,
   has_partition_rules: bool,
+  may_discover_partitions: bool,
 ) -> Result<(), Report> {
   check_applies(
     "partition_rates",
     partition_rates.is_some(),
     "alignment",
-    has_partition_rules || alignment_files >= 2,
+    has_partition_rules || alignment_files >= 2 || may_discover_partitions,
     || {
       format!(
         "applies only with two or more partitions, but the run has {}: an alignment item without `partitions` is one \
@@ -411,6 +412,15 @@ pub fn check_partition_rates(
       )
     },
   )
+}
+
+pub fn check_final_partition_rates(partition_rates_given: bool, n_partitions: usize) -> Result<(), Report> {
+  check_applies("partition_rates", partition_rates_given, "alignment", n_partitions >= 2, || {
+    format!(
+      "applies only with two or more partitions, but the run has {}",
+      counted(n_partitions, "partition")
+    )
+  })
 }
 
 #[derive(Copy, Debug, Clone, PartialEq, Eq, PartialOrd, Ord, SmartDefault, JsonSchema, Serialize, Deserialize)]

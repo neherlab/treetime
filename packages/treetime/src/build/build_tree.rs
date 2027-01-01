@@ -63,9 +63,43 @@ pub fn build_tree_streamed(
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<BuiltTree, OperationError> {
+  build_tree_streamed_with_partitions(records, alphabet, method, seed, |_| Ok(None), cancel, stages, log)
+}
+
+#[expect(
+  clippy::too_many_arguments,
+  reason = "streamed build accepts a lazy length-based partition resolver alongside the standard build parameters"
+)]
+pub fn build_tree_streamed_with_partitions(
+  records: impl IntoIterator<Item = Result<(String, Seq), Report>>,
+  alphabet: &Alphabet,
+  method: &MethodArgs,
+  seed: u64,
+  resolve_partitions: impl FnOnce(usize) -> Result<Option<Vec<PartitionPlan>>, Report>,
+  cancel: &dyn Cancel,
+  stages: &dyn StageSink,
+  log: &dyn LogSink,
+) -> Result<BuiltTree, OperationError> {
   let method = resolve_method(method)?;
   check_alphabet(alphabet)?;
   let mut records = records.into_iter();
+  if let MethodParams::NativeParsimony { parameters } = &method.params {
+    let samples = Samples::encode(&mut records, alphabet, cancel).map_err(record_error)?;
+    check_samples(samples.names())?;
+    let base_partitions = resolve_partitions(samples.length()).map_err(OperationError::classify)?;
+    let native = build_native_parsimony(
+      samples,
+      alphabet,
+      parameters,
+      seed,
+      base_partitions.as_deref(),
+      cancel,
+      stages,
+      log,
+    )
+    .map_err(OperationError::classify)?;
+    return finish_build(native_tree(native, method.preset, method.params, seed), log);
+  }
   let input = MethodInput::Records(&mut records);
   finish_build(run_method(method, input, alphabet, seed, cancel, stages, log)?, log)
 }

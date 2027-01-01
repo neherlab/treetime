@@ -242,13 +242,20 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
       (OutputSelection::Coalescent, output_coalescent),
       (OutputSelection::CoalescentJson, output_coalescent_json),
     ];
+    let may_discover_partitions = tree_input.has_hypervariable_partition();
     Ok(Self {
       tree_input,
       cross_parent_messages,
       newick_dialect: newick_dialect.dialect(),
       dates,
       branch_lengths: timetree_branch_lengths(branch_length_mode, alignment_count, sequence_length, branch_lengths)?,
-      sequence_model: timetree_sequence_model(model, representation, partition_rates_args, &sequences)?,
+      sequence_model: timetree_sequence_model(
+        model,
+        representation,
+        partition_rates_args,
+        &sequences,
+        may_discover_partitions,
+      )?,
       marginal_only_settings,
       clock: timetree_clock(clock_rate, clock_std_dev, confidence, clock_filter, relax)?,
       reroot: RerootTarget::unless_keep_root(keep_root, reroot.map(Into::into), outgroup),

@@ -1,5 +1,6 @@
 use crate::commands::shared::dates_input::read_date_rows;
 use crate::commands::shared::leaf_order::leaf_order;
+use crate::commands::shared::model::check_final_partition_rates;
 use crate::commands::shared::sequence_inputs::{
   AlignmentSource, InputTree, SequenceSources, TreeSource, read_tree_and_records,
 };
@@ -31,6 +32,7 @@ pub(crate) fn load_input_data(
     tree: nwk_parsed,
     records,
     tree_build,
+    partitions: built_partitions,
   } = read_tree_and_records(
     &TreeSource {
       input: &args.tree_input,
@@ -39,6 +41,7 @@ pub(crate) fn load_input_data(
       inferred_tree,
     },
     &args.sequences,
+    &args.sequence_model.model,
     cancel,
     stages,
     log,
@@ -55,9 +58,15 @@ pub(crate) fn load_input_data(
     alignments: sequences,
     partitions,
     share_groups,
-  } = args
-    .sequences
-    .read_partitions(records, &args.sequence_model.model, &graph, &names, log)?;
+  } = args.sequences.read_partitions(
+    records,
+    built_partitions,
+    &args.sequence_model.model,
+    &graph,
+    &names,
+    log,
+  )?;
+  check_final_partition_rates(args.sequence_model.partition_rates_given, partitions.len())?;
 
   let dates = date_rows.pair(&graph, &names, log);
 
