@@ -1,4 +1,5 @@
 pub mod build_tree;
+pub(crate) mod costs;
 pub(crate) mod counts;
 pub mod error;
 pub(crate) mod fitch_partition;
