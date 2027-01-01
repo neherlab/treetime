@@ -15,6 +15,7 @@ use crate::seq::indel::resolve_indels_forward;
 use crate::seq::mutation::Sub;
 use eyre::Report;
 use itertools::Itertools;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
@@ -28,6 +29,7 @@ use treetime_utils::interval::range_difference::range_difference;
 
 pub(crate) fn fitch_partition(
   samples: &Samples,
+  subset: Option<&[usize]>,
   graph: &Graph,
   nodes: &NodeMap<NodeSeqInput>,
   cancel: &dyn Cancel,
@@ -39,18 +41,53 @@ pub(crate) fn fitch_partition(
     .into_iter()
     .map(|(leaf, sample)| (leaf, &samples.queries[sample]))
     .collect::<NodeMap<&Query>>();
-  let columns = leaves
-    .values()
-    .flat_map(|query| query.entries().iter().map(|&(pos, _)| pos))
-    .sorted_unstable()
-    .dedup()
-    .collect_vec();
-  let compressed = compressed_fitch(graph, &leaves, &columns, &samples.reference, alphabet, cancel)?;
+
+  let orig_len = samples.reference.len();
+  let (reference, orig_columns, proj_columns) = if let Some(part_cols) = subset {
+    let mut orig_to_proj = vec![usize::MAX; orig_len];
+    let mut prev: Option<usize> = None;
+    for (proj_idx, &orig_col) in part_cols.iter().enumerate() {
+      if orig_col >= orig_len {
+        return Err(make_internal_report!(
+          "Subset column {orig_col} exceeds alignment length {orig_len}"
+        ));
+      }
+      if prev.is_some_and(|p| orig_col <= p) {
+        return Err(make_internal_report!(
+          "Subset columns must be strictly ascending, but saw {orig_col} after {:?}",
+          prev
+        ));
+      }
+      prev = Some(orig_col);
+      orig_to_proj[orig_col] = proj_idx;
+    }
+    let proj_ref: Seq = part_cols.iter().map(|&c| samples.reference[c]).collect();
+    let orig_var = leaves
+      .values()
+      .flat_map(|query| query.entries().iter().map(|&(pos, _)| pos))
+      .filter(|&pos| orig_to_proj[pos] != usize::MAX)
+      .sorted_unstable()
+      .dedup()
+      .collect_vec();
+    let proj_var = orig_var.iter().map(|&orig| orig_to_proj[orig]).collect_vec();
+    (Cow::Owned(proj_ref), orig_var, proj_var)
+  } else {
+    let orig_var = leaves
+      .values()
+      .flat_map(|query| query.entries().iter().map(|&(pos, _)| pos))
+      .sorted_unstable()
+      .dedup()
+      .collect_vec();
+    (Cow::Borrowed(&samples.reference), orig_var.clone(), orig_var)
+  };
+
+  let compressed = compressed_fitch(graph, &leaves, &orig_columns, &samples.reference, alphabet, cancel)?;
   let walk = PartitionWalk {
     schedule: &schedule,
     alphabet,
-    reference: &samples.reference,
-    columns: &columns,
+    reference: &reference,
+    columns: &proj_columns,
+    subset,
     compressed: &compressed,
     cancel,
   };
@@ -58,11 +95,30 @@ pub(crate) fn fitch_partition(
   let (nodes, edges) = walk.forward(nodes)?;
   Ok(PartitionFitch {
     alphabet: alphabet.clone(),
-    length: samples.reference.len(),
+    length: reference.len(),
     nodes,
     edges,
     inheritance: Inheritance::ALL,
   })
+}
+
+fn project_ranges(ranges: &[(usize, usize)], part_cols: &[usize]) -> Vec<(usize, usize)> {
+  let mut out: Vec<(usize, usize)> = Vec::new();
+  for &(start, end) in ranges {
+    let p_start = part_cols.partition_point(|&c| c < start);
+    let p_end = part_cols.partition_point(|&c| c < end);
+    if p_start >= p_end {
+      continue;
+    }
+    if let Some(last) = out.last_mut()
+      && last.1 == p_start
+    {
+      last.1 = p_end;
+    } else {
+      out.push((p_start, p_end));
+    }
+  }
+  out
 }
 
 fn compressed_fitch(
@@ -99,6 +155,7 @@ struct PartitionWalk<'a> {
   alphabet: &'a Alphabet,
   reference: &'a Seq,
   columns: &'a [usize],
+  subset: Option<&'a [usize]>,
   compressed: &'a PartitionFitch,
   cancel: &'a dyn Cancel,
 }
@@ -110,9 +167,17 @@ impl PartitionWalk<'_> {
     for &key in self.schedule.preorder().iter().rev() {
       self.cancel.check()?;
       let seq = if let Some(query) = leaves.get(key) {
+        let (unknown, gaps) = match self.subset {
+          Some(part_cols) => {
+            let missing = project_ranges(query.missing(), part_cols);
+            let gaps = project_ranges(query.gaps(), part_cols);
+            (range_difference(&missing, &gaps), gaps)
+          },
+          None => (range_difference(query.missing(), query.gaps()), query.gaps().to_vec()),
+        };
         FitchSeqInfo {
           obs: SparseNodeObs {
-            ranges: ObservationRanges::new(range_difference(query.missing(), query.gaps()), query.gaps().to_vec()),
+            ranges: ObservationRanges::new(unknown, gaps),
             composition: Composition::new(self.alphabet),
             fitch: FitchSeqDistribution {
               variable: self.expand(&self.compressed_node(key)?.obs.fitch.variable),

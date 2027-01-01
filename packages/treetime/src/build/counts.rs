@@ -615,7 +615,7 @@ mod tests {
         )
       })
       .collect();
-    let fitch = fitch_partition(&samples, &graph, &node_inputs, &NoopCancel)?;
+    let fitch = fitch_partition(&samples, None, &graph, &node_inputs, &NoopCancel)?;
 
     // Build equivalent MAT from the exact Fitch reconstruction.
     let root_seq = fitch.nodes[&root].seq.sequence.clone();
