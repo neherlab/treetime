@@ -591,6 +591,7 @@ pub(crate) struct Placement {
   pub(crate) target: GraphEdgeKey,
   pub(crate) lengths: Lengths,
   pub(crate) log_lh: LogLh,
+  #[cfg(test)]
   pub(crate) cost: usize,
 }
 
@@ -1126,15 +1127,19 @@ fn rows_log_lh(
 
 /// The candidates that score the given edges and cross the paths that reach them. Paths share their beginnings, so the
 /// climb from each edge stops at the first edge already marked.
-fn reaching(costs: &[PlaceCost], score: BTreeSet<GraphEdgeKey>) -> Candidates {
+/// The edges crossed to reach the selected `PlaceCost` indices, together with those selected edges.
+fn reaching_indices(costs: &[PlaceCost], indices: impl IntoIterator<Item = usize>) -> Candidates {
+  let mut score = BTreeSet::new();
   let mut cross = BTreeSet::new();
-  for place in costs.iter().filter(|place| score.contains(&place.edge)) {
+  for index in indices {
+    let place = &costs[index];
+    score.insert(place.edge);
     let mut next = Some(place);
     while let Some(on_path) = next {
       if !cross.insert(on_path.edge) {
         break;
       }
-      next = on_path.before.map(|index| &costs[index]);
+      next = on_path.before.map(|prev| &costs[prev]);
     }
   }
   Candidates::Edges { score, cross }
@@ -1205,6 +1210,16 @@ struct PlaceCost {
   downward: bool,
   /// The index, among the costs, of the place whose edge the walk crossed to reach this one; none next to the subtree.
   before: Option<usize>,
+}
+
+/// Metadata for a selected target derived once from `PlaceCost` and shared across scoring,
+/// shortlisting, endpoint merging, and row-gathering fits.
+#[derive(Clone, Copy)]
+struct TargetInfo {
+  cost_index: usize,
+  lengths: Lengths,
+  #[cfg(test)]
+  cost: usize,
 }
 
 /// A side of the node a stay is fitted at: the fitted message of a neighbour, or, through a binary root, the message
@@ -1351,19 +1366,18 @@ impl<'a> Placements<'a> {
   #[cfg(test)]
   pub(crate) fn scores_dividing_from(&self, radius: usize, division_from: usize) -> Result<Vec<Placement>, Report> {
     let costs = self.costs(radius)?;
-    let at = self.starting_lengths(&costs);
-    self.scored(radius, &Candidates::All, division_from, &at, &costs)
+    let targets = self.all_targets(&costs);
+    self.scored(radius, &Candidates::All, division_from, &targets)
   }
 
   /// The places whose summed parsimony cost is within `slack` of the cheapest move, as `fn scores()` scores them.
   #[cfg(test)]
   pub(crate) fn scores_within_slack(&self, radius: usize, slack: usize) -> Result<Vec<Placement>, Report> {
     let costs = self.costs(radius)?;
-    let Some(candidates) = self.within_slack(&costs, slack)? else {
+    let Some((candidates, targets)) = self.select_within_slack(&costs, slack)? else {
       return Ok(vec![]);
     };
-    let at = self.starting_lengths(&costs);
-    self.scored(radius, &candidates, DIVISION_FROM, &at, &costs)
+    self.scored(radius, &candidates, DIVISION_FROM, &targets)
   }
 
   /// The places within the slack, of which the best `shortlist` by their score are scored again with their three
@@ -1385,29 +1399,33 @@ impl<'a> Placements<'a> {
     settings: &FitSettings,
   ) -> Result<Vec<Placement>, Report> {
     let costs = self.costs(radius)?;
-    let Some(candidates) = self.within_slack(&costs, slack)? else {
+    let Some((candidates, targets)) = self.select_within_slack(&costs, slack)? else {
       return Ok(vec![]);
     };
-    let at = self.starting_lengths(&costs);
-    let mut places = self.scored(radius, &candidates, DIVISION_FROM, &at, &costs)?;
+    let mut places = self.scored(radius, &candidates, DIVISION_FROM, &targets)?;
     places.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
     let graph = self.walks[0].graph;
     // The node a place attaches at when its parsimony split puts no change on one arm.
     let mut node_of = BTreeMap::new();
     let mut nodes = BTreeSet::new();
-    let mut score = BTreeSet::new();
+    let mut shortlisted_indices = Vec::with_capacity(shortlist.min(places.len()));
     for place in places.iter().take(shortlist) {
       if place.log_lh.value() < settings.fit_above {
         break;
       }
       #[cfg(test)]
       with_audit(|audit| audit.shortlisted += 1);
+      let info = *targets
+        .get(&place.target)
+        .ok_or_else(|| make_internal_report!("A shortlisted place has no target metadata"))?;
       if settings.zero_arms {
         let (upper, lower) = graph.edge_endpoints(place.target)?;
-        let node = match at.get(&place.target) {
-          Some(lengths) if lengths.above <= 0.0 => Some(upper),
-          Some(lengths) if lengths.below <= 0.0 => Some(lower),
-          _ => None,
+        let node = if info.lengths.above <= 0.0 {
+          Some(upper)
+        } else if info.lengths.below <= 0.0 {
+          Some(lower)
+        } else {
+          None
         };
         if let Some(node) = node {
           // Places that attach at the same node give one tree: the best of them stands for it.
@@ -1419,12 +1437,12 @@ impl<'a> Placements<'a> {
           node_of.insert(place.target, node);
         }
       }
-      score.insert(place.target);
+      shortlisted_indices.push(info.cost_index);
     }
-    if score.is_empty() {
+    if shortlisted_indices.is_empty() {
       return Ok(vec![]);
     }
-    let candidates = reaching(&costs, score);
+    let candidates = reaching_indices(&costs, shortlisted_indices);
     // The rows only: the scores at the starting lengths are those above.
     let gathered = self
       .walks
@@ -1433,7 +1451,7 @@ impl<'a> Placements<'a> {
       .map(|(index, walk)| {
         let cache = self.caches.map(|c| &c[index]);
         walk
-          .scored_at(radius, &candidates, DIVISION_FROM, &at, true, cache)?
+          .scored_at(radius, &candidates, DIVISION_FROM, &targets, true, cache)?
           .into_iter()
           .map(|scored| match scored {
             Scored::Rows {
@@ -1448,7 +1466,7 @@ impl<'a> Placements<'a> {
           .collect::<Result<Vec<_>, Report>>()
       })
       .collect::<Result<Vec<_>, Report>>()?;
-    let mut fitted_at = BTreeMap::new();
+    let mut fitted = Vec::with_capacity(gathered[0].len());
     for (index, &(target, _, near_is_above)) in gathered[0].iter().enumerate() {
       let parts = izip!(&self.walks, &gathered)
         .map(|(walk, gathered)| match gathered.get(index) {
@@ -1462,9 +1480,10 @@ impl<'a> Placements<'a> {
           )),
         })
         .collect::<Result<Vec<_>, Report>>()?;
-      let Lengths { above, below, pendant } = *at
+      let info = *targets
         .get(&target)
         .ok_or_else(|| make_internal_report!("A shortlisted place has no starting lengths"))?;
+      let Lengths { above, below, pendant } = info.lengths;
       let (near, far) = if near_is_above { (above, below) } else { (below, above) };
       let start = [Some(near), Some(far), Some(pendant)];
       let zero_arm = match node_of.get(&target) {
@@ -1543,34 +1562,46 @@ impl<'a> Placements<'a> {
         return Err(make_internal_report!("The fit of an attachment lost an arm"));
       };
       let (above, below) = if near_is_above { (near, far) } else { (far, near) };
-      let cost = places
-        .iter()
-        .find(|place| place.target == target)
-        .ok_or_else(|| make_internal_report!("A fitted place was never scored"))?
-        .cost;
-      fitted_at.insert(
+      fitted.push(Placement {
         target,
-        Placement {
-          target,
-          lengths: Lengths { above, below, pendant },
-          log_lh: LogLh::new(fit_score(&parts, &fit)),
-          cost,
-        },
-      );
+        lengths: Lengths { above, below, pendant },
+        log_lh: LogLh::new(fit_score(&parts, &fit)),
+        #[cfg(test)]
+        cost: info.cost,
+      });
     }
     #[cfg(test)]
     if rescoring() {
-      let lengths = fitted_at
+      let rescored_targets: BTreeMap<GraphEdgeKey, TargetInfo> = fitted
         .iter()
-        .map(|(&target, place)| (target, place.lengths))
+        .map(|place| {
+          let base = targets[&place.target];
+          (
+            place.target,
+            TargetInfo {
+              cost_index: base.cost_index,
+              lengths: place.lengths,
+              cost: base.cost,
+            },
+          )
+        })
         .collect();
-      let candidates = reaching(&costs, fitted_at.keys().copied().collect());
-      let mut rescored = self.scored(radius, &candidates, DIVISION_FROM, &lengths, &costs)?;
-      rescored.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
+      let candidates = reaching_indices(&costs, rescored_targets.values().map(|info| info.cost_index));
+      let mut rescored = self.scored(radius, &candidates, DIVISION_FROM, &rescored_targets)?;
+      rescored.sort_by(|a, b| {
+        b.log_lh
+          .value()
+          .total_cmp(&a.log_lh.value())
+          .then_with(|| a.target.cmp(&b.target))
+      });
       return Ok(rescored);
     }
-    let mut fitted = fitted_at.into_values().collect_vec();
-    fitted.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
+    fitted.sort_by(|a, b| {
+      b.log_lh
+        .value()
+        .total_cmp(&a.log_lh.value())
+        .then_with(|| a.target.cmp(&b.target))
+    });
     Ok(fitted)
   }
 
@@ -1684,53 +1715,79 @@ impl<'a> Placements<'a> {
     Ok(summed.unwrap_or_default())
   }
 
-  /// The candidates within `slack` of the cheapest move by summed cost, and the paths that reach them.
-  fn within_slack(&self, costs: &[PlaceCost], slack: usize) -> Result<Option<Candidates>, Report> {
-    let stays = self.walks[0].stays(self.caches.map(|c| &c[0]))?;
-    let moves = || costs.iter().filter(|place| !stays.contains(&place.edge));
-    let Some(best) = moves().map(|place| place.cost).min() else {
-      return Ok(None);
-    };
-    let score = moves()
-      .filter(|place| place.cost <= best.saturating_add(slack))
-      .map(|place| place.edge)
-      .collect();
-    Ok(Some(reaching(costs, score)))
+  /// Derive target metadata for a single `PlaceCost`: starting lengths from the summed parsimony
+  /// split and summed cost, paired with its index in `costs`.
+  fn target_info(&self, place: &PlaceCost, cost_index: usize, sites_with_data: usize) -> TargetInfo {
+    let first = &self.walks[0];
+    let (near, far, pendant) = place.split.lengths(
+      first.lengths[&place.edge],
+      first.lengths[&first.pruned],
+      sites_with_data,
+    );
+    let (above, below) = if place.downward { (near, far) } else { (far, near) };
+    TargetInfo {
+      cost_index,
+      lengths: Lengths { above, below, pendant },
+      #[cfg(test)]
+      cost: place.cost,
+    }
   }
 
-  /// The lengths every place is first scored at: the parsimony split of its substitutions summed over the partitions,
-  /// with the pendant taking them per site that the subtree has data at in any partition.
-  fn starting_lengths(&self, costs: &[PlaceCost]) -> BTreeMap<GraphEdgeKey, Lengths> {
-    let first = &self.walks[0];
+  /// Metadata for every place in `costs`, used when scoring all places without filtering.
+  #[cfg(test)]
+  fn all_targets(&self, costs: &[PlaceCost]) -> BTreeMap<GraphEdgeKey, TargetInfo> {
     let sites_with_data = self.walks.iter().map(Walk::sites_with_data).sum();
     costs
       .iter()
-      .map(|place| {
-        let (near, far, pendant) = place.split.lengths(
-          first.lengths[&place.edge],
-          first.lengths[&first.pruned],
-          sites_with_data,
-        );
-        let (above, below) = if place.downward { (near, far) } else { (far, near) };
-        (place.edge, Lengths { above, below, pendant })
-      })
+      .enumerate()
+      .map(|(index, place)| (place.edge, self.target_info(place, index, sites_with_data)))
       .collect()
   }
 
-  /// The candidate places scored in every partition at the lengths `at`, their log-likelihoods and costs summed.
+  /// Select the candidates within `slack` of the cheapest non-stay move by summed cost, together
+  /// with their reaching paths and per-target metadata (computing starting lengths only for
+  /// selected targets).
+  fn select_within_slack(
+    &self,
+    costs: &[PlaceCost],
+    slack: usize,
+  ) -> Result<Option<(Candidates, BTreeMap<GraphEdgeKey, TargetInfo>)>, Report> {
+    let stays = self.walks[0].stays(self.caches.map(|c| &c[0]))?;
+    let Some(best) = costs
+      .iter()
+      .filter(|place| !stays.contains(&place.edge))
+      .map(|place| place.cost)
+      .min()
+    else {
+      return Ok(None);
+    };
+    let cutoff = best.saturating_add(slack);
+    let sites_with_data = self.walks.iter().map(Walk::sites_with_data).sum();
+    let mut selected_indices = Vec::new();
+    let mut targets = BTreeMap::new();
+    for (index, place) in costs.iter().enumerate() {
+      if place.cost <= cutoff && !stays.contains(&place.edge) {
+        selected_indices.push(index);
+        targets.insert(place.edge, self.target_info(place, index, sites_with_data));
+      }
+    }
+    Ok(Some((reaching_indices(costs, selected_indices), targets)))
+  }
+
+  /// The candidate places scored in every partition at the lengths in `targets`, their
+  /// log-likelihoods summed and costs read directly from `targets`.
   fn scored(
     &self,
     radius: usize,
     candidates: &Candidates,
     division_from: usize,
-    at: &BTreeMap<GraphEdgeKey, Lengths>,
-    costs: &[PlaceCost],
+    targets: &BTreeMap<GraphEdgeKey, TargetInfo>,
   ) -> Result<Vec<Placement>, Report> {
     let mut summed: Option<Vec<Placement>> = None;
     for (index, walk) in self.walks.iter().enumerate() {
       let cache = self.caches.map(|c| &c[index]);
       let scored = walk
-        .scored_at(radius, candidates, division_from, at, false, cache)?
+        .scored_at(radius, candidates, division_from, targets, false, cache)?
         .into_iter()
         .map(|scored| match scored {
           Scored::Place(place) => Ok(place),
@@ -1754,15 +1811,7 @@ impl<'a> Placements<'a> {
         },
       }
     }
-    let costs = costs
-      .iter()
-      .map(|place| (place.edge, place.cost))
-      .collect::<BTreeMap<_, _>>();
-    let mut summed = summed.unwrap_or_default();
-    for place in &mut summed {
-      place.cost = costs.get(&place.target).copied().unwrap_or_default();
-    }
-    Ok(summed)
+    Ok(summed.unwrap_or_default())
   }
 }
 
@@ -1771,8 +1820,8 @@ struct Context<'a> {
   /// The root of the pruned subtree.
   subtree: GraphNodeKey,
   candidates: &'a Candidates,
-  /// The lengths each scored place is scored at.
-  at: &'a BTreeMap<GraphEdgeKey, Lengths>,
+  /// The starting lengths and summed cost of each selected place.
+  targets: &'a BTreeMap<GraphEdgeKey, TargetInfo>,
   /// Whether each scored place gives the rows of its three messages, for the fit, instead of its score.
   collect_rows: bool,
   /// The edges whose places give back the tree as it is, which are not scored.
@@ -1946,14 +1995,14 @@ impl Walk<'_> {
     Ok(())
   }
 
-  /// The candidate places within the radius scored in this partition at the lengths `at`, in the order the walk visits
-  /// them, which is the same in every partition.
+  /// The candidate places within the radius scored in this partition at the lengths in `targets`,
+  /// in the order the walk visits them, which is the same in every partition.
   fn scored_at(
     &self,
     radius: usize,
     candidates: &Candidates,
     division_from: usize,
-    at: &BTreeMap<GraphEdgeKey, Lengths>,
+    targets: &BTreeMap<GraphEdgeKey, TargetInfo>,
     collect_rows: bool,
     cache: Option<&SearchCache>,
   ) -> Result<Vec<Scored>, Report> {
@@ -1962,7 +2011,7 @@ impl Walk<'_> {
     let context = Context {
       subtree,
       candidates,
-      at,
+      targets,
       collect_rows,
       stays: &self.stays(cache)?,
       division_from,
@@ -2310,16 +2359,7 @@ impl Walk<'_> {
     let crossed = self.crossed(node, target);
     let next_key = cross_key(key, crossed.iter().copied());
     if context.candidates.scored(target.edge()) && !context.stays.contains(&target.edge()) {
-      let lengths = *context
-        .at
-        .get(&target.edge())
-        .ok_or_else(|| make_internal_report!("A scored place has no lengths"))?;
       let near_is_above = matches!(target, Step::Down(..));
-      let (near, far) = if near_is_above {
-        (lengths.above, lengths.below)
-      } else {
-        (lengths.below, lengths.above)
-      };
       places.push(if context.collect_rows {
         Scored::Rows {
           target: target.edge(),
@@ -2329,15 +2369,25 @@ impl Walk<'_> {
           near_is_above,
         }
       } else {
+        let info = *context
+          .targets
+          .get(&target.edge())
+          .ok_or_else(|| make_internal_report!("A scored place has no lengths"))?;
+        let (near, far) = if near_is_above {
+          (info.lengths.above, info.lengths.below)
+        } else {
+          (info.lengths.below, info.lengths.above)
+        };
         Scored::Place(Placement {
           target: target.edge(),
-          lengths,
+          lengths: info.lengths,
           log_lh: walk_phase("attachment", node.as_usize(), || {
             with_context("attachment", 3, || {
-              self.attachment_log_lh(frame, &outside, target, key, context, (near, far, lengths.pendant))
+              self.attachment_log_lh(frame, &outside, target, key, context, (near, far, info.lengths.pendant))
             })
           })?,
-          cost: 0,
+          #[cfg(test)]
+          cost: info.cost,
         })
       });
     }

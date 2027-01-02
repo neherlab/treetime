@@ -2744,4 +2744,157 @@ mod tests {
     assert!(fallbacks > 0, "expected rejected hub fallbacks under zero margin cap");
     Ok(())
   }
+
+  /// Exercises `TargetInfo` metadata reuse across ties, zero-length endpoints, identical siblings,
+  /// missing/deleted ranges, and interleaved (codon-position) partitions.
+  #[test]
+  fn test_target_metadata_matches_dense_across_ties_zero_arms_siblings_missing_and_interleaved_partitions()
+  -> Result<(), Report> {
+    // Polytomy with three identical zero-length siblings (S1, S2, S3), a zero-length attachment endpoint,
+    // symmetric tied sister branches (T1, T2), and a misplaced tip M with missing and deleted ranges.
+    let newick = "((S1:0.0,S2:0.0,S3:0.0,(A:0.05,M:0.05)am:0.08)poly:0.06,((T1:0.04,T2:0.04)tie:0.05,D:0.04)out:0.06)root;";
+    let seqs = BTreeMap::from(
+      [
+        ("S1", "ACGTACGTACGTACGTACGTACGT"),
+        ("S2", "ACGTACGTACGTACGTACGTACGT"),
+        ("S3", "ACGTACGTACGTACGTACGTACGT"),
+        ("A", "ACGTTTGTACGTACGTACGTACGT"),
+        ("M", "ACGTACNNNNNN------TTTTTT"),
+        ("T1", "ACGTACGTACGTACGTACTTTTTT"),
+        ("T2", "ACGTACGTACGTACGTACTTTTTT"),
+        ("D", "ACGTACGTACGTACGTACGTTTTT"),
+      ]
+      .map(|(name, seq)| (name.to_owned(), seq.as_bytes().to_vec())),
+    );
+    let NwkParse {
+      graph,
+      branch_lengths,
+      names,
+      ..
+    } = nwk_read(newick.as_bytes())?;
+    let case = Case {
+      tree: Tree::from_graph(&graph, &names, &branch_lengths)?,
+      seqs,
+      nonuniform: true,
+    };
+    let n_sites = 24;
+    let interleaved = (0..3)
+      .map(|offset| (offset..n_sites).step_by(3).collect_vec())
+      .collect_vec();
+    let gtrs = mixed_gtrs()?;
+    let run = Partitioned::from_columns(&case, &interleaved, &gtrs)?.sharing_one_alignment(&interleaved);
+    let states = run.states()?;
+    let messages = run.messages(&states);
+    let settings = RoundSettings::search(10, 0, 1e-4);
+
+    let edge_of = |tip: &str| -> Result<GraphEdgeKey, Report> {
+      run
+        .graph
+        .get_edges()
+        .map(|edge| edge.key())
+        .find(|&key| run.graph.edge_endpoints(key).is_ok_and(|(_, child)| &run.names[child] == tip))
+        .ok_or_else(|| eyre::eyre!("edge for {tip} not found"))
+    };
+    let (e_m, e_t1, e_t2) = (edge_of("M")?, edge_of("T1")?, edge_of("T2")?);
+
+    // Verify deterministic target-ID tie-breaking and dense-oracle agreement when T1 and T2 tie under M.
+    let m_placements = run.placements(&messages, e_m)?;
+    let m_fitted = m_placements.fitted_with(10, 0, 10, &settings.fit)?;
+    let m_rescored = rescoring_fitted(|| m_placements.fitted_with(10, 0, 10, &settings.fit))?;
+    assert_eq!(m_fitted.len(), m_rescored.len());
+    for (a, b) in izip!(&m_fitted, &m_rescored) {
+      assert_eq!(a.target, b.target);
+      assert_eq!(a.cost, b.cost);
+      assert_eq!(a.lengths, b.lengths);
+      assert!((a.log_lh.value() - b.log_lh.value()).abs() < 1e-8);
+    }
+    let pos_t1 = m_fitted.iter().position(|p| p.target == e_t1);
+    let pos_t2 = m_fitted.iter().position(|p| p.target == e_t2);
+    if let (Some(i1), Some(i2)) = (pos_t1, pos_t2) {
+      assert!(
+        (m_fitted[i1].log_lh.value() - m_fitted[i2].log_lh.value()).abs() < 1e-12,
+        "symmetric siblings T1 and T2 should tie"
+      );
+      if e_t1 < e_t2 {
+        assert!(i1 < i2, "tied targets must be ordered deterministically by target key");
+      } else {
+        assert!(i2 < i1, "tied targets must be ordered deterministically by target key");
+      }
+    }
+
+    // Verify every prunable edge matches the dense oracle at fitted lengths under zero_arms=true.
+    let mut expected = Scores::new();
+    let mut actual = Scores::new();
+    for edge in run.graph.get_edges() {
+      let (_, subtree) = run.graph.edge_endpoints(edge.key())?;
+      let pruned_idx = run.tree.index(&run.names[subtree])?;
+      let placements = run.placements(&messages, edge.key())?;
+      let fitted = placements.fitted_with(10, 0, 3, &settings.fit)?;
+      for (first, second) in fitted.iter().tuple_windows() {
+        let ord = second
+          .log_lh
+          .value()
+          .total_cmp(&first.log_lh.value())
+          .then_with(|| first.target.cmp(&second.target));
+        assert!(
+          ord != std::cmp::Ordering::Greater,
+          "fitted results must be deterministically sorted"
+        );
+      }
+      for place in fitted {
+        let (_, target_child) = run.graph.edge_endpoints(place.target)?;
+        let target_idx = run.tree.index(&run.names[target_child])?;
+        let key = format!("{} -> {}", &run.names[subtree], &run.names[target_child]);
+        let Lengths { above, below, pendant } = place.lengths;
+        let moved_nwk = run.tree.moved_at(pruned_idx, target_idx, above, below, pendant).newick();
+        expected.insert(key.clone(), run.summed_dense(&moved_nwk)?);
+        actual.insert(key, place.log_lh.value());
+      }
+    }
+    pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-8);
+
+    // Verify cached + sibling-deduplicated candidate selection matches uncached search on interleaved partitions.
+    let refined = Refined::new(run.graph.clone(), run.lengths.clone(), run.recons.clone(), &NoopCancel)?;
+    let cached_selected = select(&refined.graph, &refined.candidates(&settings)?, settings.margin)?;
+    let mut uncached = vec![];
+    refined.with_messages(|parts| {
+      for edge in refined.graph.get_edges() {
+        let pruned = edge.key();
+        if !MoveBatch::prunable(&refined.graph, pruned)? {
+          continue;
+        }
+        let placements = Placements::new(&refined.graph, &refined.lengths, pruned, parts)?;
+        let fit = FitSettings {
+          fit_above: refined.log_lh + settings.min_gain - settings.fit_margin,
+          ..settings.fit
+        };
+        for place in placements.fitted_with(settings.radius, settings.slack, settings.shortlist, &fit)? {
+          let gain = place.log_lh.value() - refined.log_lh;
+          if gain > settings.min_gain {
+            uncached.push(Candidate {
+              mv: Move {
+                pruned,
+                target: place.target,
+                lengths: place.lengths,
+              },
+              gain,
+            });
+          }
+        }
+      }
+      Ok(())
+    })?;
+    uncached.sort_by(|a, b| {
+      b.gain
+        .total_cmp(&a.gain)
+        .then_with(|| (a.mv.pruned, a.mv.target).cmp(&(b.mv.pruned, b.mv.target)))
+    });
+    let uncached_selected = select(&refined.graph, &uncached, settings.margin)?;
+    assert_eq!(cached_selected.chosen.len(), uncached_selected.chosen.len());
+    for (a, b) in izip!(&cached_selected.chosen, &uncached_selected.chosen) {
+      assert_eq!((a.mv.pruned, a.mv.target), (b.mv.pruned, b.mv.target));
+      assert!((a.gain - b.gain).abs() < 1e-8);
+    }
+    Ok(())
+  }
 }
