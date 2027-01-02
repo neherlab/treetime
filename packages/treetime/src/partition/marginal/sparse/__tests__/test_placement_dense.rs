@@ -9,7 +9,8 @@ mod tests {
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::placement::{
     FitSettings, Lengths, PartitionMessages, Placement, Placements, SearchCache, SiblingEquivalence, Walk,
-    rescoring_fitted, take_explicit_away, take_interned_away, take_saturated_away, without_clipping, without_interning,
+    audit_zero_arms, rescoring_fitted, take_explicit_away, take_interned_away, take_saturated_away, without_clipping,
+    without_interning,
   };
   use crate::partition::marginal::sparse::regraft::{Move, MoveBatch};
   use crate::partition::marginal::sparse::rounds::{Candidate, Refined, RoundSettings, candidates, select};
@@ -2750,8 +2751,116 @@ mod tests {
   #[test]
   fn test_target_metadata_matches_dense_across_ties_zero_arms_siblings_missing_and_interleaved_partitions()
   -> Result<(), Report> {
-    // Polytomy with three identical zero-length siblings (S1, S2, S3), a zero-length attachment endpoint,
-    // symmetric tied sister branches (T1, T2), and a misplaced tip M with missing and deleted ranges.
+    // Part A: Dedicated tie-breaking case (`zero_arms = false`) where symmetric targets `T1` and `T2`
+    // both survive the cost filter with an exact bit-identical `total_cmp` tie, while traversal order
+    // visits `T2` (larger `GraphEdgeKey`) before `T1` (smaller `GraphEdgeKey`). Removing the secondary
+    // `a.target.cmp(&b.target)` comparator in `fitted_with` would preserve traversal order and fail.
+    {
+      // After pruning `M`, the remaining tree `((T1:0.04,A1:0.04)c1:0.10,(T2:0.04,A2:0.04)c2:0.10)root`
+      // is exact mirror-symmetric. `T1` appears earlier in Newick order (`e_t1 < e_t2`), while walking
+      // from `c1m` takes `Step::Up` to `root -> c2 -> T2` before `Step::Down` into `c1 -> T1`.
+      let tie_newick =
+        "(((T1:0.04,A1:0.04)c1:0.05,M:0.05)c1m:0.05,(T2:0.04,A2:0.04)c2:0.10)root;";
+      let tie_seqs = BTreeMap::from(
+        [
+          ("T1", "ACGTACGTACGTACTTTTTTACGT"),
+          ("A1", "ACGTACGTACGTACGTACGTACGT"),
+          ("T2", "ACGTACGTACGTACTTTTTTACGT"),
+          ("A2", "ACGTACGTACGTACGTACGTACGT"),
+          ("M", "ACGTACNNNNNN--TTTTTTACGT"),
+        ]
+        .map(|(name, seq)| (name.to_owned(), seq.as_bytes().to_vec())),
+      );
+      let NwkParse {
+        graph,
+        branch_lengths,
+        names,
+        ..
+      } = nwk_read(tie_newick.as_bytes())?;
+      let case = Case {
+        tree: Tree::from_graph(&graph, &names, &branch_lengths)?,
+        seqs: tie_seqs,
+        nonuniform: true,
+      };
+      let n_sites = 24;
+      let interleaved = (0..3)
+        .map(|offset| (offset..n_sites).step_by(3).collect_vec())
+        .collect_vec();
+      let gtrs = mixed_gtrs()?;
+      let run = Partitioned::from_columns(&case, &interleaved, &gtrs)?.sharing_one_alignment(&interleaved);
+      let states = run.states()?;
+      let messages = run.messages(&states);
+      let edge_of = |tip: &str| -> Result<GraphEdgeKey, Report> {
+        run
+          .graph
+          .get_edges()
+          .map(|edge| edge.key())
+          .find(|&key| run.graph.edge_endpoints(key).is_ok_and(|(_, child)| &run.names[child] == tip))
+          .ok_or_else(|| eyre::eyre!("edge for {tip} not found"))
+      };
+      let (e_m, e_t1, e_t2) = (edge_of("M")?, edge_of("T1")?, edge_of("T2")?);
+      assert!(
+        e_t1 < e_t2,
+        "expected Newick order to assign e_t1 ({e_t1:?}) < e_t2 ({e_t2:?})"
+      );
+
+      let placements = run.placements(&messages, e_m)?;
+      let scored = placements.scores_within_slack(10, 0)?;
+      let trav_t1 = scored
+        .iter()
+        .position(|p| p.target == e_t1)
+        .ok_or_else(|| eyre::eyre!("T1 must survive cost filter"))?;
+      let trav_t2 = scored
+        .iter()
+        .position(|p| p.target == e_t2)
+        .ok_or_else(|| eyre::eyre!("T2 must survive cost filter"))?;
+      assert!(
+        trav_t2 < trav_t1,
+        "traversal order must visit T2 ({trav_t2}) before T1 ({trav_t1}) so key order opposes traversal order"
+      );
+
+      let no_zero_arms = FitSettings {
+        zero_arms: false,
+        ..RoundSettings::search(10, 0, 1e-4).fit
+      };
+      let fitted = placements.fitted_with(10, 0, 10, &no_zero_arms)?;
+      let rescored: BTreeMap<GraphEdgeKey, Placement> = rescoring_fitted(|| {
+        placements.fitted_with(10, 0, 10, &no_zero_arms)
+      })?
+      .into_iter()
+      .map(|place| (place.target, place))
+      .collect();
+      assert_eq!(fitted.len(), rescored.len());
+      for place in &fitted {
+        let re = rescored
+          .get(&place.target)
+          .ok_or_else(|| eyre::eyre!("rescored output missing target {:?}", place.target))?;
+        assert_eq!(place.cost, re.cost);
+        assert_eq!(place.lengths, re.lengths);
+        assert!((place.log_lh.value() - re.log_lh.value()).abs() < 1e-8);
+      }
+
+      let fit_t1 = fitted
+        .iter()
+        .position(|p| p.target == e_t1)
+        .ok_or_else(|| eyre::eyre!("T1 must appear in zero_arms=false fitted output"))?;
+      let fit_t2 = fitted
+        .iter()
+        .position(|p| p.target == e_t2)
+        .ok_or_else(|| eyre::eyre!("T2 must appear in zero_arms=false fitted output"))?;
+      assert_eq!(
+        fitted[fit_t1].log_lh.value().total_cmp(&fitted[fit_t2].log_lh.value()),
+        std::cmp::Ordering::Equal,
+        "symmetric targets T1 and T2 must produce an exact total_cmp tie"
+      );
+      assert!(
+        fit_t1 < fit_t2,
+        "exact ties must be ordered by ascending target key (T1 at {fit_t1} before T2 at {fit_t2})"
+      );
+    }
+
+    // Part B: Polytomy with three identical zero-length siblings (S1, S2, S3), zero-length endpoint
+    // merging (`zero_arms = true`), missing/deleted ranges, and interleaved codon-position partitions.
     let newick = "((S1:0.0,S2:0.0,S3:0.0,(A:0.05,M:0.05)am:0.08)poly:0.06,((T1:0.04,T2:0.04)tie:0.05,D:0.04)out:0.06)root;";
     let seqs = BTreeMap::from(
       [
@@ -2760,8 +2869,12 @@ mod tests {
         ("S3", "ACGTACGTACGTACGTACGTACGT"),
         ("A", "ACGTTTGTACGTACGTACGTACGT"),
         ("M", "ACGTACNNNNNN------TTTTTT"),
-        ("T1", "ACGTACGTACGTACGTACTTTTTT"),
-        ("T2", "ACGTACGTACGTACGTACTTTTTT"),
+        // T1 and T2 each carry a distinct derived substitution from `tie` that `M` does not share
+        // (pos 0: A->C on T1; pos 1: C->G on T2), so both edges have `changes = 1`, `near_only = 0`,
+        // `far_only = 1`, giving `above == 0.0` (attaching at their shared upper endpoint `tie`)
+        // with zero parsimony cost for `M`.
+        ("T1", "CCGTACGTACGTACGTACTTTTTT"),
+        ("T2", "AGGTACGTACGTACGTACTTTTTT"),
         ("D", "ACGTACGTACGTACGTACGTTTTT"),
       ]
       .map(|(name, seq)| (name.to_owned(), seq.as_bytes().to_vec())),
@@ -2796,30 +2909,81 @@ mod tests {
         .ok_or_else(|| eyre::eyre!("edge for {tip} not found"))
     };
     let (e_m, e_t1, e_t2) = (edge_of("M")?, edge_of("T1")?, edge_of("T2")?);
+    let (tie_parent_1, _) = run.graph.edge_endpoints(e_t1)?;
+    let (tie_parent_2, _) = run.graph.edge_endpoints(e_t2)?;
+    assert_eq!(tie_parent_1, tie_parent_2);
 
-    // Verify deterministic target-ID tie-breaking and dense-oracle agreement when T1 and T2 tie under M.
+    // Mandatory zero_arms=true endpoint-merge check: both T1 and T2 survive the cost filter with
+    // `above <= 0.0` (attaching at `tie`), so exactly one representative for node `tie` survives
+    // (the highest-scoring placement in `m_scored` attaching at `tie`) and every duplicate is absent.
     let m_placements = run.placements(&messages, e_m)?;
-    let m_fitted = m_placements.fitted_with(10, 0, 10, &settings.fit)?;
-    let m_rescored = rescoring_fitted(|| m_placements.fitted_with(10, 0, 10, &settings.fit))?;
-    assert_eq!(m_fitted.len(), m_rescored.len());
-    for (a, b) in izip!(&m_fitted, &m_rescored) {
-      assert_eq!(a.target, b.target);
-      assert_eq!(a.cost, b.cost);
-      assert_eq!(a.lengths, b.lengths);
-      assert!((a.log_lh.value() - b.log_lh.value()).abs() < 1e-8);
-    }
-    let pos_t1 = m_fitted.iter().position(|p| p.target == e_t1);
-    let pos_t2 = m_fitted.iter().position(|p| p.target == e_t2);
-    if let (Some(i1), Some(i2)) = (pos_t1, pos_t2) {
-      assert!(
-        (m_fitted[i1].log_lh.value() - m_fitted[i2].log_lh.value()).abs() < 1e-12,
-        "symmetric siblings T1 and T2 should tie"
-      );
-      if e_t1 < e_t2 {
-        assert!(i1 < i2, "tied targets must be ordered deterministically by target key");
+    let mut m_scored = m_placements.scores_within_slack(10, 0)?;
+    m_scored.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
+    let s1 = m_scored
+      .iter()
+      .find(|p| p.target == e_t1)
+      .ok_or_else(|| eyre::eyre!("T1 must survive cost filter before endpoint merge"))?;
+    let s2 = m_scored
+      .iter()
+      .find(|p| p.target == e_t2)
+      .ok_or_else(|| eyre::eyre!("T2 must survive cost filter before endpoint merge"))?;
+    assert!(
+      s1.lengths.above <= 0.0 && s2.lengths.above <= 0.0,
+      "both T1 and T2 must attach at their shared upper endpoint `tie`"
+    );
+    let mut at_tie = Vec::new();
+    for place in &m_scored {
+      let (upper, lower) = run.graph.edge_endpoints(place.target)?;
+      let endpoint = if place.lengths.above <= 0.0 {
+        Some(upper)
+      } else if place.lengths.below <= 0.0 {
+        Some(lower)
       } else {
-        assert!(i2 < i1, "tied targets must be ordered deterministically by target key");
+        None
+      };
+      if endpoint == Some(tie_parent_1) {
+        at_tie.push(place.target);
       }
+    }
+    assert!(
+      at_tie.len() >= 2 && at_tie.contains(&e_t1) && at_tie.contains(&e_t2),
+      "expected at least two eligible placements (including T1 and T2) attaching at `tie`, got {at_tie:?}"
+    );
+    let expected_survivor = at_tie[0];
+    let expected_dropped = &at_tie[1..];
+
+    let (m_fitted, audit) = audit_zero_arms(|| m_placements.fitted_with(10, 0, 10, &settings.fit));
+    let m_fitted = m_fitted?;
+    let m_rescored: BTreeMap<GraphEdgeKey, Placement> = rescoring_fitted(|| {
+      m_placements.fitted_with(10, 0, 10, &settings.fit)
+    })?
+    .into_iter()
+    .map(|place| (place.target, place))
+    .collect();
+    assert_eq!(m_fitted.len(), m_rescored.len());
+    for place in &m_fitted {
+      let re = m_rescored
+        .get(&place.target)
+        .ok_or_else(|| eyre::eyre!("rescored output missing target {:?}", place.target))?;
+      assert_eq!(place.cost, re.cost);
+      assert_eq!(place.lengths, re.lengths);
+      assert!((place.log_lh.value() - re.log_lh.value()).abs() < 1e-8);
+    }
+    assert!(
+      audit.merged >= expected_dropped.len(),
+      "expected at least {} merged endpoint duplicates, got {}",
+      expected_dropped.len(),
+      audit.merged
+    );
+    assert!(
+      m_fitted.iter().any(|p| p.target == expected_survivor),
+      "endpoint-merge representative {expected_survivor:?} must survive"
+    );
+    for &dropped in expected_dropped {
+      assert!(
+        !m_fitted.iter().any(|p| p.target == dropped),
+        "endpoint-merge duplicate {dropped:?} must be absent"
+      );
     }
 
     // Verify every prunable edge matches the dense oracle at fitted lengths under zero_arms=true.
