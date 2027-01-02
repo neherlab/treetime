@@ -413,21 +413,12 @@ impl Mat {
       let old_subs = self.edge_subs(edge);
       let old_cost = costs.edge_cost(old_subs);
       let old_count = old_subs.len();
-      let mut new_subs: BTreeMap<usize, Sub> = old_subs.iter().map(|sub| (sub.pos(), sub.clone())).collect();
-      let sample = self.sample_of(child);
-      for &(pos, old, new) in &changes {
-        let child_state = new_subs.remove(&pos).map_or(old, |sub| sub.qry());
-        let free = sample.is_some_and(|sample| allows(sample, pos, new));
-        if child_state != new && !free {
-          new_subs.insert(pos, Sub::new(new, pos, child_state)?);
-        }
-      }
-      let new_subs_vec = new_subs.into_values().collect_vec();
-      let new_cost = costs.edge_cost(&new_subs_vec);
-      let new_count = new_subs_vec.len();
+      let new_subs = restate_child_subs(old_subs.iter().cloned(), &changes, self.sample_of(child), allows)?;
+      let new_cost = costs.edge_cost(&new_subs);
+      let new_count = new_subs.len();
       delta_score = delta_score.saturating_add(new_cost.saturating_sub(old_cost));
-      delta_parsimony += isize::try_from(new_count).unwrap_or(isize::MAX)
-        - isize::try_from(old_count).unwrap_or(isize::MAX);
+      delta_parsimony +=
+        isize::try_from(new_count).unwrap_or(isize::MAX) - isize::try_from(old_count).unwrap_or(isize::MAX);
     }
     Ok((delta_score, delta_parsimony))
   }
@@ -444,16 +435,8 @@ impl Mat {
       return Ok(());
     }
     for (child, edge) in self.children(node).collect_vec() {
-      let mut subs: BTreeMap<usize, Sub> = self.take_subs(edge).into_iter().map(|sub| (sub.pos(), sub)).collect();
-      let sample = self.sample_of(child);
-      for &(pos, old, new) in &changes {
-        let child_state = subs.remove(&pos).map_or(old, |sub| sub.qry());
-        let free = sample.is_some_and(|sample| allows(sample, pos, new));
-        if child_state != new && !free {
-          subs.insert(pos, Sub::new(new, pos, child_state)?);
-        }
-      }
-      let subs = subs.into_values().collect_vec();
+      let old_subs = self.take_subs(edge);
+      let subs = restate_child_subs(old_subs, &changes, self.sample_of(child), &allows)?;
       let depth = self.depth_below(child) + subs.len();
       let mut added = self.sketch_below(child);
       for sub in &subs {
@@ -663,6 +646,26 @@ fn state_changes(
     .collect_vec()
 }
 
+/// Pure sparse rewrite of a child edge's substitutions when its parent changes state according to
+/// `changes` `(pos, old_parent, new_parent)`. Ambiguous sample tips follow `new_parent` for free
+/// whenever `allows(sample, pos, new_parent)` holds.
+fn restate_child_subs(
+  old_subs: impl IntoIterator<Item = Sub>,
+  changes: &[(usize, AsciiChar, AsciiChar)],
+  sample: Option<usize>,
+  allows: &impl Fn(usize, usize, AsciiChar) -> bool,
+) -> Result<Vec<Sub>, Report> {
+  let mut subs: BTreeMap<usize, Sub> = old_subs.into_iter().map(|sub| (sub.pos(), sub)).collect();
+  for &(pos, old, new) in changes {
+    let child_state = subs.remove(&pos).map_or(old, |sub| sub.qry());
+    let free = sample.is_some_and(|sample| allows(sample, pos, new));
+    if child_state != new && !free {
+      subs.insert(pos, Sub::new(new, pos, child_state)?);
+    }
+  }
+  Ok(subs.into_values().collect())
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct CollapsedUnary {
   pub(crate) node: GraphNodeKey,
@@ -680,4 +683,141 @@ pub(crate) struct DetachUndo {
   pub(crate) collapsed: Option<CollapsedUnary>,
   pub(crate) reattach_hint: [Option<GraphNodeKey>; 2],
   pub(crate) delta_score: i64,
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::alphabet::alphabet::Alphabet;
+  use crate::build::costs::RateModel;
+  use crate::build::counts::{ColumnAssignment, collect_mat_mutation_stats};
+  use crate::build::query::Query;
+  use crate::progress::NoopProgress;
+
+  fn sub(reff: u8, pos: usize, qry: u8) -> Sub {
+    Sub::new(
+      AsciiChar::from_byte_unchecked(reff),
+      pos,
+      AsciiChar::from_byte_unchecked(qry),
+    )
+    .expect("valid sub")
+  }
+
+  #[test]
+  fn simulated_and_committed_restate_agree_across_reversions_ambiguity_polytomy_and_rebuild_boundary()
+  -> Result<(), Report> {
+    // Polytomy at `hub` with 4 direct children:
+    //  - leaf_rev (sample 0): carries a reversion (0:C->A) and a distinct mutation (1:A->G)
+    //  - leaf_ambig (sample 1): IUPAC R={A,G} at site 1, N at site 2 (can follow parent for free!)
+    //  - leaf_strict (sample 2): canonical states (cannot follow parent for free)
+    //  - child_int (internal): never free, has grandchild leaves below it (acts as local rebuild boundary)
+    let alphabet = Alphabet::default();
+    let reference = Seq::try_from_str("AAAAAAAAAA")?;
+    let mut graph = Graph::new();
+    let root = graph.add_node();
+    let hub = graph.add_node();
+    let leaf_rev = graph.add_node();
+    let leaf_ambig = graph.add_node();
+    let leaf_strict = graph.add_node();
+    let child_int = graph.add_node();
+    let gc0 = graph.add_node();
+    let gc1 = graph.add_node();
+
+    let e_hub = graph.add_edge(root, hub)?;
+    let e_rev = graph.add_edge(hub, leaf_rev)?;
+    let e_ambig = graph.add_edge(hub, leaf_ambig)?;
+    let e_strict = graph.add_edge(hub, leaf_strict)?;
+    let e_int = graph.add_edge(hub, child_int)?;
+    let e_gc0 = graph.add_edge(child_int, gc0)?;
+    let e_gc1 = graph.add_edge(child_int, gc1)?;
+
+    let max_e = [e_hub, e_rev, e_ambig, e_strict, e_int, e_gc0, e_gc1]
+      .into_iter()
+      .map(GraphEdgeKey::as_usize)
+      .max()
+      .unwrap_or(0);
+    let mut subs = vec![Vec::new(); max_e + 1];
+    subs[e_hub.as_usize()] = vec![sub(b'A', 0, b'C'), sub(b'A', 3, b'T')];
+    subs[e_rev.as_usize()] = vec![sub(b'C', 0, b'A'), sub(b'A', 1, b'G')];
+    subs[e_ambig.as_usize()] = vec![sub(b'C', 0, b'T')];
+    subs[e_strict.as_usize()] = vec![sub(b'T', 3, b'G')];
+    subs[e_int.as_usize()] = vec![sub(b'A', 1, b'G'), sub(b'A', 2, b'C')];
+    subs[e_gc0.as_usize()] = vec![sub(b'A', 4, b'G')];
+    subs[e_gc1.as_usize()] = vec![sub(b'A', 5, b'T')];
+
+    let samples = BTreeMap::from([(leaf_rev, 0), (leaf_ambig, 1), (leaf_strict, 2), (gc0, 3), (gc1, 4)]);
+    let base_mat = Mat::from_parts(graph, root, reference.clone(), subs, samples);
+
+    let seqs = [
+      Seq::try_from_str("AGATATAAAA")?, // sample 0: rev at 0 -> A, G at 1, T at 3
+      Seq::try_from_str("TRNTAAAAAA")?, // sample 1: T at 0, R={A,G} at 1, N at 2, T at 3
+      Seq::try_from_str("CAAGAAAAAA")?, // sample 2: C at 0, G at 3
+      Seq::try_from_str("CGCTGAAAAA")?, // sample 3: grandchild
+      Seq::try_from_str("CGCTATAAAA")?, // sample 4: grandchild
+    ];
+    let queries: Vec<Query> = seqs
+      .iter()
+      .map(|s| Query::from_seq(s, &reference, &alphabet))
+      .collect();
+    let allows = |sample: usize, pos: usize, state: AsciiChar| {
+      queries[sample]
+        .states(pos, &reference)
+        .is_none_or(|states| states.contains(state))
+    };
+
+    let assign = ColumnAssignment::whole(reference.len());
+    let stats_mut = collect_mat_mutation_stats(&base_mat, &alphabet, &assign, None)?;
+    let profiled = ProfiledCosts::compile(&stats_mut, &alphabet, &assign, None, RateModel::Directed, 1, &NoopProgress)?;
+    let uniform = ProfiledCosts::uniform();
+
+    // Change hub's incoming edge so hub changes at:
+    // - site 0: C -> A (reverts back to reference; leaf_rev's C->A disappears!)
+    // - site 1: A -> G (matches leaf_rev's G and child_int's G; leaf_ambig allows G via R for free!)
+    // - site 2: A -> T (leaf_ambig allows T via N for free; child_int changes A->C into T->C!)
+    // - site 3: T -> C (leaf_strict changes T->G into C->G)
+    let new_hub_edge_subs = vec![sub(b'A', 1, b'G'), sub(b'A', 2, b'T'), sub(b'A', 3, b'C')];
+
+    for costs in [&uniform, &profiled] {
+      let mut mat = base_mat.clone();
+      let old_state = mat.node_state(hub);
+      // Compute expected new_state for hub by replacing e_hub's subs.
+      let mut sim_mat = base_mat.clone();
+      sim_mat.set_subs(e_hub, new_hub_edge_subs.clone());
+      let new_state = sim_mat.node_state(hub);
+
+      let (sim_ds, sim_dp) = mat.simulated_restate_delta(hub, &old_state, &new_state, &allows, costs)?;
+
+      // Apply the exact same hub-edge change and commit restate.
+      mat.set_subs(e_hub, new_hub_edge_subs.clone());
+      let before_score = costs.tree_score(&mat);
+      let before_pars = mat.parsimony();
+      mat.restate(hub, &old_state, allows)?;
+      let after_score = costs.tree_score(&mat);
+      let after_pars = mat.parsimony();
+
+      assert_eq!(after_score - before_score, sim_ds, "restate score delta mismatch");
+      assert_eq!(
+        isize::try_from(after_pars).unwrap_or(isize::MAX) - isize::try_from(before_pars).unwrap_or(isize::MAX),
+        sim_dp,
+        "restate parsimony delta mismatch"
+      );
+
+      // Verify specific biological semantics on each child edge:
+      // 1. leaf_rev had (0:C->A, 1:A->G); hub is now (0:A, 1:G, 2:T, 3:C) -> 0 & 1 disappear, 2:T->A and 3:C->T appear
+      let rev_subs = mat.edge_subs(e_rev);
+      assert_eq!(rev_subs, &[sub(b'T', 2, b'A'), sub(b'C', 3, b'T')]);
+      // 2. leaf_ambig allows G at 1 (R) and T at 2 (N) for free -> only 0:A->T and 3:C->T remain
+      let ambig_subs = mat.edge_subs(e_ambig);
+      assert_eq!(ambig_subs, &[sub(b'A', 0, b'T'), sub(b'C', 3, b'T')]);
+      // 3. internal child is never free -> 1:A->G disappears, 0:A->C, 2:T->C, 3:C->T remain
+      let int_subs = mat.edge_subs(e_int);
+      assert_eq!(int_subs, &[sub(b'A', 0, b'C'), sub(b'T', 2, b'C'), sub(b'C', 3, b'T')]);
+      // 4. Grandchild edges below the boundary internal node stay untouched
+      assert_eq!(mat.edge_subs(e_gc0), &[sub(b'A', 4, b'G')]);
+      assert_eq!(mat.edge_subs(e_gc1), &[sub(b'A', 5, b'T')]);
+      // 5. Subtree depth/sketch invariants below hub remain conservative upper bounds
+      assert!(mat.depth_below(hub) >= mat.edge_subs(e_int).len() + mat.depth_below(child_int));
+    }
+    Ok(())
+  }
 }
