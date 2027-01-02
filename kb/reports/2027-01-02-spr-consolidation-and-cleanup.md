@@ -12,11 +12,13 @@
 | Cleanup 2b | `555157ac4` | Extract shared pure sparse `restate_child_subs` in [mat.rs](../../packages/treetime/src/build/mat.rs) |
 | Cleanup 2c | `8d3c64b6a` | Reuse selected `TargetInfo` metadata and `reaching_indices` in [placement.rs](../../packages/treetime/src/partition/marginal/sparse/placement.rs) |
 | Step 3 documentation | `6be711e46` | Restore & correct [adaptive discovery report](2027-01-02-adaptive-likelihood-spr-discovery.md); add reconciled [adaptive discovery](../proposals/adaptive-likelihood-spr-discovery.md) and [builder](../proposals/profiled-mutation-costs-and-hypervariable-partitions.md) proposals |
+| Consolidation report (initial) | `6c64ca782` | Initial dated consolidation and cleanup report |
+| Validation test hardening | `376d23f59` | Make exact tie-ordering (`zero_arms = false`, traversal vs key order) and endpoint-merge (`zero_arms = true`) assertions mandatory in [test_placement_dense.rs](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_placement_dense.rs) |
 | Experimental reference (kept off `sparse-spr`) | `8e674f047`, `85f1a37ec` | Archived on `adaptive-lh-spr` for reproduction; excluded from `sparse-spr` |
 
 All search policies and stopping rules remain strictly unchanged: radius 10, zero count slack relative to the best alternative, shortlist 3, endpoint merging, pendant/slide zero-arm shortcut, local-first prune scheduling with fallback, batch verification, and uniform native builder default.
 
-### Production vs Test Code Size (`82ac392be..8d3c64b6a`)
+### Production vs Test Code Size (`82ac392be..376d23f59`)
 
 | File | Production Delta | Test Delta |
 |---|---|---|
@@ -24,8 +26,8 @@ All search policies and stopping rules remain strictly unchanged: radius 10, zer
 | [build/spr.rs](../../packages/treetime/src/build/spr.rs) | `+13 / -6` (`+7`) | `+96 / -0` |
 | [build/mat.rs](../../packages/treetime/src/build/mat.rs) | `+28 / -24` (`+4`) | `+136 / -0` |
 | [partition/marginal/sparse/placement.rs](../../packages/treetime/src/partition/marginal/sparse/placement.rs) | `+148 / -98` (`+50`) | `+0 / -0` |
-| [partition/marginal/sparse/__tests__/test_placement_dense.rs](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_placement_dense.rs) | `+0 / -0` | `+153 / -0` |
-| **Total** | **`+294 / -198` (`+96` net)** | **`+493 / -0`** |
+| [partition/marginal/sparse/__tests__/test_placement_dense.rs](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_placement_dense.rs) | `+0 / -0` | `+317 / -0` |
+| **Total** | **`+294 / -198` (`+96` net)** | **`+657 / -0`** |
 
 ## Benchmark Environment and Commands
 
@@ -72,26 +74,75 @@ Every builder output across all 6 cases is **100% bit-identical** to `82ac392be`
 ## Likelihood Placement Walk Cleanup (Step 2c)
 
 - **2c (`8d3c64b6a`):** In [placement.rs](../../packages/treetime/src/partition/marginal/sparse/placement.rs), replaced `reaching(costs, score)` with `reaching_indices(costs, indices)` to avoid scanning all `PlaceCost` records; introduced `TargetInfo { cost_index, lengths, #[cfg(test)] cost }` built only for selected candidates in `select_within_slack`, removing two full-radius `BTreeMap` allocations per prune and eliminating the linear `places.iter().find(...)` lookup in `fitted_with`; guarded dead non-test `Placement.cost` with `#[cfg(test)]`; replaced `fitted_at: BTreeMap` with `Vec` plus deterministic `.then_with(|| a.target.cmp(&b.target))` tie-breaking while preserving the separate score and row-gathering passes.
-- Added dense-oracle unit test `test_target_metadata_matches_dense_across_ties_zero_arms_siblings_missing_and_interleaved_partitions` exercising ties, zero-length endpoints, identical siblings, missing/deleted ranges, and interleaved codon-position partitions.
+- Added dense-oracle unit test `test_target_metadata_matches_dense_across_ties_zero_arms_siblings_missing_and_interleaved_partitions` (hardened in `376d23f59`) with two mandatory unconditional checks:
+  - **Part A (`zero_arms = false`):** symmetric mirror targets `T1` and `T2` both survive the cost filter with an exact bit-identical `total_cmp` tie while traversal order visits `T2` before `T1` (opposing ascending `GraphEdgeKey` order `e_t1 < e_t2`), so removing `.then_with(|| a.target.cmp(&b.target))` fails the test.
+  - **Part B (`zero_arms = true`):** `T1` and `T2` carry distinct derived substitutions giving `above <= 0.0` at shared upper endpoint `tie`; asserts both survive the pre-merge shortlist, the highest-scoring representative for `tie` survives, all endpoint duplicates are absent, and `audit_zero_arms` records the merges, alongside dense-oracle LH and cached-vs-uncached checks on interleaved codon partitions with identical siblings and missing/deleted ranges.
 
-### Exact Behavior Verification (`82ac392be` vs `8d3c64b6a`)
+### 1. Shipped `--profile dist` Validation on Partitioned Dengue (`555157ac4` vs `8d3c64b6a`)
 
-All round logs, candidate counts, chosen batches, rejection causes, predicted/realized gains, final log-likelihoods, primitive call/unit counts, and the frozen-layout partitioned `optimize --spr` output Newick (`SHA-256: 9a5edbc4cad6`) matched **bit-for-bit**:
+To directly resolve the default `[profile.release]` regression observed on `part_opt dengue_500` (`94.84s -> 99.81s`), clean uninstrumented binaries were built from detached worktrees with `cargo build --locked --profile dist --bin treetime` (fat LTO, `codegen-units = 1`, `incremental = false`, overflow checks off; all `CARGO_PROFILE_*` overrides cleared) and run serially in 5 alternating pairs (`RAYON_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1`) on the original frozen `dengue_500` codon + hypervariable inputs:
+
+- **Input provenance (SHA-256):**
+  - `layout.yaml`: `ecb965e0c4e0987cd7ccb6f20d0e31f015ef9578afcf831c124ac211d2a8c1f3`
+  - `start.nwk`: `bea3f42e2e353b1b8b3ef849ed0718f0dd00a9e422065243a5ec1f3d30193aad`
+  - `data/dengue/500/aln.fasta.xz`: `70061eb7cd9656caaac9b81e7b45e66f43898a7d068a95d9b229fbe2e297e986`
+  - `data/dengue/500/annotation.gff3`: `581eff99b05823fc3a8802f1b931715af783e05e55f972b34ddfad996f7cc331`
+- **Built binary SHA-256:**
+  - `treetime_555157ac4`: `be2d95330859852c8f21dc1d2e034401030c8cc1cf19c5f135977e5e0ae31e70`
+  - `treetime_8d3c64b6a`: `6579748a19fce0ad3575b3fe19e815f634eb3bca26f6e650c6f26e074504be45`
+- **Timed command:**
+  ```sh
+  /usr/bin/time -v -o "$log.time" timeout 300 "$bin" optimize \
+    --config "$frozen/layout.yaml" -t "$frozen/start.nwk" \
+    --spr --keep-root -j 1 -O "$out" >"$log.stdout" 2>"$log.stderr"
+  ```
+- **Output & convergence equivalence (all 10 timed runs + diagnostic `--verbosity info --output-tracelog` pair):**
+  - `optimize.nwk` SHA-256: `9a5edbc4cad6bfb7` (identical across all 10 runs and both revisions; matches `82ac392be`).
+  - `optimize.model.json` SHA-256: `4c783674f1c5bc51` (identical across both revisions).
+  - `trace.tsv`: byte-for-byte identical across all 13 evaluation rows (`sequence` `-161397.047 -> -161152.920` -> SPR cycle 1 accepted `12` moves `-161037.715` -> `-161036.712` -> SPR cycle 2 accepted `0` moves -> `sequence-and-indels` final `-161356.81554490054`, stopped at iteration 4 with `< 0.1` change).
+
+| Revision (`--profile dist`) | Individual Wall Times (s) | Wall Median [Range] | User Median | Peak RSS Median [Range] | `perf stat` Cycles / Instructions / Branches |
+|---|---|---|---|---|---|
+| `555157ac4` (pre-2c) | `43.78, 42.56, 43.93, 43.69, 44.81` | `43.780s [42.56–44.81]` | `43.610s` | `160.79 MB [160.65–161.52]` | `176.771B / 608.321B / 88.127B` |
+| `8d3c64b6a` (Step 2c) | `42.14, 44.26, 44.55, 44.52, 43.90` | `44.260s [42.14–44.55]` | `44.180s` | `165.08 MB [163.43–165.84]` | `177.089B / 608.154B / 88.100B` |
+| **Paired delta (`8d3c64b6a - 555157ac4`)** | `[-1.64, +1.70, +0.62, +0.83, -0.91]` | **med `+0.620s`, mean `+0.120s`** | **med `+0.640s`, mean `+0.142s`** | **`+4.29 MB` (`+2.7%`)** | **`+0.18%` cyc / `-167M` (`-0.03%`) inst / `-27M` (`-0.03%`) br** |
+
+**Measured conclusion vs remaining discrepancy:**
+- Under the shipped `--profile dist` build, `8d3c64b6a` is **wall-time neutral** on partitioned Dengue (mean paired delta `+0.120s` / `+0.27%`, within `±1.7s` run-to-run variance) while executing `167M` fewer instructions and `27M` fewer branches (`+4.3 MB` peak RSS under jemalloc).
+- **Remaining default-`release` discrepancy (reported separately):** Under the development `[profile.release]` (`codegen-units = 16`, `incremental = true`, `lto = "off"`), `part_opt dengue_500` measured `94.84s -> 99.81s` (`+5.2%`) and `rsv_a_1000` measured `8.72s -> 8.93s` (`+2.4%`, untouched `Fit` `+4.5%`). On `rsv_a_1000`, `perf report` established that `ndarray::dimension::offset_from_low_addr_ptr_to_logical_ptr::<Dim<[usize; 1]>>` shifted from inlined (`<0.3%`) to `#1` hotspot (`9.07B` instructions, `7.80%`) across `codegen-units = 16` boundaries; on Dengue, `--profile dist` eliminates the slowdown, while the development `release` discrepancy remains a known `codegen-units = 16` sensitivity rather than an algorithmic regression.
+- **Unmeasured allocation/phase breakdown:** Direct allocator call counts and per-phase rejected-prune timings separating `reaching`, target selection, preliminary scoring, and fitting were not separately instrumented and are explicitly left unmeasured.
+
+### 2. Byte-for-Byte Search Equivalence Verification (`82ac392be` vs `8d3c64b6a`)
+
+Temporary test-only tracing was added identically to detached worktrees of `82ac392be` and `8d3c64b6a` (built with identical `--release` settings and kept completely out of timed/production binaries), recording in deterministic order with `f64::to_bits()` hex encoding and stable edge/node IDs:
+- **Per prune (`placement.rs`):** `PRUNE` edge ID, `ELIGIBLE` target IDs and summed costs in traversal order, `PRELIM` scores and starting lengths (`above`, `below`, `pendant`) in traversal order, `SHORTLIST_PRE` ordered shortlist before endpoint merging, `SURVIVE` surviving targets after endpoint merging, and `FITTED` targets, costs, fitted lengths, and fitted log-LH in returned order.
+- **Per round (`rounds.rs`):** `ROUND` summary (`searched`, `total`, `cands`, `accepted`, final `log_lh`), ordered `CHOSEN` `(pruned, target, lengths, gain)` pairs, `REJECTED` causes/counts/gains, `ATTEMPT` `(moves, predicted, realised)` records, and canonical sorted `TOPO` `(edge: parent->child: length)` state.
+
+All seven traces matched **100% byte-for-byte** (`0` ULP differences, `0` ordering differences, `0` topology/branch-length differences):
+
+| Workload | Exact Match | Trace Size (bytes) | Lines | Prunes | Rounds | SHA-256 (first 16 hex, both revisions) |
+|---|---|---|---|---|---|---|
+| `dense_partitions_filter` | **Byte-identical** | `124,409` | `1,998` | `153` | `0` | `19b99508169df5a6` |
+| `dense_interleaved_indels` | **Byte-identical** | `1,434,054` | `23,532` | `1,374` | `0` | `5d11580871d48a31` |
+| `ebola_362` (`SPR_ROUNDS=1`) | **Byte-identical** | `458,542` | `6,618` | `508` | `1` | `13c92c6657f28650` |
+| `ncov_500` (`SPR_ROUNDS=1`) | **Byte-identical** | `708,345` | `10,049` | `694` | `1` | `e9509cef34a63b18` |
+| `mpox_500` (`SPR_ROUNDS=1`) | **Byte-identical** | `1,995,670` | `24,819` | `695` | `1` | `04b4086ec0bf6630` |
+| `rsv_a_1000` (`SPR_ROUNDS=1`) | **Byte-identical** | `831,780` | `14,277` | `1,713` | `1` | `865cb45c6e5cb91b` |
+| `ebola_362` (`SPR_ROUNDS=10`, incl. empty round 3) | **Byte-identical** | `1,838,564` | `26,577` | `2,043` | `4` | `5d32994b3c7dcac7` |
+
+### 3. Round-Harness Timings (`release` and `codegen-units = 1` Hardware Counters)
 
 | Benchmark | Rounds | Candidates / Chosen / Accepted | Final Log-LH (Gain) | Control `82ac392be` (default `release`) | Step 2c `8d3c64b6a` (default `release`) | Peak RSS (Ctrl / 2c) |
 |---|---|---|---|---|---|---|
 | `rounds1 ebola_362` | 1 | `9 / 4 / Some(4)` | `-37030.226 (+2.596)` | `1.040s [1.030–1.040]` | `1.010s [1.000–1.010]` | `66.6 / 66.1 MB` |
 | `rounds1 ncov_500` | 1 | `18 / 7 / Some(7)` | `-73691.044 (+46.208)` | `1.470s [1.400–1.490]` | `1.430s [1.430–1.460]` | `71.4 / 71.3 MB` |
 | `rounds1 mpox_500` | 1 | `11 / 1 / Some(1)` | `-310447.377 (+3.917)` | `3.420s [3.390–3.480]` | `3.460s [3.390–3.480]` | `259.8 / 260.1 MB` |
-| `rounds1 rsv_a_1000` | 1 | `35 / 14 / Some(14)` | `-248820.924 (+19.548)` | `8.720s [8.700–8.780]` | `8.930s [8.730–9.760]`* | `125.3 / 125.7 MB` |
+| `rounds1 rsv_a_1000` | 1 | `35 / 14 / Some(14)` | `-248820.924 (+19.548)` | `8.720s [8.700–8.780]` | `8.930s [8.730–9.760]` | `125.3 / 125.7 MB` |
 | `roundsFull ebola_362` | 4 (incl. empty) | `9,2,3,0` | `-37021.939 (+10.883)` | `3.540s [3.510–3.570]` | `3.430s [3.300–3.490]` | `66.6 / 66.2 MB` |
 | `roundsFull ncov_500` | 10 (incl. empty) | `18,15,9,2,2,1,7,3,1,0` | `-73664.441 (+72.811)` | `12.000s [12.000–12.240]` | `11.940s [11.570–12.090]` | `71.3 / 71.1 MB` |
-| `part_opt dengue_500` (frozen layout) | full | Newick `9a5edbc4cad6` | identical | `94.840s [93.870–94.970]` | `99.810s [98.720–101.500]`* | `166.0 / 165.8 MB` |
+| `part_opt dengue_500` (frozen layout) | full | Newick `9a5edbc4cad6` | `-161356.816` | `94.840s [93.870–94.970]` | `99.810s [98.720–101.500]` | `166.0 / 165.8 MB` |
 
-*\*Investigation of the default `[profile.release]` discrepancy on `rsv_a_1000` and `part_opt dengue_500`:*
-Under `[profile.release]` (`codegen-units = 16`, `incremental = true`, `lto = "off"`), `SPR_PRIMITIVES=summary` showed `Other` dropping `-4.0%` to `-14.9%` on `ebola_362`/`ncov_500`/`mpox_500`, while untouched `Fit` increased `+4.5%` to `+11%` despite identical call/unit counts (`2,285` calls / `3,863` free arms on `rsv_a_1000`). Profiling with `perf stat` and `perf report` on `rsv_a_1000` identified the exact cause: editing `placement.rs` shifted generic `ndarray` monomorphizations across `codegen-units = 16` boundaries, causing `ndarray::dimension::offset_from_low_addr_ptr_to_logical_ptr::<Dim<[usize; 1]>>` to jump from inlined (`<0.3%`) to `#1` hotspot (`9.07B` instructions, `7.80%` of total execution).
-
-Rebuilding both `555157ac4` (pre-2c) and `8d3c64b6a` (Step 2c) with `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_INCREMENTAL=false` (eliminating cross-CGU inlining noise, matching `[profile.dist]`) confirmed that Step 2c reduces instructions, branches, cycles, and `Other` primitive time across **every** fixture:
+Rebuilding `555157ac4` (pre-2c) and `8d3c64b6a` (Step 2c) with `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_INCREMENTAL=false` confirmed consistent instruction, cycle, and `Other`-primitive reductions across all four round-harness fixtures:
 
 | Fixture (`CGU = 1`) | Base Cycles | Step 2c Cycles (Delta) | Base Instructions | Step 2c Instructions (Delta) | `Other` Primitive (Base -> 2c) |
 |---|---|---|---|---|---|
@@ -107,8 +158,8 @@ Rebuilding both `555157ac4` (pre-2c) and `8d3c64b6a` (Step 2c) with `CARGO_PROFI
 
 ## Final Verification
 
-Run from clean integration worktree `/home/richard/Projects/treetime-spr-consolidation` with `RAYON_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1`:
+Run from clean integration worktree `/home/richard/Projects/treetime-spr-consolidation` at `376d23f59` with `RAYON_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1`:
 
 - `cargo clippy -p treetime -p app-commands --lib --tests -- -D warnings`: **0 warnings**
-- `cargo test --release -p treetime --lib -- build:: partition::hypervariable partition::layout_export partition::marginal::sparse:: optimize::__tests__::test_spr_refinement --test-threads=1`: **502 passed, 0 failed, 22 ignored** (`164.41s`; up from 498 passed at `82ac392be`)
-- `cargo test --release -p app-commands --lib -- test_hypervariable_layout test_alignment_partitions --test-threads=1`: **11 passed, 0 failed** (`1.73s`)
+- `cargo test --release -p treetime --lib -- build:: partition::hypervariable partition::layout_export partition::marginal::sparse:: optimize::__tests__::test_spr_refinement --test-threads=1`: **502 passed, 0 failed, 22 ignored** (`154.80s`; up from 498 passed at `82ac392be`)
+- `cargo test --release -p app-commands --lib -- test_hypervariable_layout test_alignment_partitions --test-threads=1`: **11 passed, 0 failed** (`1.63s`)
