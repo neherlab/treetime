@@ -1,6 +1,9 @@
 # A persistent composition index for sparse Fitch sequences
 
-Proposal, 2026-12-30. Source baseline `6fb5af6c5`. The saturation experiment is on `sparse-spr-saturation` at `54f41a491`. No implementation yet.
+> [!NOTE]
+> Implemented through shared snapshots. [CompositionIndex](../../packages/treetime/src/partition/storage/composition_index.rs) stores persistent blocks. [PathStates](../../packages/treetime/src/partition/marginal/sparse/path_states.rs) can upgrade to full reading modes lazily. The open experiments are [incremental refresh](../issues/N-sparse-composition-refresh.md) and [combined sweeping](../issues/N-sparse-composition-sweep.md). The stages below describe the original design.
+
+Proposal, 2026-12-30. Source baseline `6fb5af6c5`. The saturation experiment is on `sparse-spr-saturation` at `54f41a491`.
 
 **Make interval composition a property of the sparse sequence representation.** A caller supplies a partition, node, reading mode and interval. The answer is a vector of exact canonical letter counts. A product can query a new intersection without reconstructing the node, walking to the root or preparing a batch. Unchanged sequence regions share storage between nodes and across accepted edits. Rejected placements only read the index.
 
@@ -106,8 +109,8 @@ No constraint requires maintaining an index inside the native Mat refinement loo
 
 | Step | Deliverable | Decision |
 |---|---|---|
-| 1 | [Trace and prototype](../issues/N-sparse-composition-checkpoints.md) immutable source blocks and persistent replacements. Replay real queries, including explicit exclusions, in their original order. | Compare current reader, indexed root plus batched traversal, persistent versions and selected-node checkpoints if memory is high. |
-| 2 | [Build and share](../issues/N-sparse-composition-snapshot.md) all views from both Fitch routes. Route PathSeq count methods and ReferenceSeq through the snapshot. Start with rebuild on edits. | Check exact counts, setup, peak memory, passes and search. Keep the existing reader as a test oracle. |
+| 1 | [Trace and prototype](../../packages/treetime/src/partition/storage/composition_index.rs) immutable source blocks and persistent replacements. Replay real queries, including explicit exclusions, in their original order. | Compare current reader, indexed root plus batched traversal, persistent versions and selected-node checkpoints if memory is high. |
+| 2 | [Build and share](../../packages/treetime/src/partition/marginal/sparse/partition.rs) all views from both Fitch routes. Route PathSeq count methods and ReferenceSeq through the snapshot. Start with rebuild on edits. | Check exact counts, setup, peak memory, passes and search. Keep the existing reader as a test oracle. |
 | 3 | [Refresh after edits](../issues/N-sparse-composition-refresh.md) using the same version operations. | Compare full rebuild and incremental refresh, including unproductive trials. Keep the simpler implementation where refresh is cheap. |
 | 4 | [Evaluate combined sweeping](../issues/N-sparse-composition-sweep.md) independently on the saturation branch. | Separate the value of cheap counts from eliminating the second sweep. |
 

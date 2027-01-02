@@ -3,7 +3,7 @@
 [Earlier profiles](../reports/2026-12-30-spr-review-fixes.md#where-the-time-goes-now) combine marginal passes and SPR products. The exclusive cost of computing, counting and storing rows under the current fold remains unknown.
 
 > [!IMPORTANT]
-> **Investigation required.** Start with the [baseline and counters](../proposals/sparse-likelihood-primitives.md) on fixed SC2 and mpox trees. Separate setup and search, then distinguish ordinary products, full log products, divisions, terminal scores and row collection by operand count. Report work units, allocation traffic and exclusive timing separately. Check instrumentation overhead against an uninstrumented run.
+> **Investigation required.** Refresh the [baseline and counters](../proposals/sparse-likelihood-primitives.md) on fixed SC2 and mpox trees. Separate setup and search, then distinguish ordinary products, full log products, divisions, terminal scores and row collection by operand count. Report work units, allocation traffic and exclusive timing separately. Check instrumentation overhead against an uninstrumented run.
 
 Capture representative inputs for replay, including upper-tail cases. Publish one dated report with revision, settings, repeated timings, candidate counts and gains. Use it to rank arithmetic, interval counting, state access and fitting changes. Keep the local fixed-arm experiment separate from the baseline.
 

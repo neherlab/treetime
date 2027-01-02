@@ -3,7 +3,7 @@
 [Stage 3](../proposals/sparse-downward-tables.md#stage-3-evaluate-deferred-propagation-of-inherited-ranges) considers replacing repeated propagation along a missing path with propagation from its source over the cumulative effective distance. [JC69 measurements](../reports/2026-12-30-spr-stored-groups.md) reproduced inherited rows to roundoff. Exceptional boundary profiles can differ even at the same distance.
 
 > [!IMPORTANT]
-> **Investigation required.** After [boundary sharing](N-sparse-boundary-default.md), measure how many inherited rows are computed, retained and read in posterior construction, branch fitting and SPR. Determine whether resolving normalization during the pass already requires most of the arithmetic.
+> **Investigation required.** After [boundary sharing](../proposals/sparse-downward-tables.md#stage-2-share-the-boundary-default-and-retain-exceptional-ranges), measure how many inherited rows are computed, retained and read in posterior construction, branch fitting and SPR. Determine whether resolving normalization during the pass already requires most of the arithmetic.
 
 > [!IMPORTANT]
 > **Decision required.** Eager propagation simplifies scalar accounting and updates. Deferred propagation can save storage at the cost of tracking source lifetimes, distances and model changes. Compare time and peak memory including any cache.

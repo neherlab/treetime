@@ -1,6 +1,6 @@
 # Batched range composition for implicit Fitch sequences
 
-Proposal, 2026-12-30. Based on `eb39639d5`. No implementation yet.
+Proposal, 2026-12-30. Based on `eb39639d5`. The [persistent index](../../packages/treetime/src/partition/storage/composition_index.rs) shipped first. The tagged batch reader remains an alternative to measure against indexed queries. The original path traversal is a test oracle for counts.
 
 The [persistent composition index proposal](sparse-composition-index.md) brings the Stage 3 comparison forward after the saturation experiments. Keep the batched reader below as a comparator.
 
@@ -81,7 +81,7 @@ With G groups, S spans, E listed exceptions and H ancestors, today's path can vi
 
 ## Stage 3. Consider checkpoints only if depth still matters
 
-[Checkpoint investigation](../issues/N-sparse-composition-checkpoints.md)
+[Implemented index and remaining experiments](sparse-composition-index.md)
 
 If deep or frequently queried paths remain expensive after batching, compare the following designs on the same trace.
 

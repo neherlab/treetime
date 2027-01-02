@@ -1,7 +1,8 @@
-# Native tree building buffers partitioned observations
+# Validate memory use and equivalence of native partitioned placement
 
-[SequenceInputs](../../packages/app-commands/src/commands/shared/sequence_inputs.rs) accepts partition rules and model documents with `--build-tree`. The search uses all the input columns. The analysis then splits the alignment and constructs observations for each partition. [Standalone build](../../packages/app-commands/src/commands/build/args.rs) reduces alignment items to paths. The [split path](../../packages/treetime/src/partition/split.rs) keeps the samples for every partition, but only a sparse partition of the whole alignment builds its Fitch partition from them; every other partition decodes the leaf sequences of its columns.
+The [single-alignment path](../../packages/app-commands/src/commands/shared/built_tree.rs) resolves static plans after encoding and before native search. It passes encoded samples and the resulting layout to analysis. [Partition splitting](../../packages/treetime/src/partition/split.rs) can construct sparse subsets. The [layout tests](../../packages/app-commands/src/commands/shared/__tests__/test_hypervariable_layout.rs) cover reuse of frozen assignments.
 
-The proposal [kb/proposals/partitioned-native-tree-building.md](../proposals/partitioned-native-tree-building.md) gives this sequence: resolve fixed layouts before search, initialise sparse leaf observations as records arrive, score one shared placement by summed parsimony and pass the same observations to partitioned Fitch construction.
+> [!IMPORTANT]
+> **Investigation required.** With uniform costs and the same sites, compare placement targets and topology under identity and regrouped layouts. Check long missing intervals and interleaved subsets. Compare the integrated analysis with a supplied-tree run on the same frozen partitions, checking per-partition likelihoods and topology.
 
-Verify target and topology equivalence under column regrouping and compare the streamed analysis with a supplied-tree run. Record release timings and peak memory for the identity and split paths.
+Record release timings and peak RSS separately for each process. Distinguish the cost of rereading an alignment with a supplied tree from the cost of partitioning. See the [integrated design](../proposals/profiled-mutation-costs-and-hypervariable-partitions.md).

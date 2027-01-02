@@ -2,7 +2,7 @@
 
 Runs that read a tree with `--tree` load all sequences of every alignment file into memory before attachment, then copy them into partition data structures. For very large datasets, this memory requirement may exceed available RAM. Runs with several alignment files, with `--segment-trees`, or with a library tree builder do the same.
 
-One case does not hold the alignment: with `--build-tree`, a native tree builder and one alignment file, the build encodes each record against a reference while it reads the file (`fn stream_build_alignment()` in [packages/app-commands/src/commands/shared/build_alignment.rs](../../packages/app-commands/src/commands/shared/build_alignment.rs), `fn Samples::encode()` in [packages/treetime/src/build/samples.rs](../../packages/treetime/src/build/samples.rs)), and a sparse partition over the whole alignment is built from these samples ([packages/treetime/src/partition/split.rs](../../packages/treetime/src/partition/split.rs)). Dense and split partitions still decode the full sequences.
+One case does not hold the alignment: with `--build-tree`, a native tree builder and one alignment file, the build encodes each record against a reference while it reads the file (`fn stream_build_alignment()` in [packages/app-commands/src/commands/shared/build_alignment.rs](../../packages/app-commands/src/commands/shared/build_alignment.rs), `fn Samples::encode()` in [packages/treetime/src/build/samples.rs](../../packages/treetime/src/build/samples.rs)), and sparse partitions with full graph inheritance can use these samples directly, including subsets of columns ([packages/treetime/src/partition/split.rs](../../packages/treetime/src/partition/split.rs)). Dense partitions and restricted inheritance still need decoded observations.
 
 ## Current flow
 
@@ -12,8 +12,10 @@ The records of all files must fit in memory together, and the paired sequences o
 
 ## Memory characteristics
 
+In the [scaling benchmark](../proposals/tree-builder-scaling-and-ground-truth.md) on 1,000 mpox genomes, the single-process native build and optimization peaked at **88.3 MiB**. Separate processes peaked at **66.7 MiB** for construction and **309.0 MiB** for optimization with a supplied tree. The initial and final Newick files each matched byte for byte across the two workflows. These are per-process peaks from one paired run with directed costs, seed 1, one thread, SPR enabled and indels disabled. The comparison measures the whole workflows and does not isolate the allocation responsible for the difference.
+
 > [!IMPORTANT]
-> **Investigation required.** The peak of twice the sequence data (FASTA records plus partition copies) is an estimate from the code structure. The only measurements include a tree build: `ancestral --build-tree --tree-builder native-parsimony` with sparse partitions peaked at 854 MB on `data/mpox/clade-ii/2000` (392 MB of alignment) and at 533 MB on `data/sc2/5100` (152 MB of alignment) when it read the records into memory, and at 411 MB and 217 MB with encoded samples. Measure the peak resident memory of `--tree` runs against the size of the decompressed alignment, for dense and sparse partitions.
+> **Investigation required.** The peak of twice the sequence data (FASTA records plus partition copies) is an estimate from the code structure. Earlier measurements included a tree build: `ancestral --build-tree --tree-builder native-parsimony` with sparse partitions peaked at 854 MB on `data/mpox/clade-ii/2000` (392 MB of alignment) and at 533 MB on `data/sc2/5100` (152 MB of alignment) when it read the records into memory, and at 411 MB and 217 MB with encoded samples. Measure the peak resident memory of `--tree` runs against the size of the decompressed alignment, for dense and sparse partitions.
 
 1. Peak memory: estimated at 2x sequence data (FASTA records + partition copies)
 2. Post-attachment: the paired sequences are dropped, partitions remain
@@ -44,7 +46,7 @@ Public reports ask about TreeTime operation with approximately 10 million tips [
 
 ### Encoded samples for `--tree` runs
 
-Encode each record against a reference while the file is read, as `--build-tree` does with one file and a native builder, and build the sparse partitions from the samples. The reader and the partition input (`SequenceSource.samples`) exist. Dense partitions, split partitions and several files need the decoded sequences or an extension of the samples.
+Encode each record against a reference while the file is read, as `--build-tree` does with one file and a native builder, and build the sparse partitions from the samples. The reader and the partition input (`SequenceSource.samples`) exist. Dense partitions, restricted inheritance and several files need the decoded sequences or an extension of the samples.
 
 ### Indexed FASTA with lazy loading
 

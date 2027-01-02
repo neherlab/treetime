@@ -1,4 +1,4 @@
-//! Measurements of SPR rounds on real data, for `kb/proposals/spr-move-selection.md`. Ignored: they need a directory
+//! Measurements of SPR rounds on real data, see `kb/reports/2026-12-29-spr-rounds.md`. Ignored: they need a directory
 //! with a tree whose branch lengths are optimised (`opt_pars.nwk`) and its alignment (`aln.fa`), given as `SPR_DIR`.
 //! Settings come from `SPR_RADIUS`, `SPR_SLACK`, `SPR_ROUNDS`, `SPR_MARGIN`, `SPR_TOLERANCE` and `SPR_EXACT`.
 

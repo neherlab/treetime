@@ -50,7 +50,7 @@ Fix the experimental reference or recreate its modes against a verified counter 
 
 ## 1. Resolve static partitions once and keep the observations sparse
 
-*Completed at `82ac392be`.* · [Related issue](../issues/M-build-native-partitioned-placement.md) · [Earlier fixed-layout proposal](partitioned-native-tree-building.md)
+*Completed at `82ac392be`.* · [Related issue](../issues/M-build-native-partitioned-placement.md)
 
 Factor graph-independent planning out of `SequenceInputs::read_partitions`. Reuse [resolve_items](../../packages/app-commands/src/commands/shared/partition.rs), `resolve_rules`, `CodingView`, the existing reading-frame logic and document validation. Pass resolved plans into the core builder from both standalone and integrated entry points. The prototype passes a coding view from its benchmark but its ordinary builder wrapper supplies none. Add command-level tests that would catch this.
 

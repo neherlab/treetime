@@ -1,5 +1,0 @@
-# Propagate shared outside rows through unobserved clades
-
-Implement the [inheritance example](../proposals/sparse-directional-edge-messages.md#what-happens-below-the-last-informative-node) using [group construction](../../packages/treetime/src/partition/marginal/sparse/message.rs) and [path states](../../packages/treetime/src/partition/marginal/sparse/path_states.rs). Compute interval counts once during the parsimony calculation. Inherit references, interval assignments and counts. Propagate occupied shared rows and explicit exceptions. Preserve pre-fold scale contributions when rows merge.
-
-For a single homogeneous rate and generator compare at every depth against the transition over summed floored lengths. Check the reverse identity. Use ordered transitions if the generator changes. Split distinct rate classes before sharing. Take the boundaries from the coverage ranges of all nodes. Check the 400-position attachment against explicit expansion on a small fixture, including exceptions and folding. Assert that a query off a counted boundary fails and that no pass or placement recounts a sequence, expands the interval or performs per-site ancestor lookups.

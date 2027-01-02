@@ -26,8 +26,8 @@ The measurements above were made while two rules held together:
 
 The current sparse forward pass uses two different rules:
 
-- The fold now requires every state of the site profile to match the shared profile within an absolute log ratio of `1e-3` **and** an absolute probability difference of `1e-12` (`fn is_close()` [packages/treetime/src/partition/marginal/sparse/message.rs#L280-L288](../../packages/treetime/src/partition/marginal/sparse/message.rs#L280-L288), limits at [message.rs#L24-L25](../../packages/treetime/src/partition/marginal/sparse/message.rs#L24-L25), rule in [kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md))
-- A folded site whose shared profile favours another letter than the Fitch state now emits that letter: `fn fixed_map_changes()` [packages/treetime/src/partition/marginal/sparse/reconstruct.rs#L36-L68](../../packages/treetime/src/partition/marginal/sparse/reconstruct.rs#L36-L68) records one `Sub` per such site, the forward pass stores them in `SparseNodeState::map_changes` ([forward.rs#L115](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L115), [forward.rs#L201](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L201)), and `fn map_seq_sampled()` applies them after the explicit calls ([reconstruct.rs#L85-L89](../../packages/treetime/src/partition/marginal/sparse/reconstruct.rs#L85-L89))
+- The [current fold](../decisions/sparse-fold-relative-tolerance.md) requires an absolute probability difference of at most `1e-8` and preserves zeros. Log rows also require an absolute log ratio of at most `1e-3`.
+- [shared_map_changes](../../packages/treetime/src/partition/marginal/sparse/reconstruct.rs) records sites whose shared profile favours a letter other than the Fitch state. The [forward pass](../../packages/treetime/src/partition/marginal/sparse/forward.rs) saves those changes for `map_seq_sampled` to apply after explicit calls.
 
 ## Evidence
 

@@ -1,4 +1,45 @@
-# Fitch and sparse marginal timing against the September revision
+# Fitch and sparse marginal timings from September to December
+
+## December 31 update
+
+At `5aae62e8c` the marginal passes took 28–35% less time on Ebola, SC2 and RSV A and 65% less on mpox than in the paired December 30 build. On mpox this brings the marginal time back to roughly the December 28 level, 459 versus 482 ms. October remains faster on all four inputs, with substantially different likelihoods.
+
+The historical columns retain the original measurements for September 9 (`826c3c5c4`), October 15 (`a434245c4`), November 12 (`1e8fbcd8b`) and December 28 (`b0ea84844`). The last two columns are fresh paired runs of the saved December 30 binary (`8736b4ffd` plus local changes) and December 31 HEAD (`5aae62e8c7fb52fc02bd22cc8be03100b024f323`). The December 30 binary is called “current” in the original comparisons below.
+
+I verified the eight input hashes and built the December 31 revision from a Git archive with the [current adapter](../../dev/bench/ancestral/current.rs) included in the test module. Both December builds in this pair use Rust 1.99.1, the same release settings, x86-64-v2, jemalloc and static OpenBLAS. The [runner](../../dev/bench/ancestral/compare.py) used one worker, fixed Newick lengths, JC69, terminal gap filling and each revision’s default folding. Each dataset had one warmup per binary followed by seven alternating pairs of fresh processes. There was no SPR search or branch-length fitting.
+
+### Fitch time in milliseconds
+
+| Input | Sep 9 | Oct 15 | Nov 12 | Dec 28 | Dec 30 | Dec 31 |
+|---|---:|---:|---:|---:|---:|---:|
+| ebola_362 | 109.3 | 57.5 | 69.6 | 60.7 | 65.0 | 59.0 |
+| ncov_500 | 190.5 | 81.7 | 109.9 | 93.3 | 114.5 | 104.4 |
+| rsv_a_1000 | 234.4 | 120.2 | 145.4 | 135.2 | 143.8 | 132.4 |
+| mpox_500 | 1233.9 | 552.6 | 770.4 | 601.3 | 713.1 | 628.9 |
+
+### Marginal time in milliseconds
+
+| Input | Sep 9 | Oct 15 | Nov 12 | Dec 28 | Dec 30 | Dec 31 |
+|---|---:|---:|---:|---:|---:|---:|
+| ebola_362 | 24.0 | 20.8 | 160.5 | 117.9 | 104.2 | 74.8 |
+| ncov_500 | 42.6 | 35.5 | 217.9 | 172.3 | 123.1 | 80.3 |
+| rsv_a_1000 | 270.3 | 222.3 | 315.6 | 541.4 | 482.3 | 330.6 |
+| mpox_500 | 128.6 | 100.1 | 3563.4 | 481.6 | 1324.6 | 458.6 |
+
+### Paired comparison of December 30 and 31
+
+| Input | Dec 30 setup, ms | Dec 31 setup, ms | Dec 31 / 30 marginal | Dec 30 total, ms | Dec 31 total, ms | Dec 31 log likelihood | Dec 31 − 30 log likelihood |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ebola_362 | 0.27 | 1.55 | 0.72× | 169.9 | 135.3 | -37032.821420092 | +0.000000012 |
+| ncov_500 | 0.33 | 1.96 | 0.65× | 237.8 | 186.4 | -73737.251979065 | +0.000289784 |
+| rsv_a_1000 | 0.60 | 7.01 | 0.69× | 626.7 | 471.1 | -248840.472324179 | +0.000019938 |
+| mpox_500 | 2.71 | 6.20 | 0.35× | 2042.3 | 1093.4 | -310451.294433621 | -0.000063275 |
+
+Setup now includes building the ancestral composition index during Fitch conversion. Total time is the median of the per-process sum of Fitch, setup and both marginal passes. It excludes input parsing. Even with the extra setup, total time fell by 20–25% on the three smaller genomes and 46% on mpox. Likelihoods were identical across repetitions within each build. The largest absolute change between the two builds was 0.000290 on SC2. The comparison includes the index, cursor sweep, layout changes, profile merging and differences in local instrumentation. It cannot isolate the effect of one change.
+
+The 56 measured rows are in `.out/ancestral-compare/5aae62e8c-timings.tsv`. Here `old` denotes the saved December 30 binary and `current` denotes December 31. The build log, executable, revision and summary are alongside the timings.
+
+## Original comparison with September 9
 
 Compared September 9 revision `826c3c5c4` with the current worktree at `8736b4ffd` plus local changes. Both builds use Rust 1.99.1, the current release code generation settings, x86-64-v2 and the same local OpenBLAS archive. Each build retains its revision's pinned Rust dependencies and test allocator. The current library tests use jemalloc and the old tests use the system allocator.
 

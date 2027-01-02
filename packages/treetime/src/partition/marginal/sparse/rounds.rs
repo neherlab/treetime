@@ -1,5 +1,5 @@
-//! Rounds of SPR moves: the candidates of every subtree, a greedy choice of compatible moves, and a batch accepted
-//! against the best single move, halved until it is, or rolled back. See `kb/proposals/spr-move-selection.md`.
+//! SPR rounds search all prunes or start near the previous batch. Compatible moves are selected greedily.
+//! A batch is checked against the best single move, halved if necessary, or rolled back. See `kb/features/optimize.md`.
 
 use crate::cancel::Cancel;
 #[cfg(test)]

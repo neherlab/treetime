@@ -14,7 +14,7 @@ In the measurements below, the sparse marginal log-likelihood was lower than the
 The differences moved `optimize` tip lengths by up to 1.3% between the two representations on `dengue/20` and left node dates of `rsv/a/20` and `lassa/L/20` slightly apart. `rsv/a/20` and `dengue/20` still contain IUPAC ambiguity codes after the column filter.
 
 > [!WARNING]
-> **Needs review.** Both passes now fold a site only if it meets both the relative and absolute limits for the shared profile ([kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md)), and those limits apply to each fold, not to the total log-likelihood. Repeat the measurements; the IUPAC lead below remains if a larger difference stays.
+> **Needs review.** The [current fold](../decisions/sparse-fold-relative-tolerance.md) applies an absolute probability limit to each replacement. Only log rows have the additional relative limit. Repeat the measurements before attributing the residual to folding or IUPAC handling.
 
 > [!IMPORTANT]
 > **Investigation required.** Two causes fit the data: the folding approximation ([kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md)), and the handling of IUPAC codes in sparse messages. Compare sparse and dense per site on `rsv/a/20` after the column filter, once with the folding threshold disabled and once with the IUPAC codes replaced by `N`, to tell them apart.

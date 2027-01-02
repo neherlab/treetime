@@ -1,6 +1,6 @@
 # SPR rounds on parsimony trees: gain, interactions, cost
 
-2026-12-29, branch `sparse-spr`, on the selection and rounds of [spr-move-selection.md](../proposals/spr-move-selection.md) (`rounds.rs`, test-only).
+2026-12-29, branch `sparse-spr`, on the selection and rounds of [spr-move-selection.md](https://github.com/neherlab/treetime/blob/82ac392bed0aba6d56970108f5b9b1998535f371/kb/proposals/spr-move-selection.md) (`rounds.rs`, test-only).
 
 The [headroom report](2026-12-29-spr-headroom.md) measured how far our parsimony tree is from IQ-TREE's search. This report measures what the rebuilt SPR rounds recover, how much compatible moves interact, and where the time goes.
 

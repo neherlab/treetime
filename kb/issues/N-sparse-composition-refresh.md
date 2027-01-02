@@ -1,6 +1,6 @@
 # Maintain indexed interval composition through tree edits
 
-A [shared index](N-sparse-composition-snapshot.md) must follow the sparse sequence history after every accepted edit. Start with full refresh before indexed reads of a changed trial. Preserve the existing edit-time reader inside [MoveBatch](../../packages/treetime/src/partition/marginal/sparse/regraft.rs).
+[MoveBatch::finish](../../packages/treetime/src/partition/marginal/sparse/regraft.rs) rebuilds the composition index after a batch. Keep that path as the reference for any incremental update. The edit-time reader must also work before the next snapshot is available.
 
 > [!IMPORTANT]
 > **Investigation required.** Measure full index rebuild time and peak retained versions per trial. Compare with [incremental refresh](../proposals/sparse-composition-index.md#incremental-refresh) over identical accepted and rejected batches. Record the nodes and ranges actually visited on both old and new paths.

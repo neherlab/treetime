@@ -1,7 +1,7 @@
 # Sparse regraft walk
 
 > [!NOTE]
-> **Not in the code.** Commit `96f52259f` removed the walk, `--regraft-radius` and `--regraft-slack`, to be rebuilt on a simplified sparse representation ([plan](../proposals/likelihood-spr-refinement.md)). This page describes the implementation at `b4549ca00`, the last commit that has it; source paths, tests and options below refer to that commit.
+> **Historical implementation.** This page describes `b4549ca00`. Commit `96f52259f` removed that walk and its options. For current `--spr` behavior see [optimize](../features/optimize.md) and the [placement code](../../packages/treetime/src/partition/marginal/sparse/placement.rs).
 
 Likelihood scores of subtree prune-and-regraft (SPR) moves from the stored messages of one sparse marginal reconstruction, without rerunning the marginal passes per move. `treetime optimize --regraft-radius N` runs rounds of the walk as a topology step of its loop ([In the optimize loop](#in-the-optimize-loop)). The native builder uses a separate parsimony search (`fn refine_mat()` in [`packages/treetime/src/build/pipeline.rs#L178-L213`](../../packages/treetime/src/build/pipeline.rs#L178-L213)).
 
@@ -125,4 +125,4 @@ Open when the walk was removed. A rebuild should address them.
 - Proposals dominate the time of a round. The split between screening, propagation, products, site gathering (`keyed_sites` rebuilds the list of explicit sites for each placement), scoring and length optimisation is not measured
 - A round reruns the marginal passes on the whole tree once; revisit only if the passes dominate
 
-Plan for a refinement driver: [kb/proposals/likelihood-spr-refinement.md](../proposals/likelihood-spr-refinement.md).
+Plan for a refinement driver: [kb/proposals/likelihood-spr-refinement.md](https://github.com/neherlab/treetime/blob/82ac392bed0aba6d56970108f5b9b1998535f371/kb/proposals/likelihood-spr-refinement.md).

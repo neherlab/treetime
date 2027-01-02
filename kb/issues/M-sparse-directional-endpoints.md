@@ -1,7 +1,0 @@
-# Validate two conditional endpoint messages per edge
-
-The [directional proposal](../proposals/sparse-directional-edge-messages.md) needs an experimental path. The [forward pass](../../packages/treetime/src/partition/marginal/sparse/forward.rs) currently includes the prior on one side. Implement both endpoint likelihoods without the prior, retain log scales, and insert the prior exactly once for a node posterior or edge likelihood.
-
-With folding disabled, compare absolute log likelihood and normalized posteriors against dense pruning within 1e-9 on small nonuniform GTR trees. Evaluate at every vertex, including one deep inside an unobserved clade. Check that reversing traversal swaps the roles of the informative and identity directions without changing the reference anchor. Separately reroot storage and update the counts, checking the same physical sites and directions. Include zero branches, globally unknown columns and internal gaps above informative descendants.
-
-Exercise the [vertex workspace](../proposals/sparse-directional-edge-messages.md#workspace-at-a-vertex) at binary forks and root and internal polytomies. Compare guarded division against direct exclusion for missing inputs, zero and tiny entries, and folded rows. Verify log scales. After releasing scratch, reconstruct the posterior from each incident edge and compare with the normalized vertex product including the prior once.

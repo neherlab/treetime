@@ -30,7 +30,7 @@ tree a refinement starts from.
 ## What it says
 
 - **There is headroom, and it is modest.** Nine log units on ebola, twenty on rsv. An earlier
-  report measured about 1.5 on *supplied* trees ([2026-12-28-spr-search.md](2026-12-28-spr-search.md));
+  report measured about 1.5 on *supplied* trees ([2026-12-28-spr-search.md](https://github.com/neherlab/treetime/blob/fdd2f470d3ac980d2b36956f94db8d89c1248b2a/kb/reports/2026-12-28-spr-search.md));
   the difference is the starting tree, and it is the parsimony tree that a refinement is for.
 - **Our parsimony builder is already good.** On ebola it beats the reference tree by 5.6, on mpox
   by 118. On rsv it is 3.7 behind. So a refinement is not fixing a bad tree, it is closing a small
@@ -49,7 +49,7 @@ tree a refinement starts from.
 Ten to twenty log units is worth having but will not pay for an expensive search. The cost of the
 walk decides whether the refinement is worth running at all, which is why the parsimony filter
 comes before the likelihood and why the filter has to be cheap:
-[kb/proposals/likelihood-spr-refinement.md](../proposals/likelihood-spr-refinement.md).
+[kb/proposals/likelihood-spr-refinement.md](https://github.com/neherlab/treetime/blob/82ac392bed0aba6d56970108f5b9b1998535f371/kb/proposals/likelihood-spr-refinement.md).
 
 The gain also has to be measured again once the search exists, against these same numbers: a
 refinement that wins two of the nine log units on ebola is not worth its cost.

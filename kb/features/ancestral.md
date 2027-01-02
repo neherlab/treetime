@@ -24,7 +24,7 @@
 - [x] Forward pass (variable positions only)
 - [x] Fixed-position per-character profiles
 - [x] Mutation composition from edge substitutions
-- [x] Sites share a profile only within a relative and an absolute limit ([kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md))
+- [x] Probability profiles share within an absolute limit of `1e-8` with exact zero matching. Log rows also have a log-ratio limit of `1e-3` ([kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md))
 
 ## Marginal Reconstruction (Both Representations)
 

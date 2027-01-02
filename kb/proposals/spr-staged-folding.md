@@ -1,6 +1,9 @@
 # Coarser profile folding in early SPR rounds
 
-> Proposal, 2026-12-29. An experiment for [SPR inside optimize](spr-in-optimize.md). The standard tolerances remain unchanged.
+> [!NOTE]
+> Deferred. The [tolerance study](../reports/2026-12-29-fold-tolerance-spr.md) and [group-folding experiments](../reports/2026-12-31-sparse-streamlining-profile-and-group-folding.md) give little reason to relax the default. A staged run with a final standard refit would still be a distinct experiment.
+
+> Proposal, 2026-12-29. An experiment for [SPR inside optimize](../features/optimize.md). The standard tolerances remain unchanged.
 
 ## Question
 
@@ -15,9 +18,9 @@ Let L be the total number of sites across all partitions sharing the tree. Use t
 | Stage | Maximum absolute log ratio | Maximum absolute probability difference |
 | --- | ---: | ---: |
 | First SPR cycle | 0.1 | 0.1 / L |
-| Subsequent SPR cycles and final optimization | 1e-3 | 1e-9 |
+| Subsequent SPR cycles and final optimization | 1e-3 for log rows only | 1e-8 |
 
-Keep the [existing folding rule](../decisions/sparse-fold-relative-tolerance.md). Every state must pass both limits, and zero matches only zero. The coarse absolute limit is about 5.3e-6 at 19,000 sites and 5e-7 at 200,000 sites. For one message, summing the allowed absolute discrepancy in one probability component over L sites gives at most 0.1 from that folding step. This gives no bound on accumulated likelihood or gain error.
+Use the [production rule](../decisions/sparse-fold-relative-tolerance.md) as the control. In the proposed first cycle apply the ratio limit to log rows only. In both stages zero matches only zero. The coarse absolute limit is about 5.3e-6 at 19,000 sites and 5e-7 at 200,000 sites. For one message, summing the allowed absolute discrepancy in one probability component over L sites gives at most 0.1 from that folding step. This gives no bound on accumulated likelihood or gain error.
 
 Keep the sequence objective, model, search radius, slack, shortlist, length fitting and acceptance settings identical to the standard run. In particular, start with `min_gain = 1e-3`. Only the profile folding tolerances change.
 

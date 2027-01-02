@@ -1,6 +1,6 @@
 # Can sparse sites share profiles without a tolerance?
 
-**Today:** sparse mode groups sites by which children have data (`struct PartialGroups`). It also shares nearly equal profiles using [kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md). See [kb/algo/ancestral.md](../algo/ancestral.md).
+The [current implementation](../../packages/treetime/src/partition/marginal/sparse/message.rs) shares output profiles through a dictionary and applies the [fold rule](../decisions/sparse-fold-relative-tolerance.md). The separate question here is whether classifying identical inputs before multiplication can avoid evaluating them repeatedly. The measurements below predate indexed intersections.
 
 **Proposal:** share identical inputs, including substitutions. In one exact run, 5.02 million posterior entries contained only 62,000 distinct state and profile pairs. The cost of finding those repeats is unknown.
 

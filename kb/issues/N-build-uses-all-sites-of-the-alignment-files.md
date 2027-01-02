@@ -1,6 +1,6 @@
-# A tree build uses every site of the alignment files
+# Decide how site selection should affect tree construction
 
-[The tree build](../../packages/app-commands/src/commands/shared/built_tree.rs) uses every site, whether it streams one native input or joins the alignment files by sample name. The analysis resolves the partition layout after building the tree, so the partition selection of `--partitions` (or the `partitions` key of an alignment item) applies only to the analysis on the built tree. Sites that a partition rule leaves out (a masked region, one CDS, codon positions) still shape the topology.
+Resolving a [partition layout before native search](../../packages/app-commands/src/commands/shared/built_tree.rs) allows the builder to assign costs by class. Whether omitted columns should influence topology is a separate question. Check which columns contribute to initial placement and refinement for single and joined alignments and external builders.
 
 The Nextstrain SARS-CoV-2 workflow masks problematic sites before its tree build: `augur tree --exclude-sites` with the file of `files.sites_to_mask` (`workflow/snakemake_rules/main_workflow.smk` of nextstrain/ncov at `8e16d949`).
 

@@ -2,7 +2,7 @@
 
 Measures the sparse marginal backend at `5a4bec45f` against `9015dd2e0`, the
 commit before [insertions started independent substitution
-histories](../proposals/insertion-substitution-origins.md), on the reference
+histories](https://github.com/neherlab/treetime/blob/fea3d823ee2e9546697e73bdc60481993a9cbf07/kb/proposals/insertion-substitution-origins.md), on the reference
 trees of ebola/362, mpox/clade-ii/2000 and lassa/L/500, running branch-length
 optimization.
 
@@ -117,9 +117,7 @@ attacking.**
 
 Between 43 % and 56 % of partial groups carry a single reference site. Each one
 still computes, normalizes and compares a profile for every canonical state —
-four profiles to cover one site, where an explicit site computes one. This is
-[M-sparse-single-missing-sites-get-a-partial-group-instead-of-an-explicit-site](../issues/M-sparse-single-missing-sites-get-a-partial-group-instead-of-an-explicit-site.md),
-measured.
+four profiles to cover one site, where an explicit site computes one.
 
 Lassa adds a second case: **29 % of its groups carry no reference site at all**.
 They exist because the coverage pattern changes there, and they still pay four

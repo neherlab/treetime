@@ -1,5 +1,8 @@
 # Fewer ranged tables in sparse downward messages
 
+> [!NOTE]
+> Stages 1 and 2 have been superseded by [general product sharing and indexed intersections](sparse-profile-simplification.md). Default-equivalent ranges can now disappear without a separate missing-default table. The remaining question is [deferred propagation](../issues/N-sparse-inherited-profile-distance.md).
+
 Proposal, 2026-12-30. Based on the [stored group measurements](../reports/2026-12-30-spr-stored-groups.md) with the probability fold now in `75e9a6d83`. No change to the scientific model, fold thresholds or CLI is proposed.
 
 **Goal. Keep the stored representation compact during the forward pass.** A thousand identical tables on a single edge should become one table with a thousand intervals or fewer. This is worthwhile for predictable storage and simpler downstream traversal even if search time stays flat. Aim for a small change to the existing builder. Avoid a second materialization pass or a permanent hash map. Check for regressions in construction cost.
@@ -87,7 +90,7 @@ For example, two newly missing intervals with the same vectors and shared counts
 
 ## Stage 2. Share the boundary default and retain exceptional ranges
 
-[Implementation issue](../issues/N-sparse-boundary-default.md)
+The historical census below predates indexed intersections.
 
 Compare each newly missing table directly with the fixed default of its own outgoing message. A match joins one missing table using those default vectors and separate multiplicities. An exception remains a ranged table and can still share with an identical exception. The table persists even if it covers one nucleotide. No range is expanded into explicit sites.
 
@@ -96,12 +99,22 @@ This is an optional comparison mode in the same builder, with a separate accurac
 Replacing a near match before candidate processing can change whether a candidate folds. Preserve the original comparison for candidates overlapping a proposed approximate merge, and check the final representative directly as well. A conservative first variant keeps such specs on the exact path. Never turn an exceptional range into explicit sites. Use the product's counts and original state keys under deletions. Use range counts from the state walk as a test oracle.
 
 > [!NOTE]
-> After stage 1, approximate merging could fold 3,921 newly missing SARS-CoV-2 tables and 3,741 mpox tables, about 1.1 MiB each. Another 258 and 935 differ beyond the tolerance. No table passes on occupied rows alone, so all rows can be compared. The counts fill terminal gaps. It was not implemented. See the [issue](../issues/N-sparse-boundary-default.md) for the census.
+> After stage 1, approximate merging could fold 3,921 newly missing SARS-CoV-2 tables and 3,741 mpox tables, about 1.1 MiB each. Another 258 and 935 differ beyond the tolerance. No table passes on occupied rows alone, so all rows can be compared. The counts fill terminal gaps. These estimates describe the earlier aligned layout.
 
 On mpox 22,267 of 24,689 newly missing tables matched the default bit for bit. All 24,689 matched within tolerance on all four rows. On SARS-CoV-2, 256 matched exactly and 16 of 1,693 failed even at tolerance. Ten involved another missing child, three a ranged input from above and three a ranged sibling input. All covered genuine ranges at the last informative ancestor. Even at zero distance two tables with all four rows occupied differed by 4.52e−8. Distance alone cannot identify them.
 
 > [!NOTE]
 > The [locality report](../reports/2026-12-30-sparse-message-locality.md#where-the-downward-tables-are) found that newly missing tables are also read in every SPR walk product and are the sources of all inherited ranges. Their value lies in search work as well as storage. `PathStates` can count their ranges on demand, so a count vector on the default's rows needs no stored table.
+
+| Downward table class | SARS-CoV-2 | Mpox |
+| --- | ---: | ---: |
+| Newly missing, already merged | 253 | 459 |
+| Newly missing, within `1e-8` of the default on all four rows | 3,814 | 3,663 |
+| The same, containing an explicit site | 107 | 78 |
+| Newly missing, within tolerance on occupied rows only | 0 | 0 |
+| Newly missing, outside tolerance | 258 | 935 |
+| Inherited, all differing from the receiving default | 4,913 | 4,581 |
+| Observed | 793 | 1,799 |
 
 ## Stage 3. Evaluate deferred propagation of inherited ranges
 

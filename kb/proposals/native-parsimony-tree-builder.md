@@ -77,7 +77,7 @@ Actionable items from this proposal:
 - [M-build-search-stuck-above-reference-on-divergent-data.md](../issues/M-build-search-stuck-above-reference-on-divergent-data.md)
 - [M-build-native-parsimony-sc2-tree-gives-low-clock-rate.md](../issues/M-build-native-parsimony-sc2-tree-gives-low-clock-rate.md)
 - [N-build-local-rebuild-slow-with-state-sets.md](../issues/N-build-local-rebuild-slow-with-state-sets.md)
-- [N-build-placement-bound-ignores-which-sites-differ.md](../issues/N-build-placement-bound-ignores-which-sites-differ.md)
+- Site-aware placement bounds shipped in `30935e692`. See the [scaling report](../reports/2026-12-31-parsimony-builder-scaling-and-cmaple-comparison.md).
 - [N-graph-add-edge-linear-in-polytomy-size.md](../issues/N-graph-add-edge-linear-in-polytomy-size.md)
 - [N-build-native-placement-reports-no-support-values.md](../issues/N-build-native-placement-reports-no-support-values.md)
 - [M-build-no-incremental-placement-onto-a-saved-tree.md](../issues/M-build-no-incremental-placement-onto-a-saved-tree.md)

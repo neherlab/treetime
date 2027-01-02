@@ -1,5 +1,8 @@
 # Merge sparse likelihood profiles and coalesce ranges after multiplication and propagation
 
+> [!NOTE]
+> Product dictionaries, indexed intersections and bit-identical raw propagation are implemented. The [measurements](../reports/2026-12-31-sparse-streamlining-profile-and-group-folding.md) compare disabled, exact and approximate group sharing. Scale transfers after propagation and the wider error checks remain open.
+
 Proposal, 2026-12-30. Baseline `58e0e6f6d` plus the in-progress [composition index](sparse-composition-index.md). This describes a proposed change to message storage and evaluation. The current [folding decision](../decisions/sparse-fold-relative-tolerance.md) remains in force.
 
 **Keep a genomic boundary only while the likelihood rows on its two sides need to differ.** After multiplication, strong evidence can make two distinct products equal. After propagation, differences between conditional likelihoods can shrink enough for the same fold. In both cases account for each original row's scale before discarding the distinction. Preserve observation masks and the positions needed for state changes independently.
@@ -115,9 +118,9 @@ Use one set of comparison and emission rules, with an explicit policy for normal
 
 ## Implementation order and checks
 
-1. [Measure and simplify products](../issues/N-sparse-product-profile-merging.md). Shadow the current outputs, then test exact sharing with all consumer boundaries preserved. Start with temporary ordinary SPR products. Compare construction-time merging with a post-pass. If few rows disappear, report where layout constraints prevent merging.
+1. [Measure and simplify products](../reports/2026-12-31-sparse-streamlining-profile-and-group-folding.md). Shadow the current outputs, then test exact sharing with all consumer boundaries preserved. Start with temporary ordinary SPR products. Compare construction-time merging with a post-pass. If few rows disappear, report where layout constraints prevent merging.
 2. [Simplify propagated rows](../issues/N-sparse-propagated-profile-merging.md). First merge identical raw rows. Then test proportional rows with explicit scale accounting on fully covered domains. Keep approximate folding disabled for the exact controls. Compare the benefit after one edge and over several consecutive edges with missing data.
-3. [Remove accounting-only boundaries](../issues/N-sparse-profile-intersections.md). Implement indexed restriction, missing likelihood and paired counts against the old layout first. Run both consumers on identical messages. Only then allow mixed missing and observed intervals to share an ID, eliminate forced default-equivalent tables and relax explicit alignment where supported.
+3. [Remove accounting-only boundaries](../../packages/treetime/src/partition/marginal/sparse/edge_profiles.rs). Implement indexed restriction, missing likelihood and paired counts against the old layout first. Run both consumers on identical messages. Only then allow mixed missing and observed intervals to share an ID, eliminate forced default-equivalent tables and relax explicit alignment where supported.
 4. [Evaluate approximate merges](../issues/N-sparse-profile-merge-validation.md) independently after products and after propagation. Keep saturation, fold tolerances, search settings and fit settings fixed. Introduce no new default tolerance in this proposal. Retain a switch in the test harness for each mechanism.
 
 For each stage run the [group tests](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_group_profiles.rs), [dense placement oracle](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_placement_dense.rs), sparse marginal and optimization tests. Compare against the same input messages before simplifying, including counted edge pairs, log totals, posteriors, objective values and slopes, fitted lengths, every candidate gain and accepted batches. Recheck rerooting and partition-specific state histories.

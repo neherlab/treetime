@@ -1,5 +1,8 @@
 # Making elementary sparse likelihood operations cheaper
 
+> [!NOTE]
+> The [initial breakdown](../reports/2026-12-30-sparse-primitive-costs.md) predates the index and scalar scoring. Use the [updated profile](../reports/2026-12-31-sparse-streamlining-profile-and-group-folding.md) to select replay workloads. Allocation traffic, four-state arithmetic and fitting remain separate questions.
+
 Investigation plan, 2026-12-30. Starting revision `eb39639d5`. The local experiment with fixed products in branch fitting is a separate variant.
 
 **First measure the cost of one vertex product.** Find out how much time goes into evaluating four numbers, how much goes into deciding which four numbers to evaluate, and how much goes into storing the answer. Then make the expensive operation cheaper for every caller. Hold the tree, candidate set, search policy, folding rule and number of workers fixed.

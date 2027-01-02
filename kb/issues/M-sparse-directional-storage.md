@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **Investigation required.** The redesign of December 2026 dropped the stored propagated child distribution: each edge now keeps `msg_to_parent` and `msg_to_child`, and polytomies of four or more children divide out of a log-space product built once per node instead of retaining `msg_from_child`. Node posteriors are still stored. Measure the saving of computing them on demand and the expense of rows in unobserved clades. Object counts alone cannot predict retained bytes.
 
-Use four configurations from the [directional proposal](../proposals/sparse-directional-edge-messages.md).
+Compare four configurations against the [current forward pass](../algo/ancestral.md).
 
 1. Baseline before the redesign, with three distributions per edge (`59208f9e1` or earlier).
 2. The current layout: two endpoints with no retained propagated views, node posteriors stored.

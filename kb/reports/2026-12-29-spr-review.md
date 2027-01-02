@@ -1,6 +1,6 @@
 # Review of likelihood SPR in optimize
 
-Reviewed `3e03a8b68` on 2026-12-29, including the [optimizer integration](../proposals/spr-in-optimize.md), sparse placement, selection, regrafting and the handoff to the final objective. The recommendations apply to likelihood SPR. The separate parsimony builder supplied the benchmark starting trees.
+Reviewed `3e03a8b68` on 2026-12-29, including the [optimizer integration](https://github.com/neherlab/treetime/blob/82ac392bed0aba6d56970108f5b9b1998535f371/kb/proposals/spr-in-optimize.md), sparse placement, selection, regrafting and the handoff to the final objective. The recommendations apply to likelihood SPR. The separate parsimony builder supplied the benchmark starting trees.
 
 ## Priority order
 

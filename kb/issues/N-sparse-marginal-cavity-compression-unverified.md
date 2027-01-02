@@ -6,7 +6,7 @@ The sparse forward pass stores the explicit rows of messages towards children ev
 
 ## Details
 
-`fn msg_to_child()` in [`packages/treetime/src/partition/marginal/sparse/forward.rs`](../../packages/treetime/src/partition/marginal/sparse/forward.rs) multiplies the messages from the parent and the other children at the parent and folds rows by the [fold rule](../decisions/sparse-fold-relative-tolerance.md), whose relative limit applies to every state and so keeps the rare-state ratios that a MAP threshold would lose. The evidence below comes from the earlier design, which divided the parent posterior by the child's message; the counterexample does not depend on how the message is formed.
+`fn msg_to_child()` in [`packages/treetime/src/partition/marginal/sparse/forward.rs`](../../packages/treetime/src/partition/marginal/sparse/forward.rs) multiplies the messages from the parent and the other children at the parent and folds rows by the [fold rule](../decisions/sparse-fold-relative-tolerance.md), which uses an absolute probability tolerance of `1e-8` and an additional log-ratio limit only for log rows. The evidence below comes from the earlier design, which divided the parent posterior by the child's message; the counterexample does not depend on how the message is formed.
 
 Let $\varepsilon$ denote a proposed probability threshold. A near-deterministic profile can retain nonzero probability outside its MAP state, so it is not identical to a fixed row. Demoting it under an $\varepsilon$ threshold discards that probability and can change the likelihood evaluation. The current explicit representation preserves the complete normalized profile.
 
